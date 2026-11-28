@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {chromium} from '../../online/node_modules/playwright-core/index.mjs';
 import {buildEvent} from '../../online/event/build.mjs';
+import {checkEventPanel,checkPhoneGalleryLayouts} from './event-phone-layout.mjs';
 import release from '../../supabase/functions/spool-events/release.mjs';
 
 const output=await mkdtemp(path.join(os.tmpdir(),'spool-event-browser-'));
@@ -113,24 +114,32 @@ try{
       await device.goto(origin+'/spool/event/index.html');
       await device.waitForFunction(()=>document.querySelector('#storage-state')?.textContent.includes('サーバーに保存'));
       assert.equal(await authLoads(device),0);
+      const disclaimer=device.locator('.prototype-footer .event-disclaimer');
+      assert.ok(await disclaimer.isVisible());
+      assert.match(await disclaimer.textContent(),/SPOOLの独自企画.*商標権/);
       const [searchBox,icon,sort,dir,refresh]=await Promise.all(
         ['#work-search','.work-search-label svg','#sort-by','#sort-direction','#gallery-refresh']
           .map(selector=>device.locator(selector).boundingBox()));
       const panel=await device.locator('.gallery-controls').boundingBox();
       assert.ok(panel.x>=0 && panel.x+panel.width<=width+1);
       const targetSize=touch?Math.max(44,Math.min(width*.12,48)):44;
+      const targetWidth=Math.min(64,Math.max(targetSize,width*.04));
       for(const button of [dir,refresh]){
-        assert.ok(Math.abs(button.width-targetSize)<1 && Math.abs(button.height-targetSize)<1);
+        assert.ok(Math.abs(button.width-targetWidth)<1 && Math.abs(button.height-targetSize)<1);
       }
       assert.equal(searchBox.height,sort.height);
       assert.ok(searchBox.height>=targetSize);
-      if(width===1440)assert.ok(panel.width<=58*16+1);
+      const sectionWidth=await device.locator('#works').evaluate(section=>{
+        const style=getComputedStyle(section);
+        return section.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+      });
+      assert.ok(Math.abs(panel.width-sectionWidth)<=1,'Toolbar fills the works section at '+width);
       const middle=box=>box.y+box.height/2;
       assert.ok(icon.x>searchBox.x && icon.x+icon.width<searchBox.x+searchBox.width);
       assert.ok(Math.abs(middle(icon)-middle(searchBox))<=1);
       assert.ok(Math.abs(middle(dir)-middle(sort))<=1 && Math.abs(middle(refresh)-middle(sort))<=1);
       assert.ok(sort.x+sort.width<=dir.x && dir.x+dir.width<=refresh.x);
-      if(width<=760){
+      if(width<=390){
         assert.ok(searchBox.y+searchBox.height<=sort.y && Math.abs(searchBox.x-sort.x)<=1);
         assert.ok(Math.abs(searchBox.x+searchBox.width-refresh.x-refresh.width)<=1);
       } else assert.ok(Math.abs(middle(searchBox)-middle(sort))<=1);
@@ -154,6 +163,16 @@ try{
       await galleryButton.click();
       assert.ok(await device.locator('#works').evaluate(section=>section===document.activeElement));
       assert.ok(await device.locator('#eventAwardsHeading').isVisible());
+      if(width>=1024){
+        const headingMetrics=section=>device.locator(section+' .event-section-heading').evaluate(heading=>{
+          const label=heading.querySelector('.event-section-label').getBoundingClientRect();
+          const title=heading.querySelector('h3').getBoundingClientRect();
+          return [title.x-label.x,title.top-label.bottom];
+        });
+        const awards=await headingMetrics('#eventAwards');
+        assert.ok(Math.abs(awards[0])<=1 && awards[1]>=0);
+        assert.deepEqual(await headingMetrics('#eventOverview'),awards);
+      }
       await device.locator('#eventOverview summary').click();
       assert.ok(await device.locator('#eventCriteriaHeading').isVisible());
       assert.equal(await device.locator('#event-deadline').isVisible(),false);
@@ -285,6 +304,7 @@ try{
   assert.ok(seen.includes('/api/session'));assert.ok(seen.includes('/api/works'));
   await page.locator('[data-open-submission]:visible').first().click();
   await page.locator('#work-title').waitFor({state:'visible'});
+  await checkEventPanel(page,'#submission','.dialog-body','[data-close-submission]');
   const desktopSize=page.viewportSize();
   const phones=[[320,568],[360,640],[375,667],[390,844],[412,915],[430,932],[480,854],[568,320],[667,375],[844,390],[932,430]];
   for(const [width,height] of phones){
@@ -488,6 +508,7 @@ try{
   assert.deepEqual(await page.locator('#detail-model-select option').allTextContents(),['モデル 1','モデル 2']);
   assert.equal(await page.locator('#work-detail .local-only').isVisible(),false);
   assert.ok(await page.locator('#detail-author').isHidden());
+  await checkEventPanel(page,'#work-detail','.dialog-body','#close-detail');
   for(const [width,height] of [...phones,[768,1024],[820,1180],[1024,1366],[1366,1024],[1440,900],[320,568]]){
     const viewport={width,height};
     await page.setViewportSize(viewport);
@@ -631,11 +652,31 @@ try{
   assert.ok(documents.delete(missingImageKey));
   administrator=true;
   await page.getByRole('button',{name:'一覧を更新'}).click();
+  await manage.waitFor();
+  const galleryActions=page.locator('.gallery-heading-actions');
+  assert.deepEqual(await galleryActions.getByRole('button').allTextContents(),['管理画面','作品を投稿 ＋']);
+  for(const width of [280,320,390,820,1440]){
+    await page.setViewportSize({width,height:844});
+    const [admin,post]=await Promise.all([manage.boundingBox(),galleryActions.locator('[data-open-submission]').boundingBox()]);
+    assert.ok(admin.x>=0 && admin.x+admin.width<=post.x && post.x+post.width<=width);
+    assert.ok(Math.abs(admin.y+admin.height/2-post.y-post.height/2)<=1);
+  }
+  await page.setViewportSize(desktopSize);
   await manage.click();
   await page.locator('#admin-panel[open]').waitFor();
   for(const tab of ['content','reactions','trash','backups','history','works']){
     await page.locator('[data-admin-tab="'+tab+'"]').click();
     await page.locator('#admin-'+tab).waitFor();
+    await checkEventPanel(page,'#admin-panel','.admin-main','#admin-close');
+    if(tab==='content'){
+      await page.setViewportSize({width:653,height:280});
+      await page.locator('#start-live-edit').click();
+      await page.locator('#live-editor-toggle').click();
+      await checkEventPanel(page,'#live-editor','#live-editor-body','#live-editor-close');
+      await page.locator('#live-editor-close').click();
+      await page.setViewportSize(desktopSize);
+      await manage.click();
+    }
   }
   await page.locator('#repair-images-status').filter({hasText:'確認完了'}).waitFor();
   assert.match(await page.locator('#repair-images-status').innerText(),/補完 1件/);
@@ -921,6 +962,7 @@ try{
     await visitor.locator('#close-detail').click();
   }
   await visitor.close();
+  await checkPhoneGalleryLayouts(browser,origin);
   console.log('PASS fresh mobile guest deep link, published work, 3D model and both photos, hidden editing controls, five saved taps per work and persisted count after reload.');
   assert.deepEqual(errors,[]);
   console.log('PASS: direct guest visits, member-only entry from SPOOL, scoped API forwarding, gallery, submission dialog, multipart form, image and model reads under /spool/.');

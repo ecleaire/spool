@@ -45,7 +45,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const viewer=await build({entryPoints:[new URL('model-viewer.mjs',source).pathname],bundle:true,format:'esm',
     external:['./model-package.js'],minify:true,write:false});
   const gallery=await build({entryPoints:[new URL('gallery.js',source).pathname],bundle:true,format:'esm',
-    external:['./viewer.js'],minify:true,write:false});
+    external:['./viewer.js'],charset:'utf8',minify:true,write:false});
   const auth=await build({entryPoints:[new URL('./auth-client.mjs',import.meta.url).pathname],bundle:true,format:'esm',minify:true,write:false});
   const boot=await build({entryPoints:[new URL('./bootstrap.mjs',import.meta.url).pathname],external:['./gallery.js','./auth-client.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config)}});
   const worker=readFileSync(new URL('./event-worker.js',import.meta.url),'utf8').replace('__EVENT_CONFIG__',JSON.stringify(config));
