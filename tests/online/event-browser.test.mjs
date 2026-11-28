@@ -294,7 +294,12 @@ try{
   assert.equal(await page.locator("#entry-model-name").innerText(),"first.glb");
   assert.equal(await page.locator("#entry-created-at").innerText(),"投稿時に記録されます");
   await preview.scrollIntoViewIfNeeded();
-  const bounds=await preview.evaluate(image=>new Promise(resolve=>requestAnimationFrame(()=>{
+  // Verify the image actually captured by the submission preview. WebGL may
+  // discard a stationary canvas's drawing buffer after compositing it.
+  const captured=page.locator('.file-drop:has(#model-photo) img[src^="blob:"]');
+  const bounds=await captured.evaluate(async img=>{
+    await img.decode();
+    const image=await createImageBitmap(img);
     const canvas=document.createElement('canvas');
     canvas.width=image.width;canvas.height=image.height;
     const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
@@ -306,8 +311,10 @@ try{
       if(Math.max(...[0,1,2].map(c=>Math.abs(data[i+c]-data[background+c])))<22)continue;
       left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
     }
-    resolve({left,right,top,bottom,width:image.width,height:image.height});
-  })));
+    const result={left,right,top,bottom,width:image.width,height:image.height};
+    image.close();
+    return result;
+  });
   assert.ok(bounds.bottom-bounds.top>bounds.height*0.5 && bounds.bottom-bounds.top>bounds.right-bounds.left,JSON.stringify(bounds));
   assert.ok(bounds.left>0 && bounds.right<bounds.width-1 && bounds.top>0 && bounds.bottom<bounds.height-1,JSON.stringify(bounds));
   await page.locator('[data-clear="model-files"]').click();
@@ -709,10 +716,22 @@ try{
   });
   assert.ok(await canvas.isVisible(),'Cached page restoration must retain the active viewer');
   await page.mouse.move(0,0);
+  await page.evaluate(()=>{
+    window.modelPaints = 0;
+    const clear = WebGL2RenderingContext.prototype.clear;
+    WebGL2RenderingContext.prototype.clear = function(mask) {
+      if (this.canvas.closest('#viewer')) window.modelPaints++;
+      return clear.call(this,mask);
+    };
+  });
   const still=await canvas.screenshot();
+  const paintsBefore=await page.evaluate(()=>window.modelPaints);
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(()=>window.modelPaints),paintsBefore,'Stationary model should not repaint');
   await page.evaluate(()=>window.advanceViewerTime(9000));
   await page.waitForTimeout(650);
   assert.notDeepEqual(await canvas.screenshot(),still);
+  assert.ok(await page.evaluate(()=>window.modelPaints)>paintsBefore,'Idle rotation resumes painting');
   await page.evaluate(()=>{
     window.advanceViewerTime(160000);
     document.querySelector('#viewer').dispatchEvent(new Event('pointermove',{bubbles:true}));
@@ -848,6 +867,23 @@ try{
     const photo=body.querySelector('#detail-photo').getBoundingClientRect(),area=body.getBoundingClientRect();
     return photo.top>=area.top-1 && photo.bottom<=area.bottom+1;
   }));
+  for (const connection of [{saveData:true,effectiveType:'4g'},{saveData:false,effectiveType:'3g'}]) {
+    await visitor.reload();
+    await guestCard.waitFor();
+    await visitor.evaluate(connection => Object.defineProperty(navigator,'connection',{configurable:true,value:connection}),connection);
+    const modelReads = () => seen.filter(route => route === '/api/works/'+workId+'/model' || route.startsWith('/api/files/'+workId+'/model-')).length;
+    const beforeOpen = modelReads();
+    await guestCard.click();
+    await visitor.locator('#detail-photo-img').evaluate(img=>img.decode());
+    assert.equal(await visitor.locator('#detail-photo').isVisible(),true);
+    assert.equal(await viewerLoads(),0);
+    assert.equal(modelReads(),beforeOpen);
+    await modelTab.click();
+    await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
+    assert.equal(await viewerLoads(),1);
+    assert.ok(modelReads()>beforeOpen);
+    await visitor.locator('#close-detail').click();
+  }
   await visitor.close();
   console.log('PASS fresh mobile guest deep link, published work, 3D model and both photos, hidden editing controls, five saved taps per work and persisted count after reload.');
   assert.deepEqual(errors,[]);

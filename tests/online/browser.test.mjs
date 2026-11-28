@@ -69,7 +69,7 @@ try{
 
 
  assert.equal(await authenticated.locator('main').isVisible(),true);
- await authenticated.evaluate(()=>window.spoolOnlineChanged());
+ // Loading the fixture enriches its missing product link and schedules its own save.
  await authenticated.waitForFunction(()=>document.querySelector('#cloud-save-status')?.textContent==='オンライン保存済み');
  assert.equal(writes.length,1);assert.equal(saveAttempts,2);assert.equal(writes[0].lib,lib);assert.equal(writes[0].expected_revision,0);assert.equal(writes[0].next_state.items.find(item=>item.id==='demo-blue').amazonUrl,'https://www.amazon.co.jp/dp/B0CFXTSV3C');
    if(screenshots){await authenticated.setViewportSize({width:1920,height:1080});await authenticated.locator('#gridView').click();await authenticated.screenshot({path:screenshots+'/compact-cards-desktop.png',animations:'disabled'});await authenticated.locator('#listView').click();await authenticated.setViewportSize({width:1440,height:1000});}

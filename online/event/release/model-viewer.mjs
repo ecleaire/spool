@@ -124,7 +124,10 @@ function renderModel(i, e, t, n) {
   } catch {
     throw e.dispose(), Error("このブラウザーでは3D表示を利用できません。写真・モデル画像は引き続き確認できます。");
   }
-  s.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)), s.setClearColor(normalizeBackground(t)), s.outputColorSpace = SRGBColorSpace, i.replaceChildren(s.domElement);
+  const modestGPU = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) ||
+    (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2);
+  const reducedResolution = modestGPU && i.closest("#work-detail");
+  s.setPixelRatio(Math.min(window.devicePixelRatio || 1, reducedResolution ? 1 : 2)), s.setClearColor(normalizeBackground(t)), s.outputColorSpace = SRGBColorSpace, i.replaceChildren(s.domElement);
   let r = new Scene(), a = new Group();
   a.add(e.scene);
   let o = e.box.getCenter(new Vector3()), c = e.box.getSize(new Vector3()), l = 2 / Math.max(c.x, c.y, c.z, 1e-4);
@@ -165,10 +168,13 @@ function renderModel(i, e, t, n) {
   }
   const saved = n && [n.position, n.target].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) && new Vector3().fromArray(n.position).distanceTo(new Vector3().fromArray(n.target)) > 1e-3;
   let initial = true;
+  let needsRender = true;
+  f.addEventListener("change", () => { needsRender = true; });
   const g = () => fitModel();
   function x() {
     const width = i.clientWidth, height = i.clientHeight;
     if (!width || !height) return;
+    needsRender = true;
     const aspect = width / height;
     if (!initial && aspect !== d.aspect) {
       const offset = d.position.clone().sub(f.target);
@@ -196,20 +202,26 @@ function renderModel(i, e, t, n) {
   const m = new ResizeObserver(x);
   const idle = watchGalleryViewer(i, f);
   let previousFrame = performance.now();
+  let nextIdleCheck = 0;
   return m.observe(i), x(), s.setAnimationLoop(() => {
     const now = performance.now();
-    idle?.update();
-    if (i.offsetParent) {
-      f.update(Math.min((now - previousFrame) / 1e3, 0.1));
-      s.render(r, d);
+    if (now >= nextIdleCheck) {
+      idle?.update();
+      nextIdleCheck = now + 200;
     }
+    if ((!needsRender && !f.autoRotate) || document.hidden || !i.offsetParent) return;
+    if (modestGPU && now - previousFrame < 1000 / 30) return;
+    const moving = f.update(Math.min((now - previousFrame) / 1e3, 0.1));
+    s.render(r, d);
     previousFrame = now;
+    needsRender = moving;
   }), { reset: g, snapshot() {
     return f.update(), s.render(r, d), new Promise((p, M) => s.domElement.toBlob((v) => v ? p(v) : M(Error("モデル画像を作成できません。")), "image/png"));
   }, getView() {
     return { position: d.position.toArray(), target: f.target.toArray() };
   }, setBackground(p) {
     s.setClearColor(normalizeBackground(p));
+    needsRender = true;
   }, dispose() {
     idle?.dispose(), m.disconnect(), s.setAnimationLoop(null), f.dispose(), e.dispose(), s.dispose(), s.forceContextLoss(), i.replaceChildren();
   } };

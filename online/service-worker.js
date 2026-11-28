@@ -8,5 +8,15 @@ self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);if(request.method!=='GET'||url.origin!==self.location.origin)return;
  if(request.mode==='navigate'){event.respondWith(fetch(request,{cache:'no-store'}).then(response=>{if(response.status>=500)throw Error('Server unavailable');return response}).catch(async()=>{const cache=await caches.open(CACHE);return await cache.match(new URL('app-offline.html',self.registration.scope).href)||Response.error()}));return;}
  if(!ASSETS.includes(url.href))return;
- event.respondWith((async()=>{const cache=await caches.open(CACHE),saved=await cache.match(request);if(saved)return saved;const response=await fetch(request);if(response.ok&&response.type==='basic')await cache.put(request,response.clone());return response;})());
+ event.respondWith((async()=>{
+  const cache=await caches.open(CACHE);
+  const saved=await cache.match(request);
+  if(saved)return saved;
+  const response=await fetch(request);
+  if(response.ok&&response.type==='basic'){
+   // Let the page consume the response while the public copy is being stored.
+   event.waitUntil(cache.put(request,response.clone()).catch(()=>{}));
+  }
+  return response;
+ })());
 });

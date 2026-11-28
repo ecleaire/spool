@@ -33,7 +33,37 @@ const catalogImages={};html=html.replace(/data:image\/(?:jpeg|png|webp);base64,[
 const catalogText=JSON.stringify(catalogImages),catalogFile='catalog-images-'+createHash('sha256').update(catalogText).digest('hex').slice(0,16)+'.json';
 const lazyCatalog=`
 window.spoolCatalogReady=false;let catalogRequest=null,catalogChoice=0;
-async function readCatalogImages(){for(let attempt=0;attempt<2;attempt++){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);try{const response=await fetch('./${catalogFile}',{cache:'force-cache',signal:controller.signal});if(!response.ok)throw Object.assign(Error('商品画像を読み込めませんでした。'),{noRetry:![502,503,504].includes(response.status)});return await response.json()}catch(error){if(attempt||error.noRetry||error instanceof SyntaxError)throw Error('商品画像を読み込めませんでした。時間をおいて再試行してください。')}finally{clearTimeout(timer)}}}
+async function readCatalogImages(){
+ for(let attempt=0;attempt<2;attempt++){
+  const controller=new AbortController();
+  let timer;
+  function waitForData(){
+   clearTimeout(timer);
+   timer=setTimeout(()=>controller.abort(),20000);
+  }
+  try{
+   waitForData();
+   const response=await fetch('./${catalogFile}',{cache:'force-cache',signal:controller.signal});
+   if(!response.ok)throw Object.assign(Error('商品画像を読み込めませんでした。'),{noRetry:![502,503,504].includes(response.status)});
+   const reader=response.body?.getReader();
+   if(!reader){clearTimeout(timer);return await response.json()}
+   const decoder=new TextDecoder(), parts=[];
+   try{
+    for(;;){
+     waitForData();
+     const {done,value}=await reader.read();
+     if(done)break;
+     parts.push(decoder.decode(value,{stream:true}));
+    }
+    parts.push(decoder.decode());
+    return JSON.parse(parts.join(''));
+   }finally{reader.releaseLock()}
+  }catch(error){
+   controller.abort();
+   if(attempt||error.noRetry||error instanceof SyntaxError)throw Error('商品画像を読み込めませんでした。時間をおいて再試行してください。');
+  }finally{clearTimeout(timer)}
+ }
+}
 window.spoolEnsureCatalog=()=>{if(window.spoolCatalogReady)return Promise.resolve();if(catalogRequest)return catalogRequest;catalogRequest=readCatalogImages().then(images=>{for(const product of PRODUCT_LIBRARY)for(const color of product.colors)for(const field of ['image','swatchImage']){const value=color[field];if(typeof value==='string'&&value.startsWith('catalog-image:')){const photo=images[value.slice(14)];if(typeof photo!=='string'||!/^data:image\\/(?:jpeg|png|webp);base64,/.test(photo))throw Error('商品画像の形式を確認できませんでした。');color[field]=photo}}window.spoolCatalogReady=true;if($('#editor').open){renderColorPresets();if($('#elegooLibrary').open)renderProductLibrary()}}).catch(error=>{catalogRequest=null;throw error});return catalogRequest};
 const catalogOriginalEditor=openEditor;openEditor=function(id){catalogChoice++;return catalogOriginalEditor(id)};
 const catalogOriginalProduct=applyELEGOOProduct;applyELEGOOProduct=function(id){if(window.spoolCatalogReady)return catalogOriginalProduct(id);const ticket=++catalogChoice;window.spoolCatalogApplying=ticket;$('#productAutofillStatus').textContent='商品画像を読み込んでいます…';$('#form .dialog-actions .primary').disabled=true;$('#saveAndContinue').disabled=true;return window.spoolEnsureCatalog().then(()=>{if(ticket===catalogChoice&&$('#editor').open&&$('#editorProduct').value===id)catalogOriginalProduct(id)}).catch(error=>{$('#productAutofillStatus').textContent=error.message+' 商品を選び直すか、手動入力をご利用ください。'}).finally(()=>{if(ticket===catalogChoice){window.spoolCatalogApplying=false;$('#form .dialog-actions .primary').disabled=editorEntryMode==='start';$('#saveAndContinue').disabled=editorEntryMode==='start'}})};
@@ -42,14 +72,14 @@ const catalogOriginalGallery=$('#openLibrary').onclick;$('#openLibrary').onclick
 `;
 html=html.replace('</body>',()=>'<script>'+lazyCatalog+'</script></body>');
 const bridge=`window.spoolBridge={displayAccount:restoreDisplayPreferences,snapshot:()=>structuredClone(currentOfflineState()),apply:(state,{preserveSelection=false}={})=>{if(!validOfflineState(state))throw Error('ライブラリのデータ形式が不正です');items=enrichAmazonLinks(state.items);const linked=items!==state.items;deleted=state.deleted;customColorPresets=state.customColorPresets;reservations=state.reservations;if(!preserveSelection)selected.clear();reorderMode=false;render();renderBookings();return linked},valid:validOfflineState,navigate:showBookingView,events:showEventView,selected:()=>[...selected],repaint:()=>{render();renderBookings()},editContext:()=>({filament:editId,booking:bookingEditId}),notify:toast,esc};`;
-html=html.replace('</body>',()=>'<script>'+bridge+'</script><script type="module" src="./online.js"></script></body>');
+html=html.replace('</body>',()=>'<script>'+bridge+'</script></body>');
 // Keep static styles in the versioned public cache across page navigations.
 const styles=[];
 html=html.replace(/<style>([\s\S]*?)<\/style>/gi,(_,css)=>{styles.push(css);return ''});
 styles.push(readFileSync(path.join(root,'online/style.css'),'utf8'));
 const {code:onlineStyles}=await transform(styles.join('\n'),{loader:'css',minify:true,charset:'utf8'});
 const styleVersion=createHash('sha256').update(onlineStyles).digest('hex').slice(0,16);
-html=html.replace('</head>','<link rel="stylesheet" href="./online.css?v='+styleVersion+'"></head>');
+html=html.replace('</head>','<link rel="stylesheet" href="./online.css?v='+styleVersion+'"><script type="module" src="./online.js"></script></head>');
 html=html.replace('<p id="appBuild">オフライン版</p>','<p id="appBuild">オンライン版'+(sourceSha?' · '+sourceSha.slice(0,7)+'<br><a href="https://github.com/ecleaire/spool/commit/'+sourceSha+'" target="_blank" rel="noopener noreferrer">ソースを確認 ↗</a>':'')+'</p>');
 const out=path.join(root,'online-dist');mkdirSync(out,{recursive:true});
 writeFileSync(path.join(out,catalogFile),catalogText);
@@ -62,7 +92,7 @@ const bundleHash=digest(readFileSync(path.join(out,'online.js')));
 html=html.replace('src="./online.js"','src="./online.js?v='+createHash('sha256').update(bundleHash).digest('hex').slice(0,16)+'" integrity="'+bundleHash+'" crossorigin="anonymous"');
 // Smaller executable text while retaining global bindings shared by inline modules.
 const scriptMatches=[...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)].filter(x=>!x[1].includes('src=')&&!x[1].includes('application/json'));
-for(const match of scriptMatches){const result=await transform(match[2],{loader:'js',target:'es2022',minifyWhitespace:true,minifySyntax:true,minifyIdentifiers:false,charset:'utf8'});html=html.replace(match[0],()=>'<script'+match[1]+'>'+result.code.replace(/<\/script/gi,'<\\/script')+'</script>');}
+for(const match of scriptMatches){const result=await transform(match[2],{loader:'js',target:'es2022',minify:true,charset:'utf8'});html=html.replace(match[0],()=>'<script'+match[1]+'>'+result.code.replace(/<\/script/gi,'<\\/script')+'</script>');}
 const inlineHashes=[...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)].filter(x=>!x[1].includes('src=')&&!x[1].includes('application/json')).map(x=>digest(x[2].replace(/\r\n?/g,'\n')));
 const policy=["default-src 'none'",'script-src '+[...inlineHashes,bundleHash].map(x=>"'"+x+"'").join(' '),"script-src-attr 'none'","style-src 'self' 'unsafe-inline'","img-src 'self' data: blob:","font-src 'self'","connect-src 'self' "+config.url+' '+config.url.replace('https:','wss:'),"object-src 'none'","base-uri 'none'","form-action 'self'","frame-src 'none'","worker-src 'self'","manifest-src 'self'"].join('; ');
 const webAppAssets=writeWebAppAssets({root,out,version,html,bundleHash,styleVersion,catalogFile});
