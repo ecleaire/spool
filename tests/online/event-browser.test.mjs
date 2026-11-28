@@ -106,12 +106,35 @@ try{
   await page.waitForFunction(()=>document.querySelector('#storage-state')?.textContent.includes('サーバーに保存'));
   assert.equal(await page.locator('[data-open-submission]:visible').count(),0);
   await page.getByRole('heading',{name:'公開中の作品はまだありません'}).waitFor();
-  for(const [width,dpr] of [[320,2],[390,3],[640,1],[1440,1]]){
-    const device=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:dpr});
+  for(const [width,dpr] of [[320,2],[390,3],[640,1],[820,2],[1024,2],[1440,1]]){
+    const touch=width<=1024;
+    const device=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:dpr,hasTouch:touch});
     try{
       await device.goto(origin+'/spool/event/index.html');
       await device.waitForFunction(()=>document.querySelector('#storage-state')?.textContent.includes('サーバーに保存'));
       assert.equal(await authLoads(device),0);
+      const [searchBox,icon,sort,dir,refresh]=await Promise.all(
+        ['#work-search','.work-search-label svg','#sort-by','#sort-direction','#gallery-refresh']
+          .map(selector=>device.locator(selector).boundingBox()));
+      const panel=await device.locator('.gallery-controls').boundingBox();
+      assert.ok(panel.x>=0 && panel.x+panel.width<=width+1);
+      const targetSize=touch?Math.max(44,Math.min(width*.12,48)):44;
+      for(const button of [dir,refresh]){
+        assert.ok(Math.abs(button.width-targetSize)<1 && Math.abs(button.height-targetSize)<1);
+      }
+      assert.equal(searchBox.height,sort.height);
+      assert.ok(searchBox.height>=targetSize);
+      if(width===1440)assert.ok(panel.width<=58*16+1);
+      const middle=box=>box.y+box.height/2;
+      assert.ok(icon.x>searchBox.x && icon.x+icon.width<searchBox.x+searchBox.width);
+      assert.ok(Math.abs(middle(icon)-middle(searchBox))<=1);
+      assert.ok(Math.abs(middle(dir)-middle(sort))<=1 && Math.abs(middle(refresh)-middle(sort))<=1);
+      assert.ok(sort.x+sort.width<=dir.x && dir.x+dir.width<=refresh.x);
+      if(width<=760){
+        assert.ok(searchBox.y+searchBox.height<=sort.y && Math.abs(searchBox.x-sort.x)<=1);
+        assert.ok(Math.abs(searchBox.x+searchBox.width-refresh.x-refresh.width)<=1);
+      } else assert.ok(Math.abs(middle(searchBox)-middle(sort))<=1);
+
       const styles=await device.evaluate(()=>performance.getEntriesByType('resource')
         .filter(entry=>new URL(entry.name).pathname.endsWith('.css')).map(entry=>new URL(entry.name).pathname));
       assert.deepEqual(styles,['/spool/event/prototype.css'],'event navigation loads one stylesheet');
@@ -350,8 +373,17 @@ try{
   const uploaded=await page.evaluate(async()=>{
     const form=new FormData(), filename='star.gltf';
     form.set('metadata',JSON.stringify({title:'星',author:'',comment:'飾り',root:filename,files:[filename]}));
-    const photo=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve));
-    for(const key of ['real','image']) form.set(key,photo,key+'.png');
+    for(const key of ['real','image']){
+      const canvas=document.createElement('canvas');
+      canvas.width=key==='real'?80:40;
+      canvas.height=key==='real'?40:80;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle=key==='real'?'#236548':'#3c5786';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='#ffffff';
+      ctx.fillRect(2,2,canvas.width-4,canvas.height-4);
+      form.set(key,await new Promise(resolve=>canvas.toBlob(resolve)),key+'.png');
+    }
     form.set('model-0',new Blob(['{"asset":{"version":"2.0"}}']),filename);
     const response=await new Promise((resolve,reject)=>{
       const xhr=new XMLHttpRequest();xhr.open('POST','/api/works');xhr.responseType='json';
@@ -374,6 +406,7 @@ try{
     return image?.naturalWidth>0 && new URL(image.src).pathname.endsWith('/real');
   },uploaded.id,{timeout:5000});
   assert.equal(await starThumbnail.getAttribute('alt'),'星の実物写真');
+  assert.equal(await starThumbnail.evaluate(img=>getComputedStyle(img).backgroundColor),'rgb(35, 101, 72)');
   const primaryReads=()=>seen.filter(route=>route===primaryImage).length;
   const failedReadsBeforeSort=primaryReads();
   await page.locator('#sort-direction').click();
@@ -414,6 +447,7 @@ try{
     return image?.naturalWidth>0 && image.getAttribute('src')?.endsWith('/image?v=3');
   },uploaded.id);
   assert.equal(await starThumbnail.getAttribute('alt'),'星のモデル画像');
+  assert.equal(await starThumbnail.evaluate(img=>getComputedStyle(img).backgroundColor),'rgb(60, 87, 134)');
 
   await bucket.put(starKey,JSON.stringify(originalStar));
   unavailableRoute=undefined;
@@ -423,18 +457,21 @@ try{
     return image?.naturalWidth>0 && image.getAttribute('src')?.endsWith('/image?v=1');
   },uploaded.id);
   assert.equal(await starThumbnail.getAttribute('alt'),'星のモデル画像');
+  assert.equal(await starThumbnail.evaluate(img=>getComputedStyle(img).backgroundColor),'rgb(60, 87, 134)');
   assert.match(await page.locator('.work-card').filter({hasText:'STL test'}).locator('img').getAttribute('src'),/\/real(?:\?|$)/);
   const search=page.getByRole('searchbox',{name:'作品検索'});
-  assert.equal(await search.getAttribute('placeholder'),'検索：作品名・作者名・一言');
+  assert.equal(await search.getAttribute('placeholder'),'作品を検索');
   await search.fill('no-matching-work');
   await page.locator('#search-empty').waitFor();
   assert.equal(await page.locator('.work-card:visible').count(),0);
+  await search.fill('triangle');
+  assert.deepEqual(await page.locator('.work-card:visible strong').allTextContents(),['STL test']);
   await search.fill('STL test');
   assert.equal(await page.locator('.work-card:visible').count(),1);
   await search.fill('');
   await page.locator('#sort-by').selectOption('reactions');
   await page.locator('#sort-direction').click();
-  assert.match(await page.locator('#sort-direction').innerText(),/昇順/);
+  assert.match(await page.locator('#sort-direction').getAttribute('aria-label'),/^現在は昇順/);
 
   const retryModel=page.getByRole('button',{name:'3Dモデルを再読み込み'});
   unavailableRoute='/api/works/'+workId+'/model';
