@@ -66,6 +66,15 @@ try {
     for (const mode of ["cards", "compact", "table", "week"]) {
       await page.evaluate(mode => { window.spoolSetBookingDisplay(mode, false); document.querySelector("#bookingView .workspace-tools-bar").scrollIntoView({block:"start"}); }, mode);
       await inspect(key + " booking mode " + mode);
+      if (mode === "cards") {
+        const card = page.locator("#bookingCards > .booking-card:only-child");
+        assert.ok(await card.evaluate(el => {
+          const grid = el.parentElement;
+          const style = getComputedStyle(grid);
+          const available = grid.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return Math.abs(el.getBoundingClientRect().width - available) <= 1;
+        }), key + " single reservation uses the available card width");
+      }
       if (mode !== "week") {
         await page.evaluate(() => { document.querySelectorAll("[data-booking-expand]").forEach(b => { if (b.getAttribute("aria-expanded") !== "true") b.click(); }); document.querySelectorAll(".booking-row-details").forEach(d => d.open = true); });
         await page.evaluate(() => { const card = [...document.querySelectorAll(".booking-card")].find(card => card.offsetWidth); card?.querySelector(".booking-card-footer")?.scrollIntoView({block:"center"}); });

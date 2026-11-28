@@ -96,6 +96,7 @@ function watchGalleryViewer(viewer, controls) {
     activity();
   }, options);
   document.addEventListener("visibilitychange", activity, options);
+  window.addEventListener("pageshow", activity, options);
   controls.autoRotateSpeed = 0.35;
   return {
     update() {

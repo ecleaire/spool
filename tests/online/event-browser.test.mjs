@@ -20,7 +20,7 @@ const bucket={
   }
 };
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
-let failViewerOnce=false;
+let failViewerOnce=false, heldVisibility;
 let unavailableRoute, heldViewer, heldGallery, heldReactionRead, demosEnabled=false;
 const heldSubmission=new Promise(resolve=>{resumeSubmission=resolve});
 const slowReaction=new Promise(resolve=>{resumeReactions=resolve});
@@ -34,6 +34,7 @@ const server=http.createServer(async(req,res)=>{
       if(req.method==='GET' && route==='/api/reactions' && heldReactionRead)await heldReactionRead;
       if(route===unavailableRoute){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'一時的な接続エラー'}));return;}
       if(failPhoto && route.endsWith('/image')){res.writeHead(503).end();return;}
+      if(req.method==='PUT' && route.endsWith('/visibility') && heldVisibility)await heldVisibility;
       if(req.method==='POST' && route.endsWith('/reactions'))await slowReaction;
       if(req.method==='POST' && route==='/api/works')await heldSubmission;
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
@@ -625,9 +626,29 @@ try{
   const neighborButton=page.locator('.detail-navigation button:enabled').first();
   const reverseButton=(await neighborButton.getAttribute('id'))==='previous-work'?'#next-work':'#previous-work';
   await neighborButton.click();
+  assert.ok(await managementToggle.isVisible() && await metadata.isHidden());
+  await page.locator(reverseButton).click();
+  assert.equal(await page.locator('#detail-title').innerText(),'STL test');
+  await managementToggle.press('Enter');
+  const visibility=page.locator('#work-visibility');
+  let resumeVisibility;
+  heldVisibility=new Promise(resolve=>{resumeVisibility=resolve});
+  const visibilitySaved=page.waitForResponse(response=>response.url().endsWith('/'+workId+'/visibility'));
+  try{
+    await Promise.all([page.waitForRequest(request=>request.url().endsWith('/'+workId+'/visibility')),visibility.click()]);
+    await neighborButton.click();
+  }finally{resumeVisibility();heldVisibility=null;}
+  assert.ok((await visibilitySaved).ok());
+  await page.waitForFunction(()=>!document.querySelector('#work-visibility').disabled);
+  assert.equal(await visibility.textContent(),'非公開にする','Late save must not relabel another work');
   assert.notEqual(await page.locator('#detail-title').innerText(),'STL test');
   assert.ok(await managementToggle.isVisible() && await metadata.isHidden(),'Switching works collapses management');
-  await page.locator(reverseButton).click();
+  await page.locator('#close-detail').click();
+  await manage.click();
+  await page.locator('[data-admin-tab="works"]').click();
+  await page.locator('.admin-work-row').filter({hasText:'STL test'}).getByRole('button',{name:'公開する',exact:true}).click();
+  await page.locator('#admin-close').click();
+  await card.click();
   assert.equal(await page.locator('#detail-title').innerText(),'STL test');
   assert.ok(await metadata.isHidden());
   await managementToggle.press('Enter');
@@ -682,6 +703,11 @@ try{
     window.advanceViewerTime=ms=>{offset+=ms;};
   });
   const canvas=page.locator('#viewer canvas');
+  await page.evaluate(()=>{
+    window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+    window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+  });
+  assert.ok(await canvas.isVisible(),'Cached page restoration must retain the active viewer');
   await page.mouse.move(0,0);
   const still=await canvas.screenshot();
   await page.evaluate(()=>window.advanceViewerTime(9000));

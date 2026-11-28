@@ -9,7 +9,18 @@ const shots=process.env.SPOOL_SCREENSHOT_DIR;if(shots)mkdirSync(shots,{recursive
 try{for(const width of [1440,820,390,320]){
  const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:'+server.address().port);assert.equal(await page.locator('#search').isVisible(),false);await page.locator('#inventorySearchTrigger').click();await page.locator('#foregroundSearch').fill('test');await page.locator('#applySearchPanel').click();assert.equal(await page.locator('#inventorySearchTrigger').evaluate(el=>el.classList.contains('has-query')),true);
- await page.evaluate(()=>{showBookingView(true);openBooking()});
+ await page.locator('#navBookings:visible, #showBookings:visible').first().click();
+ const scroller=page.locator('#bookingDialog .booking-form-scroll');
+ for(let visit=0;visit<2;visit++){
+  await page.locator('#addBooking').click();
+  assert.equal(await scroller.evaluate(el=>el.scrollTop),0,'New booking starts at the top at '+width);
+  assert.ok(await page.locator('#bookingTitle').evaluate(el=>el===document.activeElement),'Start at the reservation title');
+  if(visit===0){
+   await scroller.evaluate(el=>el.scrollTop=el.scrollHeight);
+   assert.ok(await scroller.evaluate(el=>el.scrollTop>0));
+   await page.locator('#cancelBooking').click();
+  }
+ }
  const titleBox=await page.locator('#bookingTitle').boundingBox(),creatorBox=await page.getByRole('textbox',{name:/製作者/}).boundingBox();
  const titleLabel=await page.locator('label[for=bookingTitle]').boundingBox(),creatorLabel=await page.locator('label[for=bookingCreator]').boundingBox();
  assert.ok(Math.abs(titleBox.height-creatorBox.height)<=1,'Both text inputs have the same height');
@@ -73,6 +84,16 @@ try{for(const width of [1440,820,390,320]){
  const pending=await page.evaluate(()=>reservations.find(r=>r.title==='モデル準備中'));
  assert.deepEqual(pending.attachments,[]);
  assert.deepEqual(pending.files,width===390?['データは後日追加']:[]);
+ // Equal registration dates keep the most recently added reservation first, even with a later deadline.
+ await page.evaluate(()=>{
+  const [older,newer]=reservations;
+  newer.registeredDate=older.registeredDate;
+  newer.registeredTime=older.registeredTime;
+  newer.deadline=older.deadline.slice(0,4)+'-12-31';
+ });
+ await page.locator('#bookingSort').selectOption('registered');
+ const visibleBookings=page.locator('#bookingView [data-booking-id]:visible');
+ assert.deepEqual(await visibleBookings.evaluateAll(rows=>rows.map(row=>row.dataset.bookingId)),[pending.id,saved.id]);
  await page.evaluate(id=>openBooking(id),pending.id);
  await page.locator('#bookingReferenceOpen').click();
  await page.locator('#bookingForm [name=files]').fill('https://example.com/model.stl');
