@@ -469,11 +469,16 @@ try{
       const title=await page.locator('#detail-title').boundingBox();
       assert.ok(stage.width>=layout.width*0.9 && title.y>=stage.y+stage.height);
     }
-    if(viewport.width>=1024){
+    if(width>1100 || (width>=961 && width>height)){
       const reaction=await page.locator('#detail-reactions button').first().boundingBox();
       const reactions=await page.locator('#detail-reactions').boundingBox();
       const title=await page.locator('#detail-title').boundingBox();
-      assert.ok(reaction.height>=52 && reactions.y-title.y-title.height>=19);
+      const stage=await page.locator('.media-stage').boundingBox();
+      assert.ok(reaction.height>=76 && reactions.x>=stage.x+stage.width && reactions.y>=title.y+title.height);
+      assert.equal(await page.locator('.dialog-heading > .detail-navigation + #close-detail').count(),1);
+      for(const id of ['#detail-author','#detail-comment']){
+        assert.ok(await page.locator(id).evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=20));
+      }
     }
     const stableReactions=await page.locator('#detail-comment').evaluate(comment=>{
       const body=comment.closest('.dialog-body'),scroll=body.scrollTop;
@@ -482,10 +487,16 @@ try{
       comment.textContent='星です。';
       const short=boxes();
       comment.textContent='クリスマスツリーを飾る星のオーナメントです。'.repeat(120);
+      const notes=comment.closest('.detail-notes');
+      notes.scrollTop=notes.scrollHeight;
       body.scrollTop=body.scrollHeight;
       const long=boxes();
       const footer=document.querySelector('#detail-reactions').getBoundingClientRect();
-      const fixed=footer.top>=body.getBoundingClientRect().bottom-1 && Math.abs(footer.bottom-comment.closest('dialog').getBoundingClientRect().bottom)<=2;
+      const bounds=comment.closest('dialog').getBoundingClientRect();
+      const inSidebar=!!document.querySelector('.detail-reaction-slot #detail-reactions');
+      const fixed=inSidebar
+        ? footer.top>=bounds.top && footer.bottom<=bounds.bottom && notes.scrollTop>0
+        : footer.top>=body.getBoundingClientRect().bottom-1 && Math.abs(footer.bottom-bounds.bottom)<=2;
       comment.textContent=text;body.scrollTop=scroll;
       return fixed && short.every((box,i)=>box.every((value,j)=>Math.abs(value-long[i][j])<1));
     });

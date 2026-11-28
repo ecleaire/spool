@@ -346,7 +346,7 @@ function showLoadingPoster(card){
 function sm(i,e){showLoadingPoster(e);C("#viewer-help").open=false;C("#detail-actions").open=false;detailPhotos.clear();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailMetadata(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C("#work-visibility").hidden=!Ie.canManage||!i.shared&&!i.isDemo,C("#work-visibility").textContent=i.visibility==="hidden"?"\u516C\u958B\u3059\u308B":"\u975E\u516C\u958B\u306B\u3059\u308B",C("#edit-work").hidden=!Ie.canManage,C("#share-local-work").hidden=Ie.mode!=="shared"||!!i.shared||!!i.isDemo,C("#detail-actions").hidden=C("#edit-work").hidden&&C("#share-local-work").hidden&&C("#work-visibility").hidden,C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
   C("#viewer").style.backgroundColor=ps(i.backgroundColor);
   if (!Fn.open) Fn.showModal();
-  Fn.querySelector(".dialog-body").scrollTop=0;
+  for (const pane of Fn.querySelectorAll(".dialog-body, .detail-information, .detail-notes")) pane.scrollTop = 0;
   im("model");
   loadDetailViewer();
 }
@@ -439,6 +439,25 @@ async function fm(preferred){
   }
   return model;
 }function ul(){if(C("#existing-assets").hidden=!Ye,!Ye)return;let i=new Map([...C("#model-files").files].map(t=>[t.webkitRelativePath||t.name,t])),e=new Map(Ye.model.files.map(t=>[t.name,{blob:t.blob,added:!1}]));for(let[t,n]of i)e.set(t,{blob:n,added:!0});C("#existing-model-files").replaceChildren(...[...e].map(([t,n])=>{let s=document.createElement("li"),r=document.createElement("span");r.textContent=t+" \xB7 "+(n.blob.size/1024/1024).toFixed(2)+"MB"+(n.added?"\uFF08\u8FFD\u52A0\u30FB\u5DEE\u3057\u66FF\u3048\uFF09":"");let a=document.createElement("button");return a.type="button",a.className="text-button",a.textContent="\u524A\u9664",a.setAttribute("aria-label",t+"\u3092\u524A\u9664"),a.addEventListener("click",()=>{Ye.model={...Ye.model,files:Ye.model.files.filter(c=>c.name!==t)};let o=new DataTransfer;for(let c of C("#model-files").files)(c.webkitRelativePath||c.name)!==t&&o.items.add(c);C("#model-files").files=o.files,gs(C("#model-files")),Ut.dispatchEvent(new Event("draftchange"))}),s.append(r,a),s}))}C("#upload-cancel").addEventListener("click",()=>{sd(),C("#upload-cancel").disabled=!0,C("#upload-cancel").textContent="\u4E2D\u65AD\u4E2D\u2026"});window.addEventListener("uploadcommitting",()=>{C("#upload-cancel").disabled=!0,C("#save-progress").textContent="\u4FDD\u5B58\u3092\u78BA\u5B9A\u3057\u3066\u3044\u307E\u3059\u2026"});window.addEventListener("uploadretry",i=>{C("#save-progress").textContent="\u901A\u4FE1\u3092\u518D\u8A66\u884C\u3057\u3066\u3044\u307E\u3059\u2026 "+i.detail+"/2"});C("#admin-search").addEventListener("input",_i);C("#admin-sort").addEventListener("change",_i);Ip(sl);window.addEventListener("uploadstart",()=>{C("#upload-cancel").hidden=!1});Ut.addEventListener("draftrestored",()=>{C("#background-hex").dispatchEvent(new Event("input",{bubbles:!0})),Ye&&ul()});var pm=ad(Ut,{editing:()=>Ye,files:dm,viewer:()=>bt});_r.addEventListener("toggle",()=>pm.update());async function sl(){let i=await Ge("/session");syncEventAdmin(i),Object.assign(Ie,i,{canManage:Ie.canManage}),dr(i.content),await nu(),await Oa()}
+// Keep a single set of interactive controls when switching between layouts.
+const wideDetail = matchMedia("(min-width: 1101px), (min-width: 961px) and (orientation: landscape)");
+function arrangeDetailControls() {
+  const dialog = document.querySelector("#work-detail");
+  const navigation = dialog.querySelector(".detail-navigation");
+  const reactions = dialog.querySelector("#detail-reactions");
+  const focused = document.activeElement;
+  const restoreFocus = navigation.contains(focused) || reactions.contains(focused);
+  if (wideDetail.matches) {
+    dialog.querySelector("#close-detail").before(navigation);
+    dialog.querySelector(".detail-reaction-slot").append(reactions);
+  } else {
+    dialog.querySelector("#detail-comment").after(navigation);
+    dialog.append(reactions);
+  }
+  if (restoreFocus) focused.focus({preventScroll: true});
+}
+wideDetail.addEventListener("change", arrangeDetailControls);
+arrangeDetailControls();
 Bp(Xt);
 export async function startGallery(reads) {
   Bi.disabled=true;

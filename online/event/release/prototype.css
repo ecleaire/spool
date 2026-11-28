@@ -835,3 +835,57 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
     order: 1; flex: 0 0 100%; line-height: 1.35; text-wrap: balance;
   }
 }
+
+.prototype #work-detail .detail-reaction-slot { display: none; }
+@media (min-width: 1101px), (min-width: 961px) and (orientation: landscape) {
+  .prototype #work-detail .dialog-heading { gap: 16px; padding: 8px 18px; }
+  .prototype #work-detail .dialog-heading .detail-navigation {
+    flex: 0 0 auto; margin-left: auto; gap: 12px;
+  }
+  .prototype #work-detail .dialog-heading .detail-navigation button {
+    min-height: 44px; padding: 6px 12px; font-size: 16px;
+  }
+  .prototype #work-detail .dialog-heading #close-detail { margin: 0; }
+  .prototype #work-detail .dialog-body { display: grid; }
+  .prototype #work-detail .detail-layout {
+    grid-template-rows: minmax(min-content, 1fr) auto;
+    grid-template-columns: minmax(0, 1.8fr) minmax(340px, 1fr);
+    column-gap: clamp(20px, 2.2vw, 40px);
+  }
+  .prototype #work-detail .detail-media { display: flex; flex-direction: column; }
+  .prototype #work-detail .detail-media .media-stage { flex-grow: 1; }
+  /* The media sets the row height. Long comments scroll inside the reading pane. */
+  .prototype #work-detail .detail-information {
+    contain: size; align-self: stretch; min-height: 0; overflow-y: auto;
+    display: flex; flex-direction: column; gap: clamp(12px, 2vh, 24px);
+  }
+  .prototype #work-detail .work-description { flex: none; margin: 0; }
+  .prototype #work-detail .work-description h2 { font-size: clamp(28px, 2.3vw, 38px); }
+  .prototype #work-detail #detail-author {
+    margin: 6px 0 0; font-size: clamp(20px, 1.45vw, 26px); line-height: 1.5; overflow-wrap: anywhere;
+  }
+  .prototype #work-detail .detail-reaction-slot:has(button) {
+    display: block; flex: none; padding: clamp(10px, 1vw, 18px);
+    background: #eef4e9; border: 1px solid #c8d7c2; border-radius: 12px;
+  }
+  .prototype #work-detail .detail-reaction-slot h3 { margin: 0 0 10px; font-size: 18px; color: #214934; }
+  .prototype #work-detail #detail-reactions { margin: 0; max-height: 30dvh; overflow-y: auto; }
+  .prototype #work-detail #detail-reactions .work-reactions {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr)); gap: 8px; margin: 0;
+  }
+  .prototype #work-detail #detail-reactions .reaction-button {
+    display: grid; grid-template-columns: auto auto; align-content: center; justify-content: center;
+    gap: 3px 8px; min-width: 0; min-height: 76px; padding: 8px 4px;
+    border-color: #8da78b; line-height: 1.3;
+  }
+  .prototype #work-detail #detail-reactions .reaction-button > span:first-child { font-size: 24px; }
+  .prototype #work-detail #detail-reactions .reaction-count { grid-area: 1 / 2; font-size: 19px; }
+  .prototype #work-detail #detail-reactions .reaction-button > span:nth-child(2) {
+    grid-area: 2 / 1 / 3 / -1; font-size: clamp(16px, 1.15vw, 20px); overflow-wrap: anywhere;
+  }
+  .prototype #work-detail #detail-reactions .reaction-status { grid-column: 1 / -1; }
+  .prototype #work-detail .detail-notes { min-height: min(5em, 100%); overflow-y: auto; }
+  .prototype #work-detail #detail-comment {
+    margin: 0; color: #203b34; font-size: clamp(20px, 1.45vw, 25px); line-height: 1.65;
+  }
+}
