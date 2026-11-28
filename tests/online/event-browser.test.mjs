@@ -511,7 +511,7 @@ try{
   }
   const title=page.locator('#detail-title'),comment=page.locator('#detail-comment');
   assert.equal(await page.locator('.work-description > h2 + #detail-author').count(),1);
-  assert.equal(await page.locator('.detail-layout > #viewer-help:last-child').count(),1);
+  assert.equal(await page.locator('.detail-layout > .detail-utilities:last-child > #viewer-help').count(),1);
   const originalTitle=await title.textContent(),originalComment=await comment.textContent();
   await title.evaluate(el=>el.textContent='冬のオーナメント'.repeat(10));
   await comment.evaluate(el=>el.textContent='雪の結晶の重なりを表現しました。'.repeat(25));
@@ -604,12 +604,34 @@ try{
   await page.locator('#admin-close').click();
   const card=page.locator('.work-card').filter({hasText:'STL test'});
   await card.click();
-  await page.locator('#work-metadata summary').click();
+  const management=page.locator('#detail-actions');
+  const managementToggle=management.locator('summary');
+  const metadata=management.locator('#work-metadata');
+  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:820,height:1180},desktopSize]){
+    await page.setViewportSize(viewport);
+    assert.ok(await managementToggle.isVisible());
+    assert.ok(await metadata.isHidden() && await page.locator('#edit-work').isHidden());
+    const toggle=await managementToggle.boundingBox(),stage=await page.locator('.media-stage').boundingBox();
+    assert.ok(toggle.y>=stage.y+stage.height-1,'Management should follow the viewer');
+    await managementToggle.click();
+    assert.ok(await metadata.isVisible() && await page.locator('#edit-work').isVisible());
+    assert.ok(await management.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Expanded management fits at '+viewport.width);
+    await managementToggle.click();
+  }
+  await managementToggle.click();
   const createdAt=await page.locator('#detail-date').innerText();
   assert.ok(createdAt.length>0);
   assert.equal(await page.locator('#detail-model-name').innerText(),'star.glb');
-  assert.ok(await page.locator('#edit-work').isHidden());
-  await page.locator('#detail-actions summary').click();
+  const neighborButton=page.locator('.detail-navigation button:enabled').first();
+  const reverseButton=(await neighborButton.getAttribute('id'))==='previous-work'?'#next-work':'#previous-work';
+  await neighborButton.click();
+  assert.notEqual(await page.locator('#detail-title').innerText(),'STL test');
+  assert.ok(await managementToggle.isVisible() && await metadata.isHidden(),'Switching works collapses management');
+  await page.locator(reverseButton).click();
+  assert.equal(await page.locator('#detail-title').innerText(),'STL test');
+  assert.ok(await metadata.isHidden());
+  await managementToggle.press('Enter');
+  assert.equal(await page.locator('#detail-date').innerText(),createdAt);
   await page.locator('#edit-work').click();
   await page.locator('#submission[open]').waitFor();
   assert.equal(await page.locator('#entry-created-at').innerText(),createdAt);
@@ -650,6 +672,9 @@ try{
   assert.equal(await manage.count(),0);
   await page.locator('.work-card').filter({hasText:'STL test'}).click();
   await page.locator('#viewer canvas').waitFor({state:'visible'});
+  assert.ok(await management.isHidden());
+  assert.equal(await page.locator('#detail-model-name').textContent(),'');
+  assert.equal(await page.locator('#detail-date').textContent(),'');
   await page.evaluate(()=>{
     const clock=performance.now.bind(performance);
     let offset=0;
@@ -694,7 +719,10 @@ try{
     await visitor.locator('#sort-by').selectOption('reactions');
     failViewerOnce=true;
     await guestCard.click();
+    assert.ok(await visitor.locator('#detail-actions').isHidden());
     assert.ok(await visitor.locator('#work-metadata').isHidden());
+    assert.equal(await visitor.locator('#detail-model-name').textContent(),'');
+    assert.equal(await visitor.locator('#detail-date').textContent(),'');
     await visitor.locator('#work-detail[open]').waitFor();
     assert.ok(await visitor.locator('#detail-reactions button').first().isHidden());
     await visitor.getByRole('button',{name:'3Dモデルを再読み込み'}).click();

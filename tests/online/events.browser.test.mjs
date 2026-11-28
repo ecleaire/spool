@@ -14,20 +14,29 @@ try{
  const guest=await browser.newPage();
  await guest.context().route(project+'/**',route=>route.abort());
  try{
-  for(const [width,height] of [[320,568],[390,844],[768,1024],[1440,900]]){
+  for(const [width,height] of [[320,568],[390,844],[768,1024],[1024,768],[1440,900],[1920,1080]]){
    await guest.setViewportSize({width,height});
    await guest.goto(home);
    const invitation=guest.getByRole('link',{name:eventReleased?/応募作品を見る/:/イベント案内を見る/});
    await invitation.waitFor();
    await invitation.getByRole('img',{name:/オーナメントコンテスト/}).evaluate(img=>img.decode());
-   const background=await invitation.locator('.welcome-event-banner').evaluate(el=>getComputedStyle(el).backgroundImage);
+   const background=await invitation.locator('.welcome-event-banner').evaluate(el=>getComputedStyle(el,'::before').backgroundImage);
    const treeURL=home+'event/assets/ornament-tree.webp';
    assert.ok(background.includes(treeURL));
    await guest.evaluate(async url=>{const image=new Image();image.src=url;await image.decode();},treeURL);
    const bounds=await invitation.boundingBox(),login=await guest.locator('#cloud-login').boundingBox();
    assert.ok(bounds.y>=0 && bounds.y+bounds.height<=height);
    assert.ok(bounds.x>=0 && bounds.x+bounds.width<=width);
-   assert.ok(login && bounds.y+bounds.height<=login.y);
+   const heading=await guest.locator('.welcome-heading').boundingBox();
+   assert.ok(await guest.locator('.welcome-heading h1').evaluate(el=>
+     el.offsetHeight<=2*Math.ceil(parseFloat(getComputedStyle(el).lineHeight))+1),'Two-line title at '+width);
+   const pillars=await guest.locator('.welcome-pillars').boundingBox();
+   const remember=await guest.locator('.welcome-actions .auth-remember-choice').boundingBox();
+   assert.ok(Math.abs(bounds.x+bounds.width/2-width/2)<=10,'Centered event invitation at '+width);
+   assert.ok(bounds.y+bounds.height<=heading.y && heading.y+heading.height<=login.y+1);
+   assert.ok(login.y+login.height<=remember.y+1);
+   if(width>760)assert.ok(pillars.x>=heading.x+heading.width && Math.abs(pillars.y-heading.y)<2);
+   else assert.ok(pillars.y>=remember.y+remember.height);
    assert.equal(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    if(shots)await guest.screenshot({path:shots+'/guest-home-'+width+'.png'});
    await invitation.focus();

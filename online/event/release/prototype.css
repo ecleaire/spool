@@ -25,11 +25,7 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 .prototype #work-detail .field-help{font-size:17px!important}
 .prototype #work-detail #reset-view,.prototype #work-detail .danger{font-size:18px;padding:10px 16px}
 .prototype #work-detail .local-only{font-size:17px;line-height:1.7}
-.prototype #work-detail .work-metadata{border-top:1px solid #d9e1d2;border-bottom:1px solid #d9e1d2;padding:8px 0;margin:0 0 22px}
-.prototype #work-detail .work-metadata summary{font-size:20px;font-weight:650;cursor:pointer;padding:10px 0;min-height:48px}
-.prototype #work-detail .work-metadata summary:focus-visible,.prototype #work-detail .delete-work summary:focus-visible{outline:3px solid #32795a;outline-offset:3px}
-.prototype #work-detail .work-metadata dl{font-size:18px;line-height:1.7;margin:8px 0}
-.prototype #work-detail .work-metadata dt{font-weight:650}
+.prototype #work-detail .delete-work summary:focus-visible{outline:3px solid #32795a;outline-offset:3px}
 .prototype #work-detail .delete-work{font-size:18px}
 @media(max-width:900px){.prototype #work-detail .detail-layout{grid-template-columns:1fr;gap:28px}.prototype #work-detail #viewer,.prototype #work-detail #detail-photo img{height:clamp(340px,56dvh,600px)}}
 @media(max-width:760px){.prototype #work-detail{width:calc(100vw - 12px);max-height:calc(100dvh - 12px);border-radius:12px}.prototype #work-detail .dialog-heading{padding:18px 16px}.prototype #work-detail .dialog-heading h2{font-size:26px}.prototype #work-detail .dialog-body{padding:20px 16px}.prototype #work-detail .media-tabs{gap:6px}.prototype #work-detail .media-tabs button{font-size:17px;padding:10px 8px}.prototype #work-detail .detail-author{font-size:23px}.prototype #work-detail #detail-comment{font-size:20px}.prototype #work-detail #viewer,.prototype #work-detail #detail-photo img{height:clamp(340px,52dvh,520px)}}
@@ -45,8 +41,6 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 .prototype #work-detail .media-toolbar{height:100px;display:flex;flex-wrap:wrap;align-content:start;align-items:center;gap:8px 16px;padding-top:14px}
 .prototype #work-detail .media-toolbar .field-help{margin:0;flex-basis:100%}
 .prototype #work-detail #detail-photo-caption{margin:0;padding:8px 0}
-.prototype #work-detail .work-metadata{margin:32px 0 0;padding:12px 0}
-.prototype #work-detail .work-metadata dl{display:grid;grid-template-columns:1fr 1fr;gap:28px}
 .background-settings{margin:26px 0;padding:18px;border:1px solid #c8d4c1;border-radius:10px;background:#f7f9f2}
 .background-settings h3{font-size:18px;margin:0}
 .background-controls{display:grid;grid-template-columns:110px 1fr 1.5fr;gap:16px;margin:14px 0}
@@ -57,7 +51,7 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 .prototype .background-controls input[type=number]{padding:12px 8px}
 #background-swatch{border:1px solid #c8d4c1;border-radius:8px;padding:14px;text-align:center;font-size:16px;font-weight:650}
 @media(max-width:900px){.prototype #work-detail .detail-layout{grid-template-columns:1fr}.prototype #work-detail .media-stage{height:clamp(340px,56dvh,600px)}}
-@media(max-width:760px){.prototype #work-detail{width:calc(100vw - 12px);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)}.prototype #work-detail .media-stage{height:clamp(340px,52dvh,520px)}.prototype #work-detail .work-metadata dl{grid-template-columns:1fr;gap:0}.background-controls{grid-template-columns:90px minmax(0,1fr);gap:12px}.background-rgb{grid-column:1/-1}.background-settings{padding:14px}}
+@media(max-width:760px){.prototype #work-detail{width:calc(100vw - 12px);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)}.prototype #work-detail .media-stage{height:clamp(340px,52dvh,520px)}.background-controls{grid-template-columns:90px minmax(0,1fr);gap:12px}.background-rgb{grid-column:1/-1}.background-settings{padding:14px}}
 /* Emphasize the work itself and keep all detail copy easy to read. */
 .prototype #work-detail{width:min(1800px,calc(100vw - 32px));font-size:22px;color:#102f26}
 .prototype #work-detail .dialog-heading h2{font-size:42px;font-weight:800;line-height:1.45;color:#102f26}
@@ -72,9 +66,8 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 .prototype #work-detail .field-help{font-size:20px!important;color:#365342}
 .prototype #work-detail #reset-view,.prototype #work-detail .danger{font-size:21px}
 .prototype #work-detail .local-only{font-size:20px;color:#365342}
-.prototype #work-detail .work-metadata summary{font-size:24px;color:#173f32}
-.prototype #work-detail .work-metadata dl,.prototype #work-detail .delete-work{font-size:21px;color:#244735}
-.prototype #work-detail .work-metadata dt,.prototype #work-detail .delete-work summary{color:#365342}
+.prototype #work-detail .delete-work{font-size:21px;color:#244735}
+.prototype #work-detail .delete-work summary{color:#365342}
 .prototype #work-detail .media-toolbar{height:112px}
 @media(max-width:1000px){.prototype #work-detail .detail-layout{grid-template-columns:1fr}.prototype #work-detail .media-stage{height:clamp(420px,64dvh,740px)}}
 @media(max-width:760px){.prototype #work-detail{width:calc(100vw - 12px)}.prototype #work-detail .dialog-heading h2{font-size:32px}.prototype #work-detail .detail-author{font-size:28px}.prototype #work-detail .detail-information h3{font-size:25px}.prototype #work-detail #detail-comment{font-size:24px}.prototype #work-detail .media-stage{height:clamp(400px,60dvh,640px)}.prototype #work-detail .media-tabs button{font-size:19px;padding:11px 9px}.prototype #work-detail .media-toolbar{height:132px}}
@@ -130,8 +123,7 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 .prototype #work-detail .field-help{font-size:14px!important;line-height:1.7}
 .prototype #work-detail #reset-view,.prototype #work-detail .danger{font-size:16px}
 .prototype #work-detail .local-only{font-size:14px;line-height:1.7}
-.prototype #work-detail .work-metadata summary{font-size:18px}
-.prototype #work-detail .work-metadata dl,.prototype #work-detail .delete-work{font-size:16px;line-height:1.7}
+.prototype #work-detail .delete-work{font-size:16px;line-height:1.7}
 .prototype #work-detail .media-toolbar{height:108px}
 }
 @media(max-width:360px){.prototype #work-detail .dialog-heading h2{font-size:22px}.prototype #work-detail #detail-reactions .reaction-button{font-size:13px;padding:8px 7px}.prototype #work-detail #detail-comment{font-size:18px}}
@@ -147,7 +139,6 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 .prototype .work-search-label input{min-width:140px;width:100%;background:#fff}
 .prototype #reaction-settings-open{display:none}
 .prototype #work-detail .dialog-heading h2{overflow-wrap:anywhere}
-.prototype #work-detail .detail-information #edit-work,.prototype #work-detail .detail-information #work-visibility,.prototype #work-detail .detail-information #share-local-work{margin:6px 8px 10px 0}
 .prototype #submission .submission-preview{padding:16px;border:1px solid #d9e1d2;border-radius:12px;background:#f7f9f2}
 .prototype #preview-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .prototype #preview-tools .field-help{flex-basis:100%;margin:0}
@@ -406,8 +397,8 @@ body[data-environment=production] .test-badge,body[data-environment=production] 
 .prototype #work-detail .detail-author { font-size: 20px; line-height: 1.4; margin: 0 0 8px; }
 .prototype #work-detail .detail-information h3 { margin: 0 0 2px; font-size: 15px; }
 .prototype #work-detail #detail-comment { margin: 0 0 8px; font-size: 18px; line-height: 1.5; }
-.prototype #work-detail .work-metadata { padding: 0; margin: 8px 0 0; }
-.prototype #work-detail .work-metadata summary { padding: 8px 0; min-height: 40px; font-size: 16px; }
+
+
 .prototype #work-detail #detail-reactions .reaction-button { min-height: 42px; padding: 6px 9px; font-size: 14px; }
 @media (max-width: 700px) {
   .prototype #work-detail { width: 100%; max-height: 100dvh; border-radius: 0; }
@@ -734,7 +725,6 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 .prototype #work-detail .work-description { margin-bottom: 20px; border-bottom: 1px solid #dbe3d6; padding-bottom: 8px; }
 .prototype #work-detail #detail-author { color: #476054; font-size: 15px; font-weight: 600; margin-bottom: 4px; }
 .prototype #work-detail #detail-comment { white-space: pre-line; min-width: 0; color: #203b34; font-size: 17px; font-weight: 450; line-height: 1.6; overflow-wrap: anywhere; }
-.prototype #detail-actions summary { cursor: pointer; display: list-item; min-height: 44px; align-content: center; color: #365342; }
 @media(max-width:700px) {
   .prototype #work-detail #detail-reactions { margin-block: 4px 12px; }
   .prototype #work-detail #viewer-help summary { font-weight: 500; }
@@ -788,8 +778,27 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 }
 
 .prototype #work-detail .media-toolbar:has(> #detail-photo-caption[hidden]) { display: none; }
-.prototype #work-detail .detail-layout > #viewer-help {
-  grid-column: 1 / -1; align-self: end; border-top: 1px solid #dbe3d6;
+.prototype #work-detail .detail-utilities {
+  grid-column: 1 / -1; align-self: end; display: grid; align-items: start;
+  grid-template-columns: minmax(0,1fr) auto; gap: 0 16px;
+  border-top: 1px solid #dbe3d6;
+}
+.prototype #work-detail .detail-utilities:not(:has(> details:not([hidden]))) { display: none; }
+.prototype #work-detail #detail-actions { grid-column: 2; min-width: 0; max-width: min(36rem, 60vw); }
+.prototype #detail-actions > summary {
+  cursor: pointer; display: list-item; align-content: center; width: fit-content; margin-left: auto;
+  min-height: 44px; padding-inline: 4px; font-size: 14px; font-weight: 500; color: #53665b;
+}
+.prototype #detail-actions > summary:focus-visible { outline: 2px solid #32795a; outline-offset: -2px; }
+.prototype #work-metadata { display: grid; gap: 8px; margin: 2px 0 12px; }
+.prototype #work-metadata div { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px; }
+.prototype #work-metadata dt { color: #53665b; }
+.prototype #work-metadata dd { margin: 0; overflow-wrap: anywhere; }
+.prototype .detail-management-buttons { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
+@media (max-width: 700px) {
+  .prototype #work-detail .detail-utilities { grid-template-columns: minmax(0,1fr); }
+  .prototype #work-detail #detail-actions { grid-column: 1; max-width: none; }
+  .prototype #detail-actions > summary { margin-left: 0; padding-inline: 0; }
 }
 .prototype #work-detail #viewer-help .field-help { margin: 0 0 8px; }
 

@@ -326,12 +326,19 @@ async function repairMissingModelImages(){
 }
 C("#repair-model-images").addEventListener("click",repairMissingModelImages);
 const workDate = new Intl.DateTimeFormat("ja-JP",{dateStyle:"medium",timeStyle:"short"});
-function updateDetailMetadata(work, allowed) {
-  const section=C("#work-metadata");
-  section.hidden=!allowed;
-  section.open=false;
+function updateDetailManagement(work, allowed) {
+  const management=C("#detail-actions");
+  const visibility=C("#work-visibility");
+  const share=C("#share-local-work");
+  C("#work-metadata").hidden=!allowed;
   C("#detail-model-name").textContent=allowed?work.model.root:"";
   C("#detail-date").textContent=allowed?workDate.format(work.createdAt):"";
+  C("#edit-work").hidden=!allowed;
+  visibility.hidden=!allowed || (!work.shared && !work.isDemo);
+  visibility.textContent=work.visibility==="hidden"?"公開する":"非公開にする";
+  share.hidden=Ie.mode!=="shared" || !!work.shared || !!work.isDemo;
+  management.hidden=!allowed && share.hidden;
+  management.open=false;
 }
 function showLoadingPoster(card){
   const canvas=C("#detail-poster"), image=card?.querySelector("img");
@@ -343,7 +350,7 @@ function showLoadingPoster(card){
   const context=canvas.getContext("2d");
   if(context){context.drawImage(image,0,0,canvas.width,canvas.height);canvas.hidden=false}
 }
-function sm(i,e){showLoadingPoster(e);C("#viewer-help").open=false;C("#detail-actions").open=false;detailPhotos.clear();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailMetadata(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C("#work-visibility").hidden=!Ie.canManage||!i.shared&&!i.isDemo,C("#work-visibility").textContent=i.visibility==="hidden"?"\u516C\u958B\u3059\u308B":"\u975E\u516C\u958B\u306B\u3059\u308B",C("#edit-work").hidden=!Ie.canManage,C("#share-local-work").hidden=Ie.mode!=="shared"||!!i.shared||!!i.isDemo,C("#detail-actions").hidden=C("#edit-work").hidden&&C("#share-local-work").hidden&&C("#work-visibility").hidden,C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
+function sm(i,e){showLoadingPoster(e);C("#viewer-help").open=false;detailPhotos.clear();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
   C("#viewer").style.backgroundColor=ps(i.backgroundColor);
   if (!Fn.open) Fn.showModal();
   for (const pane of Fn.querySelectorAll(".dialog-body, .detail-information, .detail-notes")) pane.scrollTop = 0;
@@ -416,7 +423,7 @@ C("#work-visibility").addEventListener("click",async()=>{if(!wt)return;let i=wt;
 function Ku(){updateEntryMetadata();let i=!!Ye;C("#existing-assets").hidden=!i,C("#submission-title").textContent=i?"\u4F5C\u54C1\u3092\u7DE8\u96C6":"\u4F5C\u54C1\u3092\u6295\u7A3F",C("#post-button").textContent=i?"\u5909\u66F4\u3092\u4FDD\u5B58":Ie.environment==="production"?"\u6295\u7A3F\u3059\u308B":"\u30C6\u30B9\u30C8\u6295\u7A3F\u3059\u308B";for(let e of["real-photo","model-files"])document.getElementById(e).required=!i}async function lm(i){if(!i)return;let e=On;C("#admin-panel").open&&(Na={scroll:C(".admin-main").scrollTop,id:i.id}),C("#edit-work").disabled=!0;try{let t=async (a,optional=false)=>{let o=await fetch(a,{credentials:"same-origin"});if(optional && o.status===404)return null;if(!o.ok)throw Error("\u7DE8\u96C6\u7528\u306E\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3002");return o.blob()},[n,s,r]=await Promise.all([i.realPhotoURL?t(i.realPhotoURL):i.realPhoto,i.modelView?.hasModelImage===false?null:i.modelPhotoURL?t(i.modelPhotoURL,true):i.modelPhoto,i.shared?pl(i):localModel(i)]);if(On!==e||wt?.id!==i.id)return;Ba(),C("#admin-panel").close(),Ut.reset(),Object.keys(Fa).forEach(a=>gs(document.getElementById(a))),Ye={...i,realPhoto:n,modelPhoto:i.modelView?.hasModelImage===false?null:s,model:r},originalModelFileCount=r.files.length,Wt=i.modelView||null,C("#entry-thumbnail").value=thumbnailSource(i),Ut.elements.title.value=i.title,Ut.elements.comment.value=i.comment,Ut.elements.author.value=i.author||"",C("#background-hex").value=ps(i.backgroundColor),C("#background-hex").dispatchEvent(new Event("input",{bubbles:!0})),Ku(),hl.reset(),ul(),gs(C("#real-photo")),gs(C("#model-photo")),C("#real-feedback").textContent="\u767B\u9332\u6E08\u307F\u306E\u5199\u771F\u3092\u4F7F\u7528\u3057\u307E\u3059\u3002\u5DEE\u3057\u66FF\u3048\u308B\u5834\u5408\u306F\u5199\u771F\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002",C("#model-feedback").textContent=Ye.modelPhoto?"登録済みのモデル画像を使用します。":"モデル画像を省略すると、3Dモデルから作成します。",C("#model-files-feedback").textContent="\u73FE\u5728\u306E\u30E2\u30C7\u30EB\uFF1A"+r.root,C("#submission-error").hidden=!0,Vu=C("#works [data-open-submission]"),_r.showModal(),await Yu()}catch(t){Na=null,Xt(t.message)}finally{C("#edit-work").disabled=!1}}C("#edit-work").addEventListener("click",()=>lm(wt));C("#use-model-thumbnail").addEventListener("click",async()=>{if(!bt)return;let i=C("#use-model-thumbnail");i.disabled=!0,C("#post-button").disabled=!0;try{const revision=xi;let e=await bt.snapshot();if(revision!==xi)return;let t=new File([e],"model-view.png",{type:"image/png"}),n=new DataTransfer;n.items.add(t),C("#model-photo").files=n.files,capturedModelPhoto=C("#model-photo").files[0],C("#model-photo").dispatchEvent(new Event("change",{bubbles:!0})),C("#model-feedback").textContent="3D\u30D7\u30EC\u30D3\u30E5\u30FC\u304B\u3089\u30E2\u30C7\u30EB\u753B\u50CF\u3092\u4F5C\u6210\u3057\u307E\u3057\u305F\u3002",Xt("\u73FE\u5728\u306E\u8868\u793A\u3092\u30E2\u30C7\u30EB\u753B\u50CF\u306B\u3057\u307E\u3057\u305F\u3002")}catch(e){Xt(e.message)}finally{i.disabled=!1,C("#post-button").disabled=xs}});var ki=document.createElement("button");ki.type="button";ki.className="secondary";ki.textContent="\u7BA1\u7406\u753B\u9762";function syncEventAdmin(session){
  const allowed=session?.canManage===true && session?.user?.role==="admin";
  if(Ie.canManage===true && !allowed && ki.isConnected){ki.remove();C("#admin-panel").close();location.reload();return}
- if(wt && C("#work-metadata").hidden===allowed)updateDetailMetadata(wt,allowed);
+ if(wt && C("#work-metadata").hidden===allowed)updateDetailManagement(wt,allowed);
  Ie.canManage=allowed;
  C("#admin-panel").inert=!allowed;
  C("#reaction-settings-open").hidden=!allowed;

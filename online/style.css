@@ -385,46 +385,106 @@ body.cloud-locked:has(#cloud-account-open) #cloud-panel>:is(p,.cloud-load-recove
 .pwa-controls{display:grid;gap:8px;width:100%;margin:12px 0}.pwa-controls button{min-height:44px;padding:10px 14px;border:1px solid #9db294;border-radius:8px;background:#f0f5e9;color:#194c3d;white-space:normal;font-size:16px}.pwa-notice:empty{display:none}.pwa-notice{font-size:14px;line-height:1.6;margin:0;color:#355940}.pwa-guide dt{font-weight:700;margin-top:18px}.pwa-guide dd{margin:6px 0;line-height:1.8}.pwa-guide .cloud-dialog-body{overflow-wrap:anywhere}.pwa-installed{font-size:14px;color:#355940}#cloud-library-more{display:inline-flex;align-items:center;justify-content:center}#cloud-appearance{display:inline-flex;align-items:center;gap:6px}@media(display-mode:standalone){body{overscroll-behavior-y:contain}.cloud-topbar{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}.content{padding-bottom:max(24px,env(safe-area-inset-bottom))}}
 
 
+body.simple-workspace .cloud-welcome {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 1160px);
+  max-width: none;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: clamp(12px, 1.4vw, 24px) clamp(16px, 3vw, 28px) 40px;
+}
 .cloud-welcome .welcome-event {
   display: grid;
-  gap: 4px;
-  margin-block: 0 20px;
-  padding-bottom: 12px;
+  justify-items: center;
+  align-self: center;
+  gap: 6px;
+  width: min(100%, 904px);
   color: #193f32;
-  background: #edf4e8;
-  border: 1px solid #b9cdb2;
-  border-radius: 10px;
-  overflow: hidden;
-  text-align: start;
+  text-align: center;
   text-decoration: none;
   line-height: 1.5;
+  border-radius: 10px;
 }
 .welcome-event-banner {
+  position: relative;
   display: flex;
   align-items: center;
-  padding: 8px 2%;
-  min-height: 82px;
-  margin-bottom: 6px;
-  background: #181a09 url("./event/assets/ornament-tree.webp") right center / auto 116% no-repeat;
+  width: 100%;
+  box-sizing: border-box;
+  aspect-ratio: 3 / 1;
+  padding: 0 2% 3%;
+  border-radius: 10px;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 20% 70%, #35300e, #181a09 65%);
+}
+.welcome-event-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  width: 65%;
+  background: url("./event/assets/ornament-tree.webp") right center / cover no-repeat;
+  mask-image: linear-gradient(to right, transparent, black 24%);
 }
 .welcome-event-banner img {
   display: block;
-  width: 67%;
-  max-width: 440px;
+  width: 60%;
   height: auto;
-  mask-image: linear-gradient(to right, transparent, black 5%, black 96%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent),
+              linear-gradient(to bottom, transparent, black 6%, black 94%, transparent);
+  mask-composite: intersect;
 }
-.welcome-event > :is(strong, span:last-child) { padding-inline: 16px; }
-.welcome-event > span:last-child { font-size: 1rem; }
-.welcome-event strong { font-size: 1.2rem; }
-@media (max-width: 480px) {
-  .welcome-event-banner img { width: 77%; }
+.welcome-event-ribbon {
+  position: absolute;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 1.2em;
+  clip-path: polygon(0 0, 100% 0, 97% 50%, 100% 100%, 0 100%, 3% 50%);
+  background: #9d291c;
+  border-block: 1px solid #ebc46f;
+  color: white;
+  font-size: clamp(13px, 1.4vw, 18px);
+  font-weight: 700;
+  white-space: nowrap;
 }
-.welcome-event:is(:hover, :focus-visible) strong { text-decoration: underline; }
-.welcome-event:focus-visible { outline: 3px solid #31694e; outline-offset: 3px; }
+.welcome-event strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 6px;
+  padding-inline: 22px;
+  border: 1px solid #9db49c;
+  border-radius: 24px;
+  background: #edf4e8;
+  font-size: 1.12rem;
+}
+.welcome-event-hint { font-size: 1rem; color: #405d49; text-wrap: balance; }
+.welcome-event:is(:hover, :focus-visible) strong { background: #dfead8; text-decoration: underline; }
+.welcome-event:focus-visible { outline: 3px solid #31694e; outline-offset: 4px; }
+.welcome-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(32px, 5vw, 96px);
+  margin-top: clamp(28px, 3vw, 48px);
+}
+.welcome-account { container-type: inline-size; }
+body.simple-workspace .welcome-heading h1 { font-size: clamp(26px, 10cqi, 58px); }
+body.cloud-locked .cloud-topbar :is(.cloud-topline, .cloud-offline-link) { color: #cfdbc8; }
+.welcome-overview .welcome-pillars { grid-area: auto; margin: 0; }
+.welcome-overview .welcome-actions { width: min(100%, 440px); }
+.welcome-actions #cloud-login { margin: 0 0 10px; max-width: none; }
+.cloud-welcome > .welcome-version { align-self: center; }
 @media (max-width: 760px) {
-  .cloud-welcome { grid-template-columns: minmax(0, 1fr); }
-  .cloud-welcome .welcome-actions { grid-row: 2; }
-  .cloud-welcome .welcome-pillars { grid-row: 3; margin-top: 24px; }
+  .welcome-overview { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .welcome-pillars dd, .welcome-actions .auth-remember-choice { white-space: normal; }
+}
+@media (max-width: 520px) {
+  .welcome-event-banner { aspect-ratio: 2 / 1; padding-bottom: 6%; }
+  .welcome-event-banner img { width: 78%; }
+  .welcome-event-hint { font-size: .94rem; }
 }
