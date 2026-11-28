@@ -339,11 +339,6 @@ body[data-environment=production] .test-badge,body[data-environment=production] 
   .prototype #submission .dialog-footer:has(> :only-child) { display: none; }
   .prototype #submission .entry-checklist { margin-block: 16px 8px; }
   .prototype .gallery-controls { align-items: end; }
-  .prototype .gallery-controls label:has(#sort-by) {
-    display: grid;
-    gap: 4px;
-    justify-items: stretch;
-  }
   .prototype .gallery-controls #sort-by { width: 100%; font-size: 16px; }
 }
 
@@ -501,10 +496,9 @@ body[data-environment=production] .test-badge,body[data-environment=production] 
 .prototype #detail-photo-error p { margin: 0; }
 
 /* Reuse the original poster lettering and ornaments at separate responsive scales. */
-.ornament-poster, .ornament-guest, .guest-gallery-note { display: none; }
+.ornament-poster, .ornament-guest { display: none; }
 [data-guest-navigation] :is(.event-deadline-row, .ornament-member, #works > .section-description) { display: none; }
-[data-guest-navigation] :is(.ornament-guest, .guest-gallery-note) { display: block; }
-.guest-gallery-note { margin: .75rem 0 1rem; color: #40584e; }
+[data-guest-navigation] .ornament-guest { display: block; }
 .ornament-poster {
   --poster-art: url("assets/event-christmas-2026-1200.webp");
   --title-art: url("assets/ornament-title.webp");

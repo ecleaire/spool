@@ -149,7 +149,7 @@ try{
         assert.ok(gap>=12 && gap<=19);
         assert.ok(Math.abs(topSpace-bottomSpace)<=1);
       }
-      assert.ok(await device.locator('#works .guest-gallery-note').isVisible());
+      assert.equal(await device.getByText('作品を開くと、ログインなしでリアクションできます。',{exact:true}).count(),0);
       assert.ok(await device.locator('.ornament-poster').evaluate(el=>el.scrollWidth<=el.clientWidth));
       const artwork=await device.evaluate(()=>performance.getEntriesByType('resource')
         .filter(entry=>entry.encodedBodySize>0 && entry.name.includes('/assets/ornament-'))
@@ -254,7 +254,6 @@ try{
       assert.ok(ribbon.width>=cover.width*.6 && ribbon.width>ribbon.height*5);
       assert.ok(Math.abs(ribbon.x+ribbon.width/2-cover.x-cover.width/2)<=1);
     }
-    assert.equal(await page.locator('.guest-gallery-note').isVisible(),false);
     assert.deepEqual(await navigation.getByRole('button').allTextContents(),['詳細','各賞','審査','作品一覧']);
   }
   await navigation.getByRole('button',{name:'審査基準へ移動'}).click();
@@ -761,7 +760,7 @@ try{
     await visitor.waitForFunction(()=>document.querySelector('.work-card img')?.naturalWidth>0);
     assert.ok(await visitor.locator('#event-loading').isHidden());
     assert.ok(await visitor.locator('.work-reactions').first().isHidden());
-    await visitor.locator('#sort-by').selectOption('reactions');
+    await visitor.getByRole('combobox',{name:'応募作品の並べ替え'}).selectOption('reactions');
     failViewerOnce=true;
     await guestCard.click();
     assert.ok(await visitor.locator('#detail-actions').isHidden());
