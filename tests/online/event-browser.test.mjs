@@ -447,6 +447,10 @@ try{
   for(const [width,height] of [...phones,[768,1024],[820,1180],[1024,1366],[1366,1024],[1440,900],[320,568]]){
     const viewport={width,height};
     await page.setViewportSize(viewport);
+    const wideDetail=width>1100 || (width>=961 && width>height);
+    // Resizing the viewport schedules a media-query change before the next paint.
+    const reactionPanel=wideDetail ? '.detail-reaction-slot > #detail-reactions' : '#work-detail > #detail-reactions';
+    await page.locator(reactionPanel).waitFor({state:'visible'});
     const layout=await page.locator('#work-detail .dialog-body').evaluate(body=>({
       width:body.clientWidth,contentWidth:body.scrollWidth,height:body.clientHeight,contentHeight:body.scrollHeight,
       viewer:document.querySelector('#viewer').clientHeight
@@ -469,7 +473,7 @@ try{
       const title=await page.locator('#detail-title').boundingBox();
       assert.ok(stage.width>=layout.width*0.9 && title.y>=stage.y+stage.height);
     }
-    if(width>1100 || (width>=961 && width>height)){
+    if(wideDetail){
       const reaction=await page.locator('#detail-reactions button').first().boundingBox();
       const reactions=await page.locator('#detail-reactions').boundingBox();
       const title=await page.locator('#detail-title').boundingBox();
