@@ -111,18 +111,35 @@ $('#bookingDraftRestore').onclick=()=>{
 };
 $('#bookingDraftDiscard').onclick=()=>{const c=bookingExperienceContext(),slot=$('#bookingDraftPicker').value;if(c&&confirm('この下書きを削除しますか？ 保存済みの予約は削除されません。')){bookingDraftStore.remove(c,slot);updateBookingDraftBanner()}};
 window.spoolBookingContextChanged=()=>{
- const key=bookingExperienceKey();if(key!==bookingDraftContext){clearTimeout(bookingDraftTimer);if(bookingDraftScope&&$('#bookingDialog').open){persistBookingDraft();bookingDraftScope=null;bookingDraftSlot=null;$('#bookingDialog').close();bookingPendingFiles=[];bookingAttachments=[];bookingDraftPendingInfo=[];bookingModelColors=[];bookingEditId=null;}$('#bookingReviewDialog').close();bookingQuickMine=false;bookingDraftContext=key;}
+ const key=bookingExperienceKey();if(key!==bookingDraftContext){clearTimeout(bookingDraftTimer);if(bookingDraftScope&&$('#bookingDialog').open){persistBookingDraft();bookingDraftScope=null;bookingDraftSlot=null;$('#bookingDialog').close();bookingPendingFiles=[];bookingAttachments=[];bookingDraftPendingInfo=[];bookingModelColors=[];bookingEditId=null;}if($('#bookingStatusDialog').open)closeBookingStatus();$('#bookingReviewDialog').close();bookingQuickMine=false;bookingDraftContext=key;}
  updateBookingQuickControls();updateBookingDraftBanner();
 };
 function bookingSharingLabel(booking){const context=bookingExperienceContext();if(booking._sharedBookingSource)return '同期元：'+booking._sharedBookingSource.name+' · 変更は原本にも反映';if(context?.personal===false)return '共有中：'+context.name;return window.spoolBookingSharingLabel?.(booking)||'この端末の予約'}
+function refreshBookingReviewStatus(booking){
+ const slot=$('#bookingReviewStatus'),focused=slot.contains(document.activeElement);
+ slot.innerHTML=statusMarkup(booking);
+ const button=slot.querySelector('button');
+ if(button)button.onclick=()=>openBookingStatus(button);
+ if(focused)(button||$('#bookingReviewDone')).focus({preventScroll:true});
+}
 function openBookingReview(id){
  const booking=reservations.find(x=>x.id===id);if(!booking)return;const dialog=$('#bookingReviewDialog'),files=[...(booking.attachments||[]).map(x=>({kind:'attachment',id:x.id,name:x.name})),...(booking.files||[]).filter(validBookingFile).map(value=>({kind:'reference',id:value,name:bookingModelReferenceName(value)}))];
  $('#bookingReviewTitle').textContent='印刷前の確認';$('#bookingReviewScope').textContent=bookingSharingLabel(booking);
- $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd>'+esc(bookingStatus(booking))+'</dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(displayColorName(booking.desiredColor))+'</dd></div></dl>'+bookingFilamentUsageMarkup(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span><i class="booking-color-chip" style="background:'+esc(color.color)+'" aria-hidden="true"></i>'+esc(displayColorName(color.desiredColor))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
+ $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd id="bookingReviewStatus"></dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(displayColorName(booking.desiredColor))+'</dd></div></dl>'+bookingFilamentUsageMarkup(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span><i class="booking-color-chip" style="background:'+esc(color.color)+'" aria-hidden="true"></i>'+esc(displayColorName(color.desiredColor))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
+ dialog.dataset.bookingId=id;refreshBookingReviewStatus(booking);
  bindModelFileActions();const edit=$('#bookingReviewEdit');const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
 }
 $('#bookingReviewClose').onclick=$('#bookingReviewDone').onclick=()=>$('#bookingReviewDialog').close();
-$('#bookingReviewDialog').addEventListener('close',()=>$('#bookingReviewBody').replaceChildren());
+$('#bookingReviewDialog').addEventListener('close',event=>{
+ const dialog=event.currentTarget;
+ if(dialog.open)return;
+ $('#bookingReviewBody').replaceChildren();
+ if(document.activeElement===document.body&&window.spoolBookingDisplay?.()==='week'&&!$('#bookingView').hidden){
+  const card=$$('[data-week-booking]').find(button=>button.dataset.weekBooking===dialog.dataset.bookingId);
+  (card||$('#weekToday'))?.focus({preventScroll:true});
+ }
+ delete dialog.dataset.bookingId;
+});
 window.spoolBookingSharingChanged=()=>renderBookings();
 bookingDraftStore.cleanup();window.spoolBookingContextChanged();renderBookings();
 if(typeof setInterval==='function')setInterval(()=>{bookingDraftStore.cleanup();updateBookingDraftBanner()},60000);
@@ -132,7 +149,17 @@ window.spoolBookingQuickMatches=bookingQuickMatches;
 window.spoolBookingQuickActive=bookingQuickActive;
 window.spoolBookingResetQuick=()=>{bookingQuickRange='all';bookingQuickMine=false};
 window.spoolBookingSharingMarkup=booking=>'<small class="booking-sharing-state">'+esc(bookingSharingLabel(booking))+'</small>';
-window.spoolBookingExperienceRendered=()=>{updateBookingQuickControls();$$('[data-review-booking]').forEach(button=>button.onclick=()=>openBookingReview(button.dataset.reviewBooking))};
+window.spoolBookingExperienceRendered=()=>{
+ const review=$('#bookingReviewDialog');
+ if(review.open){
+  const booking=reservations.find(x=>x.id===review.dataset.bookingId);
+  if(booking)refreshBookingReviewStatus(booking);
+  else {
+   if($('#bookingStatusDialog').open)closeBookingStatus();
+   review.close();
+  }
+ }
+ updateBookingQuickControls();$$('[data-review-booking]').forEach(button=>button.onclick=()=>openBookingReview(button.dataset.reviewBooking))};
 renderBookings();
 
 window.spoolBookingAwaitingFiles=()=>missingBookingDraftFiles().map(f=>f.id);

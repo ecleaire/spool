@@ -13,6 +13,34 @@ try{for(const [width,height]of screens){const page=await browser.newPage({viewpo
  await page.locator('#bookingWeekMode').click();await check('week');assert.equal(await page.locator('#bookingWeek').isVisible(),true);assert.equal(await page.locator('#bookingCards').isVisible(),false);
  assert.deepEqual(await page.locator('#bookingWeek .week-day-name').evaluateAll(days=>days.map(day=>day.dataset.weekday)),[...'月火水木金土日']);
  await page.locator('#bookingListMode').click();await check('list');assert.equal(await page.locator('#bookingWeek').isVisible(),false);assert.equal(await page.evaluate(()=>JSON.stringify({items,reservations})),before,'display changes must not mutate inventory or reservations');
+ await page.locator('#bookingWeekMode').click();
+ const card=page.locator('[data-week-booking=one]'),review=page.locator('#bookingReviewDialog');
+ const statusButton=review.locator('[data-quick-booking-status]'),picker=page.locator('#bookingStatusDialog');
+ await card.click();
+ await statusButton.click();
+ await page.keyboard.press('Escape');
+ assert.equal(await statusButton.evaluate(node=>node===document.activeElement),true);
+ await statusButton.click();
+ await picker.getByRole('button',{name:'印刷途中',exact:true}).click();
+ assert.match(await statusButton.innerText(),/印刷途中/);
+ await review.getByRole('button',{name:'確認して閉じる'}).click();
+ assert.match(await card.innerText(),/印刷途中/);
+ assert.match(await page.locator('[data-week-booking=two]').innerText(),/印刷予定/);
+ await page.reload();await page.evaluate(()=>showBookingView(true));
+ assert.match(await card.innerText(),/印刷途中/);
+ await page.locator('.week-undated summary').click();
+ await page.locator('[data-week-booking=three]').click();
+ await statusButton.click();
+ await picker.getByRole('button',{name:'印刷済み',exact:true}).click();
+ assert.match(await statusButton.innerText(),/印刷済み/);
+ await page.locator('#bookingReviewClose').click();
+ assert.equal(await page.locator('[data-week-booking=three]').count(),0);
+ await page.evaluate(()=>{window.spoolCan=()=>false;renderBookings()});
+ await card.click();
+ assert.equal(await statusButton.count(),0);
+ assert.match(await review.locator('[data-readonly-booking-status]').innerText(),/印刷途中/);
+ await page.locator('#bookingReviewClose').click();
+ await page.evaluate(()=>{delete window.spoolCan;renderBookings()});
  // Preferences remain independent for each account, even with the same library data.
  await page.evaluate(()=>restoreDisplayPreferences('account-a'));await page.locator('#bookingCardMode').click();await page.evaluate(()=>restoreDisplayPreferences('account-b'));await check('list');await page.locator('#bookingTableMode').click();await page.evaluate(()=>restoreDisplayPreferences('account-a'));await check('cards');
  assert.deepEqual(errors,[]);await page.close();console.log('PASS '+width+'x'+height+': five modes, card columns, compact disclosure/actions, table scrolling, calendar, persistence/account isolation and unchanged booking data.');}}

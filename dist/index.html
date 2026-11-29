@@ -2557,10 +2557,12 @@ function bookingDue(booking,today=todayJST()){
 }
 function statusMarkup(booking){const status=bookingStatus(booking),tone=status==='印刷済み'?'printed':status==='印刷途中'?'printing':status==='未定'?'undecided':'planned';if((window.spoolCan&&!window.spoolCan('bookings_edit'))||booking._sharedBookingSource?.canEdit===false)return '<span class="print-state '+tone+'" data-readonly-booking-status>'+esc(status)+'</span>';return '<button type="button" class="print-state booking-status-trigger '+tone+'" data-quick-booking-status="'+esc(booking.id)+'" aria-haspopup="dialog" aria-label="'+esc(booking.title)+'の印刷情報を変更：'+status+'"'+(window.spoolCan&&!window.spoolCan('bookings_edit')?' disabled':'')+'>'+(tone==='printed'?'✓ ':tone==='planned'?'● ':tone==='printing'?'◐ ':'— ')+status+'<span aria-hidden="true">⌄</span></button>'}
 let bookingStatusEditId=null;
-function closeBookingStatus(){const id=bookingStatusEditId;$('#bookingStatusDialog').close();bookingStatusEditId=null;const trigger=$$('[data-quick-booking-status]').find(button=>button.dataset.quickBookingStatus===id&&button.offsetParent!==null);(trigger||$('#addBooking')).focus()}
+function closeBookingStatus(){const id=bookingStatusEditId;$('#bookingStatusDialog').close();bookingStatusEditId=null;
+ if($('#bookingReviewDialog').open){($('#bookingReviewStatus button')||$('#bookingReviewDone')).focus();return;}
+ const trigger=$$('[data-quick-booking-status]').find(button=>button.dataset.quickBookingStatus===id&&button.offsetParent!==null);(trigger||$('#addBooking')).focus()}
 function openBookingStatus(button){
  if(window.spoolCan&&!window.spoolCan('bookings_edit')){toast('印刷情報を変更する権限がありません。');return;}
- const booking=reservations.find(x=>x.id===button.dataset.quickBookingStatus);if(!booking)return;
+ const booking=reservations.find(x=>x.id===button.dataset.quickBookingStatus);if(!booking||booking._sharedBookingSource?.canEdit===false)return;
  bookingStatusEditId=booking.id;$('#bookingStatusWork').textContent=booking.title;$('#bookingStatusError').textContent='';
  $$('[data-set-booking-status]').forEach(option=>option.setAttribute('aria-pressed',String(option.dataset.setBookingStatus===bookingStatus(booking))));
  const dialog=$('#bookingStatusDialog'),anchor=button.getBoundingClientRect();dialog.showModal();
@@ -2573,7 +2575,7 @@ $('#bookingStatusDialog').addEventListener('click',event=>{const rect=event.curr
 $$('[data-set-booking-status]').forEach(button=>button.onclick=async()=>{
  const id=bookingStatusEditId,booking=reservations.find(x=>x.id===id),status=button.dataset.setBookingStatus;
  if(!booking){closeBookingStatus();return;}
- if(window.spoolCan&&!window.spoolCan('bookings_edit')){$('#bookingStatusError').textContent='印刷情報を変更する権限がありません。';return;}
+ if((window.spoolCan&&!window.spoolCan('bookings_edit'))||booking._sharedBookingSource?.canEdit===false){$('#bookingStatusError').textContent='印刷情報を変更する権限がありません。';return;}
  if(bookingStatus(booking)===status){closeBookingStatus();return;}
  if(booking._sharedBookingSource){button.disabled=true;try{await window.spoolSaveSharedBooking(id,{printStatus:status});closeBookingStatus();toast('共有元と共有先の印刷情報を更新しました')}catch(error){$('#bookingStatusError').textContent=error.message}finally{button.disabled=false}return;}
  if(saveBookings(reservations.map(x=>x.id===id?{...x,printStatus:status}:x))){closeBookingStatus();toast('印刷情報を「'+status+'」に変更しました');}
@@ -3285,18 +3287,35 @@ $('#bookingDraftRestore').onclick=()=>{
 };
 $('#bookingDraftDiscard').onclick=()=>{const c=bookingExperienceContext(),slot=$('#bookingDraftPicker').value;if(c&&confirm('この下書きを削除しますか？ 保存済みの予約は削除されません。')){bookingDraftStore.remove(c,slot);updateBookingDraftBanner()}};
 window.spoolBookingContextChanged=()=>{
- const key=bookingExperienceKey();if(key!==bookingDraftContext){clearTimeout(bookingDraftTimer);if(bookingDraftScope&&$('#bookingDialog').open){persistBookingDraft();bookingDraftScope=null;bookingDraftSlot=null;$('#bookingDialog').close();bookingPendingFiles=[];bookingAttachments=[];bookingDraftPendingInfo=[];bookingModelColors=[];bookingEditId=null;}$('#bookingReviewDialog').close();bookingQuickMine=false;bookingDraftContext=key;}
+ const key=bookingExperienceKey();if(key!==bookingDraftContext){clearTimeout(bookingDraftTimer);if(bookingDraftScope&&$('#bookingDialog').open){persistBookingDraft();bookingDraftScope=null;bookingDraftSlot=null;$('#bookingDialog').close();bookingPendingFiles=[];bookingAttachments=[];bookingDraftPendingInfo=[];bookingModelColors=[];bookingEditId=null;}if($('#bookingStatusDialog').open)closeBookingStatus();$('#bookingReviewDialog').close();bookingQuickMine=false;bookingDraftContext=key;}
  updateBookingQuickControls();updateBookingDraftBanner();
 };
 function bookingSharingLabel(booking){const context=bookingExperienceContext();if(booking._sharedBookingSource)return '同期元：'+booking._sharedBookingSource.name+' · 変更は原本にも反映';if(context?.personal===false)return '共有中：'+context.name;return window.spoolBookingSharingLabel?.(booking)||'この端末の予約'}
+function refreshBookingReviewStatus(booking){
+ const slot=$('#bookingReviewStatus'),focused=slot.contains(document.activeElement);
+ slot.innerHTML=statusMarkup(booking);
+ const button=slot.querySelector('button');
+ if(button)button.onclick=()=>openBookingStatus(button);
+ if(focused)(button||$('#bookingReviewDone')).focus({preventScroll:true});
+}
 function openBookingReview(id){
  const booking=reservations.find(x=>x.id===id);if(!booking)return;const dialog=$('#bookingReviewDialog'),files=[...(booking.attachments||[]).map(x=>({kind:'attachment',id:x.id,name:x.name})),...(booking.files||[]).filter(validBookingFile).map(value=>({kind:'reference',id:value,name:bookingModelReferenceName(value)}))];
  $('#bookingReviewTitle').textContent='印刷前の確認';$('#bookingReviewScope').textContent=bookingSharingLabel(booking);
- $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd>'+esc(bookingStatus(booking))+'</dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(displayColorName(booking.desiredColor))+'</dd></div></dl>'+bookingFilamentUsageMarkup(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span><i class="booking-color-chip" style="background:'+esc(color.color)+'" aria-hidden="true"></i>'+esc(displayColorName(color.desiredColor))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
+ $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd id="bookingReviewStatus"></dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(displayColorName(booking.desiredColor))+'</dd></div></dl>'+bookingFilamentUsageMarkup(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span><i class="booking-color-chip" style="background:'+esc(color.color)+'" aria-hidden="true"></i>'+esc(displayColorName(color.desiredColor))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
+ dialog.dataset.bookingId=id;refreshBookingReviewStatus(booking);
  bindModelFileActions();const edit=$('#bookingReviewEdit');const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
 }
 $('#bookingReviewClose').onclick=$('#bookingReviewDone').onclick=()=>$('#bookingReviewDialog').close();
-$('#bookingReviewDialog').addEventListener('close',()=>$('#bookingReviewBody').replaceChildren());
+$('#bookingReviewDialog').addEventListener('close',event=>{
+ const dialog=event.currentTarget;
+ if(dialog.open)return;
+ $('#bookingReviewBody').replaceChildren();
+ if(document.activeElement===document.body&&window.spoolBookingDisplay?.()==='week'&&!$('#bookingView').hidden){
+  const card=$$('[data-week-booking]').find(button=>button.dataset.weekBooking===dialog.dataset.bookingId);
+  (card||$('#weekToday'))?.focus({preventScroll:true});
+ }
+ delete dialog.dataset.bookingId;
+});
 window.spoolBookingSharingChanged=()=>renderBookings();
 bookingDraftStore.cleanup();window.spoolBookingContextChanged();renderBookings();
 if(typeof setInterval==='function')setInterval(()=>{bookingDraftStore.cleanup();updateBookingDraftBanner()},60000);
@@ -3306,7 +3325,17 @@ window.spoolBookingQuickMatches=bookingQuickMatches;
 window.spoolBookingQuickActive=bookingQuickActive;
 window.spoolBookingResetQuick=()=>{bookingQuickRange='all';bookingQuickMine=false};
 window.spoolBookingSharingMarkup=booking=>'<small class="booking-sharing-state">'+esc(bookingSharingLabel(booking))+'</small>';
-window.spoolBookingExperienceRendered=()=>{updateBookingQuickControls();$$('[data-review-booking]').forEach(button=>button.onclick=()=>openBookingReview(button.dataset.reviewBooking))};
+window.spoolBookingExperienceRendered=()=>{
+ const review=$('#bookingReviewDialog');
+ if(review.open){
+  const booking=reservations.find(x=>x.id===review.dataset.bookingId);
+  if(booking)refreshBookingReviewStatus(booking);
+  else {
+   if($('#bookingStatusDialog').open)closeBookingStatus();
+   review.close();
+  }
+ }
+ updateBookingQuickControls();$$('[data-review-booking]').forEach(button=>button.onclick=()=>openBookingReview(button.dataset.reviewBooking))};
 renderBookings();
 
 window.spoolBookingAwaitingFiles=()=>missingBookingDraftFiles().map(f=>f.id);
@@ -3509,7 +3538,8 @@ window.spoolConsumptionRendered();
  const monday=date=>shift(date,-((new Date(date+'T00:00:00Z').getUTCDay()+6)%7));
  function card(x){return '<button type="button" class="week-booking" data-week-booking="'+esc(x.id)+'"><strong>'+esc(x.title)+'</strong><span class="week-booking-meta"><span class="week-status">'+esc(bookingStatus(x))+'</span><span>'+esc(bookingTotalTimeMarkup(x))+'</span></span><span class="week-color week-color-icons" role="img" aria-label="'+esc('希望色：'+x.desiredColor)+'" title="'+esc(x.desiredColor)+'">'+bookingColorSwatches(x)+'</span></button>'}
  function renderWeek(focus=''){const start=monday(anchor),days=Array.from({length:7},(_,i)=>shift(start,i)),today=todayJST(),week=filtered.filter(x=>days.includes(x.deadline)),undated=filtered.filter(x=>!x.deadline);
- $('#bookingWeek').innerHTML='<div class="workspace-tools-bar week-toolbar"><button type="button" data-week-move="-7" aria-label="前の週">←</button><strong class="week-range">'+esc(start.replaceAll('-','/')+' 〜 '+days[6].slice(5).replace('-','/'))+'</strong><button type="button" data-week-move="7" aria-label="次の週">→</button><button type="button" id="weekToday">今週</button><label>日付<input type="date" id="weekDate" min="0001-01-08" max="9999-12-24" value="'+esc(anchor)+'"></label></div><div class="week-overview"><strong>この週 '+week.length+'件</strong><span>合計 '+esc(summedBookingTime(week))+'</span><small>期限で表示 · 絞り込み適用中の件数</small></div><div class="week-days">'+days.map(d=>{const weekday=registeredWeekday(d),bookings=filtered.filter(x=>x.deadline===d);return '<section class="week-day'+(d===today?' is-today':'')+(bookings.length?' has-bookings':' is-empty')+'"'+(d===today?' aria-current="date"':'')+'><div class="week-day-heading"><h3><time datetime="'+d+'"><span class="week-day-date">'+Number(d.slice(5,7))+'/'+Number(d.slice(8))+'</span><span class="week-day-name" data-weekday="'+weekday+'">'+weekday+'曜日</span></time></h3>'+(d===today?'<span class="week-today-label">今日</span>':'')+'<span class="week-day-count">'+bookings.length+'件</span></div><div class="week-day-bookings">'+(bookings.map(card).join('')||'<span class="week-empty-label">予約なし</span>')+'</div></section>'}).join('')+'</div><details class="week-undated"><summary>期限未定 <span>'+undated.length+'件</span></summary><div class="week-undated-bookings">'+(undated.map(card).join('')||'<span class="week-empty-label">期限未定の予約はありません</span>')+'</div></details>';
+ const undatedOpen=$('#bookingWeek .week-undated')?.open;
+ $('#bookingWeek').innerHTML='<div class="workspace-tools-bar week-toolbar"><button type="button" data-week-move="-7" aria-label="前の週">←</button><strong class="week-range">'+esc(start.replaceAll('-','/')+' 〜 '+days[6].slice(5).replace('-','/'))+'</strong><button type="button" data-week-move="7" aria-label="次の週">→</button><button type="button" id="weekToday">今週</button><label>日付<input type="date" id="weekDate" min="0001-01-08" max="9999-12-24" value="'+esc(anchor)+'"></label></div><div class="week-overview"><strong>この週 '+week.length+'件</strong><span>合計 '+esc(summedBookingTime(week))+'</span><small>期限で表示 · 絞り込み適用中の件数</small></div><div class="week-days">'+days.map(d=>{const weekday=registeredWeekday(d),bookings=filtered.filter(x=>x.deadline===d);return '<section class="week-day'+(d===today?' is-today':'')+(bookings.length?' has-bookings':' is-empty')+'"'+(d===today?' aria-current="date"':'')+'><div class="week-day-heading"><h3><time datetime="'+d+'"><span class="week-day-date">'+Number(d.slice(5,7))+'/'+Number(d.slice(8))+'</span><span class="week-day-name" data-weekday="'+weekday+'">'+weekday+'曜日</span></time></h3>'+(d===today?'<span class="week-today-label">今日</span>':'')+'<span class="week-day-count">'+bookings.length+'件</span></div><div class="week-day-bookings">'+(bookings.map(card).join('')||'<span class="week-empty-label">予約なし</span>')+'</div></section>'}).join('')+'</div><details class="week-undated"'+(undatedOpen?' open':'')+'><summary>期限未定 <span>'+undated.length+'件</span></summary><div class="week-undated-bookings">'+(undated.map(card).join('')||'<span class="week-empty-label">期限未定の予約はありません</span>')+'</div></details>';
  $('#bookingWeek').querySelectorAll('[data-week-move]').forEach(b=>b.onclick=()=>{setAnchor(shift(anchor,Number(b.dataset.weekMove)));renderWeek('[data-week-move="'+b.dataset.weekMove+'"]')});$('#weekToday').onclick=()=>{anchor=todayJST();renderWeek('#weekToday')};$('#weekDate').onchange=e=>{if(validBookingDate(e.target.value)){setAnchor(e.target.value);renderWeek('#weekDate')}};$('#bookingWeek').querySelectorAll('[data-week-booking]').forEach(b=>b.onclick=()=>openBookingReview(b.dataset.weekBooking));if(focus)$('#bookingWeek').querySelector(focus)?.focus();}
  const displayButtons={list:'#bookingListMode',cards:'#bookingCardMode',compact:'#bookingCompactMode',table:'#bookingTableMode',week:'#bookingWeekMode'};
  function mode(value,persist=true){

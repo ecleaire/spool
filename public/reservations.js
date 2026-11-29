@@ -54,10 +54,12 @@ function bookingDue(booking,today=todayJST()){
 }
 function statusMarkup(booking){const status=bookingStatus(booking),tone=status==='印刷済み'?'printed':status==='印刷途中'?'printing':status==='未定'?'undecided':'planned';if((window.spoolCan&&!window.spoolCan('bookings_edit'))||booking._sharedBookingSource?.canEdit===false)return '<span class="print-state '+tone+'" data-readonly-booking-status>'+esc(status)+'</span>';return '<button type="button" class="print-state booking-status-trigger '+tone+'" data-quick-booking-status="'+esc(booking.id)+'" aria-haspopup="dialog" aria-label="'+esc(booking.title)+'の印刷情報を変更：'+status+'"'+(window.spoolCan&&!window.spoolCan('bookings_edit')?' disabled':'')+'>'+(tone==='printed'?'✓ ':tone==='planned'?'● ':tone==='printing'?'◐ ':'— ')+status+'<span aria-hidden="true">⌄</span></button>'}
 let bookingStatusEditId=null;
-function closeBookingStatus(){const id=bookingStatusEditId;$('#bookingStatusDialog').close();bookingStatusEditId=null;const trigger=$$('[data-quick-booking-status]').find(button=>button.dataset.quickBookingStatus===id&&button.offsetParent!==null);(trigger||$('#addBooking')).focus()}
+function closeBookingStatus(){const id=bookingStatusEditId;$('#bookingStatusDialog').close();bookingStatusEditId=null;
+ if($('#bookingReviewDialog').open){($('#bookingReviewStatus button')||$('#bookingReviewDone')).focus();return;}
+ const trigger=$$('[data-quick-booking-status]').find(button=>button.dataset.quickBookingStatus===id&&button.offsetParent!==null);(trigger||$('#addBooking')).focus()}
 function openBookingStatus(button){
  if(window.spoolCan&&!window.spoolCan('bookings_edit')){toast('印刷情報を変更する権限がありません。');return;}
- const booking=reservations.find(x=>x.id===button.dataset.quickBookingStatus);if(!booking)return;
+ const booking=reservations.find(x=>x.id===button.dataset.quickBookingStatus);if(!booking||booking._sharedBookingSource?.canEdit===false)return;
  bookingStatusEditId=booking.id;$('#bookingStatusWork').textContent=booking.title;$('#bookingStatusError').textContent='';
  $$('[data-set-booking-status]').forEach(option=>option.setAttribute('aria-pressed',String(option.dataset.setBookingStatus===bookingStatus(booking))));
  const dialog=$('#bookingStatusDialog'),anchor=button.getBoundingClientRect();dialog.showModal();
@@ -70,7 +72,7 @@ $('#bookingStatusDialog').addEventListener('click',event=>{const rect=event.curr
 $$('[data-set-booking-status]').forEach(button=>button.onclick=async()=>{
  const id=bookingStatusEditId,booking=reservations.find(x=>x.id===id),status=button.dataset.setBookingStatus;
  if(!booking){closeBookingStatus();return;}
- if(window.spoolCan&&!window.spoolCan('bookings_edit')){$('#bookingStatusError').textContent='印刷情報を変更する権限がありません。';return;}
+ if((window.spoolCan&&!window.spoolCan('bookings_edit'))||booking._sharedBookingSource?.canEdit===false){$('#bookingStatusError').textContent='印刷情報を変更する権限がありません。';return;}
  if(bookingStatus(booking)===status){closeBookingStatus();return;}
  if(booking._sharedBookingSource){button.disabled=true;try{await window.spoolSaveSharedBooking(id,{printStatus:status});closeBookingStatus();toast('共有元と共有先の印刷情報を更新しました')}catch(error){$('#bookingStatusError').textContent=error.message}finally{button.disabled=false}return;}
  if(saveBookings(reservations.map(x=>x.id===id?{...x,printStatus:status}:x))){closeBookingStatus();toast('印刷情報を「'+status+'」に変更しました');}

@@ -35,7 +35,15 @@ try{
   await trigger().click();await dialog.getByRole('button',{name:'未定',exact:true}).click();await dialog.waitFor({state:'hidden'});
   assert.deepEqual(await page.evaluate(()=>reservations[0]),{...booking,printStatus:'未定'});
   await page.reload();await navigate();assert.equal(await page.locator('#bookingStatusFilter').inputValue(),'unfinished');assert.ok((await trigger().innerText()).includes('未定'));
-  await page.locator('[data-booking-status="未定"]').click();await trigger().click();await dialog.getByRole('button',{name:'印刷済み',exact:true}).click();await page.locator('#consumptionStatusOnly').click();await page.locator('#printConsumptionDialog').waitFor({state:'hidden'});
+  await page.locator('[data-booking-status="未定"]').click();
+  await page.locator('#bookingWeekMode').click();
+  await page.locator('.week-undated summary').click();
+  await page.locator('[data-week-booking="quick-status"]').click();
+  await page.locator('#bookingReviewStatus button').click();await dialog.getByRole('button',{name:'印刷済み',exact:true}).click();await page.locator('#consumptionStatusOnly').click();await page.locator('#printConsumptionDialog').waitFor({state:'hidden'});
+  assert.match(await page.locator('#bookingReviewStatus').innerText(),/印刷済み/);
+  await page.locator('#bookingReviewClose').click();
+  assert.equal(await page.locator('[data-week-booking="quick-status"]').count(),0);
+  await page.locator('#bookingListMode').click();
   assert.equal(await dialog.isVisible(),false);assert.equal(await trigger().count(),0);assert.equal(await page.locator('#bookingTabCompleted').innerText(),'1');
   await page.locator('[data-booking-status=""]').click();await trigger().click();
   await page.evaluate(()=>{window.spoolAuthorizeChange=()=>false});await dialog.getByRole('button',{name:'印刷予定',exact:true}).click();assert.equal(await dialog.isVisible(),true);assert.ok((await page.locator('#bookingStatusError').innerText()).includes('保存できません'));assert.equal(await page.evaluate(()=>reservations[0].printStatus),'印刷済み');
