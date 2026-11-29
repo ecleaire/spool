@@ -3455,6 +3455,24 @@ function openBookingReview(id){
  dialog.dataset.bookingId=id;refreshBookingReviewStatus(booking);
  bindModelFileActions();const edit=$('#bookingReviewEdit');const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
 }
+const bookingReviewDialog=$('#bookingReviewDialog');
+if('closedBy' in bookingReviewDialog){
+ bookingReviewDialog.closedBy='any';
+}else{
+ let backdropPress=false;
+ const onBackdrop=event=>{
+  if(event.target!==bookingReviewDialog)return false;
+  const rect=bookingReviewDialog.getBoundingClientRect();
+  return event.clientX<rect.left||event.clientX>=rect.right||event.clientY<rect.top||event.clientY>=rect.bottom;
+ };
+ bookingReviewDialog.addEventListener('pointerdown',event=>{backdropPress=event.isPrimary&&event.button===0&&onBackdrop(event)});
+ bookingReviewDialog.addEventListener('pointercancel',()=>{backdropPress=false});
+ bookingReviewDialog.addEventListener('click',event=>{
+  if(backdropPress&&onBackdrop(event))bookingReviewDialog.close();
+  backdropPress=false;
+ });
+ bookingReviewDialog.addEventListener('close',()=>{backdropPress=false});
+}
 $('#bookingReviewClose').onclick=$('#bookingReviewDone').onclick=()=>$('#bookingReviewDialog').close();
 $('#bookingReviewDialog').addEventListener('close',event=>{
  const dialog=event.currentTarget;

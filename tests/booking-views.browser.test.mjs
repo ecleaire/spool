@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';import fs from 'node:fs';import http fro
 const html=fs.readFileSync('dist/index.html'),server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(html)});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({executablePath:process.env.SPOOL_CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
 const screens=[[320,568],[390,844],[768,1024],[820,1180],[834,1194],[1024,768],[1180,820],[1194,834],[1024,1366],[1366,1024],[1440,1000],[1920,1080]];
-try{for(const [width,height]of screens){const page=await browser.newPage({viewport:{width,height},hasTouch:width<1400}),errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>{const today=todayJST();saveBookings(['one','two','three'].map((id,i)=>({id,title:'iPadで確認する予約作品 '+(i+1),creator:'作者名',registeredDate:today,deadline:i===2?'':today,weekday:'月',className:'',desiredColor:'ライトブルー',color:'#66CCEE',printStatus:'印刷予定',printMinutes:60+i*30,tags:['確認'],files:['モデルの説明'],attachments:[{id:'file-'+id,kind:'embedded',name:'model.stl',size:4,data:'data:application/octet-stream;base64,dGVzdA=='}]})));showBookingView(true)});const before=await page.evaluate(()=>JSON.stringify({items,reservations}));
+try{for(const [width,height]of screens){const page=await browser.newPage({viewport:{width,height},hasTouch:width<1400}),errors=[];page.on('pageerror',error=>errors.push(error.message));if(width===390)await page.addInitScript(()=>{delete HTMLDialogElement.prototype.closedBy});await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>{const today=todayJST();saveBookings(['one','two','three'].map((id,i)=>({id,title:'iPadで確認する予約作品 '+(i+1),creator:'作者名',registeredDate:today,deadline:i===2?'':today,weekday:'月',className:'',desiredColor:'ライトブルー',color:'#66CCEE',printStatus:'印刷予定',printMinutes:60+i*30,tags:['確認'],files:['モデルの説明'],attachments:[{id:'file-'+id,kind:'embedded',name:'model.stl',size:4,data:'data:application/octet-stream;base64,dGVzdA=='}]})));showBookingView(true)});const before=await page.evaluate(()=>JSON.stringify({items,reservations}));
  const check=async mode=>{assert.equal(await page.locator('#bookingView').getAttribute('data-booking-view'),mode);assert.equal(await page.locator('#bookingView .list-view-switch [aria-pressed=true]').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,mode+' page overflow at '+width);};
  await check('list');await page.locator('#bookingCardMode').click();await check('cards');assert.equal(await page.locator('#bookingCards').isVisible(),true);assert.equal(await page.locator('.booking-table-scroll').isVisible(),false);const cards=await page.locator('#bookingCards>.booking-card').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,height:r.height}}));if(width>=768)assert.ok(cards[1].x>cards[0].x);else assert.ok(cards[1].y>cards[0].y);const fullHeight=cards[0].height;
  await page.locator('#bookingCompactMode').click();await check('compact');const first=page.locator('#bookingCards [data-booking-id=one]');assert.ok((await first.boundingBox()).height<fullHeight);assert.equal(await first.locator('[data-edit-booking]').isVisible(),false);await first.locator('[data-booking-expand]').click();assert.equal(await first.locator('[data-edit-booking]').isVisible(),true);
@@ -17,6 +17,15 @@ try{for(const [width,height]of screens){const page=await browser.newPage({viewpo
  const card=page.locator('[data-week-booking=one]'),review=page.locator('#bookingReviewDialog');
  const statusButton=review.locator('[data-quick-booking-status]'),picker=page.locator('#bookingStatusDialog');
  await card.click();
+ const box=await review.boundingBox(),middle=box.y+box.height/2;
+ await review.locator('#bookingReviewTitle').click();
+ assert.equal(await review.isVisible(),true);
+ for(const x of [box.x/2,(box.x+box.width+width)/2]){
+  if(width<768)await page.touchscreen.tap(x,middle);else await page.mouse.click(x,middle);
+  await review.waitFor({state:'hidden'});
+  assert.equal(await card.evaluate(button=>button===document.activeElement),true);
+  await card.click();
+ }
  await statusButton.click();
  await page.keyboard.press('Escape');
  assert.equal(await statusButton.evaluate(node=>node===document.activeElement),true);
