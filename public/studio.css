@@ -1804,3 +1804,15 @@ body.simple-workspace #bookingView .booking-model-zip>span{max-width:100%;white-
     padding: 8px;
   }
 }
+
+#bookingStatusColors { margin-top: 10px; min-height: 44px; width: 100%; }
+#bookingReviewColors { margin-block: 12px; border-block: 1px solid #c4d2c1; }
+#bookingReviewColors summary { padding-block: 12px; font-weight: 650; cursor: pointer; }
+.booking-color-progress-rows > div {
+ display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+ gap: 6px 12px; padding-block: 8px; border-top: 1px solid #dbe4d6;
+}
+.booking-color-progress-rows span { overflow-wrap: anywhere; }
+.booking-color-progress-rows i { margin-inline-end: 6px; }
+.booking-color-progress-rows select { max-width: 100%; min-height: 44px; }
+#bookingReviewColors [role="status"]:empty { display: none; }

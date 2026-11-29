@@ -115,7 +115,67 @@ window.spoolBookingContextChanged=()=>{
  updateBookingQuickControls();updateBookingDraftBanner();
 };
 function bookingSharingLabel(booking){const context=bookingExperienceContext();if(booking._sharedBookingSource)return '同期元：'+booking._sharedBookingSource.name+' · 変更は原本にも反映';if(context?.personal===false)return '共有中：'+context.name;return window.spoolBookingSharingLabel?.(booking)||'この端末の予約'}
+const reviewColorSaves=new Set();
+function renderReviewColors(booking){
+ const details=$('#bookingReviewColors'),list=details.querySelector('.booking-color-progress-rows');
+ const colors=bookingProgressColors(booking),records=booking.filamentUsage?.colorProgress||[],overall=bookingStatus(booking);
+ details.hidden=!colors.length;
+ if(!colors.length)return;
+ const editable=progressCanEdit(booking),busy=reviewColorSaves.has(JSON.stringify([progressScope(),booking.id]));
+ const activeKey=document.activeElement?.dataset?.progressColor;
+ const statuses=new Map(records.map(row=>[row.key,row.status]));
+ const done=colors.filter(color=>(statuses.get(color.key)||overall)==='印刷済み').length;
+ details.querySelector('summary').textContent='色別の印刷状況（'+done+' / '+colors.length+'色完了）';
+ const markup=colors.map(color=>{
+  const status=statuses.get(color.key);
+  const control=editable?'<select data-progress-color="'+esc(color.key)+'" aria-label="'+esc(color.name)+'の印刷状況"'+(busy?' disabled':'')+'><option value=""'+(status?'':' selected')+'>予約に合わせる（'+overall+'）</option>'+progressOptions(status)+'</select>':'<strong>'+esc(status||overall)+'</strong>';
+  return '<div><span><i class="booking-color-chip" style="background:'+esc(color.color)+'" aria-hidden="true"></i>'+esc(color.name)+'</span>'+control+'</div>';
+ }).join('');
+ if(list.colorProgressMarkup===markup)return;
+ list.innerHTML=markup;
+ list.colorProgressMarkup=markup;
+ list.onchange=event=>{
+  const control=event.target.closest('[data-progress-color]');
+  if(control)void saveReviewColor(booking.id,control.dataset.progressColor,control.value);
+ };
+ if(activeKey&&!busy)Array.from(list.querySelectorAll('select')).find(input=>input.dataset.progressColor===activeKey)?.focus({preventScroll:true});
+}
+async function saveReviewColor(id,key,status){
+ const booking=reservations.find(b=>b.id===id);
+ const scope=progressScope(),job=JSON.stringify([scope,id]);
+ if(!booking||!progressCanEdit(booking)||reviewColorSaves.has(job))return;
+ const details=$('#bookingReviewColors'),message=details.querySelector('[role="status"]'),retry=details.querySelector('button');
+ retry.hidden=true;
+ reviewColorSaves.add(job);
+ renderReviewColors(booking);
+ message.textContent='保存中…';
+ try{
+  await saveProgressChange(id,current=>{
+   const colors=bookingProgressColors(current);
+   if(!colors.some(c=>c.key===key))throw Error('希望色が変更されました。予約を開き直してください。');
+   const usage={...(current.filamentUsage||{grams:null,millimeters:null,filaments:[]})};
+   const rows=(usage.colorProgress||[]).filter(row=>row.key!==key&&colors.some(c=>c.key===row.key));
+   if(status)rows.push({key,status});
+   if(rows.length)usage.colorProgress=rows;else delete usage.colorProgress;
+   return {filamentUsage:usage};
+  },JSON.stringify(booking));
+  message.textContent='保存しました。';
+ }catch(error){
+  message.textContent=error.message||'印刷状況を保存できませんでした。';
+  retry.hidden=false;
+  retry.onclick=()=>saveReviewColor(id,key,status);
+ }
+ finally{
+  reviewColorSaves.delete(job);
+  const current=reservations.find(b=>b.id===id);
+  if(current&&scope===progressScope()&&$('#bookingReviewDialog').open&&$('#bookingReviewDialog').dataset.bookingId===id){
+   renderReviewColors(current);
+   if(document.activeElement===document.body||document.activeElement===$('#bookingReviewDialog'))Array.from(details.querySelectorAll('select')).find(input=>input.dataset.progressColor===key)?.focus({preventScroll:true});
+  }
+ }
+}
 function refreshBookingReviewStatus(booking){
+ renderReviewColors(booking);
  const slot=$('#bookingReviewStatus'),focused=slot.contains(document.activeElement);
  slot.innerHTML=statusMarkup(booking);
  const button=slot.querySelector('button');
@@ -125,7 +185,7 @@ function refreshBookingReviewStatus(booking){
 function openBookingReview(id){
  const booking=reservations.find(x=>x.id===id);if(!booking)return;const dialog=$('#bookingReviewDialog'),files=[...(booking.attachments||[]).map(x=>({kind:'attachment',id:x.id,name:x.name})),...(booking.files||[]).filter(validBookingFile).map(value=>({kind:'reference',id:value,name:bookingModelReferenceName(value)}))];
  $('#bookingReviewTitle').textContent='印刷前の確認';$('#bookingReviewScope').textContent=bookingSharingLabel(booking);
- $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd id="bookingReviewStatus"></dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(displayColorName(booking.desiredColor))+'</dd></div></dl>'+bookingFilamentUsageMarkup(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span><i class="booking-color-chip" style="background:'+esc(color.color)+'" aria-hidden="true"></i>'+esc(displayColorName(color.desiredColor))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
+ $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd id="bookingReviewStatus"></dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(displayColorName(booking.desiredColor))+'</dd></div></dl><details id="bookingReviewColors" hidden><summary>色別の印刷状況</summary><div class="booking-color-progress-rows"></div><p role="status"></p><button type="button" hidden>保存を再試行</button></details>'+bookingFilamentUsageMarkup(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span><i class="booking-color-chip" style="background:'+esc(color.color)+'" aria-hidden="true"></i>'+esc(displayColorName(color.desiredColor))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
  dialog.dataset.bookingId=id;refreshBookingReviewStatus(booking);
  bindModelFileActions();const edit=$('#bookingReviewEdit');const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
 }

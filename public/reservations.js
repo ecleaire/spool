@@ -9,6 +9,19 @@ function bookingDefaultDeadline(date){if(!validBookingDate(date))return '';const
 function bookingTags(booking){return [...new Set([...(booking.tags||[]),booking.className].filter(Boolean))]}
 function bookingQualityLabel(value){return ({speed:'速さ優先',standard:'標準',fine:'きれいさ優先'})[value]||'標準'}
 function bookingColorSwatches(x){return (x.requestedFilaments?.length?x.requestedFilaments:[{color:x.color}]).map(f=>'<i class="booking-color-chip '+(x.colorPreference==='none'?'swatch-no-preference':swatchClass({translucent:f.translucent??x.colorTranslucent,name:f.name||x.desiredColor}))+'" style="'+swatchStyle(x,f.color)+'" aria-hidden="true"></i>').join('')}
+function bookingProgressColors(booking){
+ const chosen=bookingSelectedColors({name:booking.desiredColor,color:booking.color,preference:booking.colorPreference,filaments:booking.requestedFilaments});
+ for(const model of booking.modelColors||[]){
+  const present=model.kind==='attachment'?booking.attachments?.some(file=>file.id===model.id):booking.files?.includes(model.id);
+  if(present&&model.colorPreference!=='none')chosen.push({name:displayColorName(model.desiredColor),color:model.color});
+ }
+ const colors=new Map();
+ for(const entry of chosen){
+  const name=entry.name,color=entry.color.toUpperCase(),key=JSON.stringify([color,name]);
+  colors.set(key,{key,name,color});
+ }
+ return [...colors.values()];
+}
 function bookingRequestedColorMarkup(booking){
  const none=booking.colorPreference==='none',colors=none?[{color:booking.color,name:'希望なし'}]:bookingSelectedColors({name:booking.desiredColor,color:booking.color,preference:booking.colorPreference,translucent:booking.colorTranslucent,filaments:booking.requestedFilaments});
  return '<span class="booking-color-label '+(none?'is-no-preference':'has-requested-color')+'" aria-label="希望色"><span class="booking-color-samples">'+colors.map(c=>'<span class="booking-color-pill" title="'+esc(displayColorName(c.name))+'"><i class="booking-color-chip '+(none?'swatch-no-preference':swatchClass(c))+'" style="'+swatchStyle(c,c.color)+'" aria-hidden="true"></i><strong>'+esc(displayColorName(c.name).split(' / ')[0])+'</strong></span>').join('')+'</span>'+(booking.colorPreference==='random'?'<small class="booking-random-label">ランダム</small>':'')+'</span>';
@@ -60,12 +73,20 @@ function closeBookingStatus(){const id=bookingStatusEditId;$('#bookingStatusDial
 function openBookingStatus(button){
  if(window.spoolCan&&!window.spoolCan('bookings_edit')){toast('印刷情報を変更する権限がありません。');return;}
  const booking=reservations.find(x=>x.id===button.dataset.quickBookingStatus);if(!booking||booking._sharedBookingSource?.canEdit===false)return;
+ $('#bookingStatusColors').hidden=!bookingProgressColors(booking).length;
  bookingStatusEditId=booking.id;$('#bookingStatusWork').textContent=booking.title;$('#bookingStatusError').textContent='';
  $$('[data-set-booking-status]').forEach(option=>option.setAttribute('aria-pressed',String(option.dataset.setBookingStatus===bookingStatus(booking))));
  const dialog=$('#bookingStatusDialog'),anchor=button.getBoundingClientRect();dialog.showModal();
  const rect=dialog.getBoundingClientRect(),gap=8,padding=16;dialog.style.left=Math.max(padding,Math.min(anchor.left,innerWidth-rect.width-padding))+'px';dialog.style.top=Math.max(padding,Math.min(anchor.bottom+gap+rect.height<=innerHeight-padding?anchor.bottom+gap:anchor.top-rect.height-gap,innerHeight-rect.height-padding))+'px';
  dialog.querySelector('[aria-pressed="true"]').focus();
 }
+$('#bookingStatusColors').onclick=()=>{
+ const id=bookingStatusEditId;
+ closeBookingStatus();
+ if(!$('#bookingReviewDialog').open)openBookingReview(id);
+ const details=$('#bookingReviewColors');
+ if(details&&!details.hidden){details.open=true;details.querySelector('summary').focus();}
+};
 $('#closeBookingStatus').onclick=closeBookingStatus;
 $('#bookingStatusDialog').addEventListener('cancel',event=>{event.preventDefault();closeBookingStatus()});
 $('#bookingStatusDialog').addEventListener('click',event=>{const rect=event.currentTarget.getBoundingClientRect();if(event.target===event.currentTarget&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom))closeBookingStatus()});
@@ -166,7 +187,15 @@ function usageWithFileQuantities(attachments){
  const usage=bookingFilamentUsageSnapshot();
  const refs=$('#bookingForm').elements.namedItem('files').value.split(/\r?\n/).map(line=>line.trim());
  const fileQuantities=bookingFileQuantities.filter(row=>row.kind==='reference'?refs.includes(row.id):attachments.some(file=>file.id===row.id));
- return fileQuantities.length?{...(usage||{grams:null,millimeters:null,filaments:[]}),fileQuantities}:usage;
+ const previous=reservations.find(b=>b.id===bookingEditId)?.filamentUsage?.colorProgress;
+ let colorProgress=[];
+ if(previous?.length){
+  const choice=JSON.parse($('#bookingColor').value);
+  const colors=bookingProgressColors({desiredColor:choice.name,color:choice.color,colorPreference:choice.preference,requestedFilaments:choice.filaments,attachments,files:refs,modelColors:bookingModelColorsSnapshot(attachments)});
+  colorProgress=previous.filter(row=>colors.some(c=>c.key===row.key));
+ }
+ if(!fileQuantities.length&&!colorProgress.length)return usage;
+ return {...(usage||{grams:null,millimeters:null,filaments:[]}),...(fileQuantities.length?{fileQuantities}:{}),...(colorProgress.length?{colorProgress}:{})};
 }
 $('#bookingForm').addEventListener('input',event=>{
  const input=event.target;

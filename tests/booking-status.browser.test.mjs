@@ -50,6 +50,49 @@ try{
   await page.keyboard.press('Escape');await page.evaluate(()=>{delete window.spoolAuthorizeChange;window.spoolCan=()=>false;renderBookings()});assert.equal(await trigger().count(),0);assert.ok((await page.locator('[data-readonly-booking-status]:visible').innerText()).includes('印刷済み'));
   await page.evaluate(()=>{delete window.spoolCan;const {registeredTime,...legacy}=reservations[0];saveBookings([legacy])});assert.equal(await registered.locator('.booking-registered-time').count(),0);assert.ok((await registered.innerText()).includes('2026/11/06'));
   await page.locator('#addBooking').click();await page.locator('#bookingForm [name=title]').fill('新しい予約');await page.locator('#bookingNoPreference').click();await addBookingReference(page);await page.locator('#saveBookingButton').click();await page.locator('#bookingDialog').waitFor({state:'hidden'});assert.match(await page.evaluate(()=>reservations.find(x=>x.title==='新しい予約').registeredTime),/^([01]\d|2[0-3]):[0-5]\d$/);
+  if(width===320||width===1440)await checkColorProgress(page,booking,navigate);
   assert.deepEqual(errors,[]);await page.close();console.log('PASS '+width+'px: anchored status editor, all states, light dismiss, focus, filtered rows, persistence, unrelated fields, denied writes, date-only registration display and legacy dates.');
  }
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+
+async function checkColorProgress(page,base,navigate){
+ const files=['https://example.org/one.stl','https://example.org/two.stl'];
+ const colors=[{name:'赤',color:'#FF0000',type:'PLA'},{name:'白',color:'#FFFFFF',type:'PLA'}];
+ const modelColors=[{kind:'reference',id:files[0],desiredColor:'赤',color:'#ff0000'},{kind:'reference',id:files[1],desiredColor:'青',color:'#0011FF'}];
+ const usage={grams:7,millimeters:null,filaments:[],fileQuantities:[{kind:'reference',id:files[0],quantity:3}]};
+ await page.evaluate(b=>{saveBookings([b]);resetBookingFilters()}, {...base,files,desiredColor:'赤・白',color:'#FF0000',colorPreference:'specified',requestedFilaments:colors,modelColors,filamentUsage:usage});
+ await page.locator('[data-quick-booking-status]:visible').click();
+ await page.locator('#bookingStatusColors').click();
+ const section=page.locator('#bookingReviewColors');
+ const red=section.getByRole('combobox',{name:'赤の印刷状況'}),white=section.getByRole('combobox',{name:'白の印刷状況'});
+ assert.equal(await section.locator('select').count(),3);
+ await red.selectOption('印刷済み');
+ await white.selectOption('印刷途中');
+ assert.equal(await page.evaluate(()=>reservations[0].printStatus),'印刷予定');
+ await page.reload();await navigate();await page.locator('#bookingWeekMode').click();
+ await page.locator('.week-undated summary').click();await page.locator('[data-week-booking]').click();
+ await section.locator('summary').click();
+ assert.equal(await red.inputValue(),'印刷済み');assert.equal(await white.inputValue(),'印刷途中');
+ await page.evaluate(()=>{window.spoolFlushBookingSave=async()=>{throw Error('通信エラー')}});
+ await white.selectOption('未定');
+ await section.getByText('通信エラー').waitFor();
+ await page.evaluate(()=>{window.spoolFlushBookingSave=async()=>{}});
+ await section.getByRole('button',{name:'保存を再試行'}).click();
+ await section.getByText('保存しました。').waitFor();
+ await white.selectOption('');
+ await page.locator('#bookingReviewEdit').click();
+ await page.locator('#bookingForm [name=title]').fill('色を確認した予約');
+ await page.locator('#saveBookingButton').click();await page.locator('#bookingDialog').waitFor({state:'hidden'});
+ const result=await page.evaluate(()=>reservations[0].filamentUsage);
+ assert.equal(result.colorProgress.length,1);assert.equal(result.colorProgress[0].status,'印刷済み');
+ assert.equal(result.grams,7);assert.deepEqual(result.fileQuantities,usage.fileQuantities);
+ await page.evaluate(()=>{window.spoolCan=()=>false;openBookingReview(reservations[0].id)});
+ await section.locator('summary').click();assert.equal(await section.locator('select').count(),0);
+ assert.match(await section.locator('summary').innerText(),/1 \/ 3色完了/);
+ await page.locator('#bookingReviewClose').click();
+ await page.evaluate(()=>{delete window.spoolCan;openBooking(reservations[0].id);setBookingColorChoice({name:'希望なし',color:'#808080'},'none');bookingModelColors=[]});
+ await page.locator('#saveBookingButton').click();await page.locator('#bookingDialog').waitFor({state:'hidden'});
+ assert.equal(await page.evaluate(()=>reservations[0].filamentUsage?.colorProgress),undefined);
+ await page.evaluate(()=>openBookingReview(reservations[0].id));
+ assert.equal(await section.isVisible(),false);
+}
