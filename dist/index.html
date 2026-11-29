@@ -1931,6 +1931,52 @@ body.simple-workspace #bookingView .booking-model-zip>span{max-width:100%;white-
 #bookingPlanHeading { scroll-margin-block-start:12px; }
 #bookingPlanHeading:focus-visible { outline:2px solid #37634a; outline-offset:3px; }
 
+/* Keep the attachment summary and feedback on their own lines at every width. */
+#bookingDialog .booking-import > :is(#bookingFileListHeading, #bookingFileBatchTools, #bookingPendingFiles, #bookingFileFeedback) {
+  flex: 0 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+#bookingFileListHeading { justify-content: flex-start; align-items: baseline; gap: 4px 12px; }
+#bookingPendingFiles { display: grid; gap: 8px; margin: 0; }
+#bookingPendingFiles:empty { display: none; }
+#bookingPendingFiles .booking-attachment-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "mark name quantity remove";
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid #adbfad;
+  border-radius: 10px;
+}
+#bookingPendingFiles .booking-attachment-card:has(input[type="checkbox"]:checked) {
+  background: #f1f7ee;
+  border-color: #598263;
+}
+.booking-attachment-card > :first-child { grid-area: mark; }
+.booking-attachment-card .booking-attachment-name { grid-area: name; min-width: 0; }
+.booking-attachment-name strong { color: #254937; font-weight: 650; }
+.booking-attachment-card .file-print-quantity { grid-area: quantity; justify-self: start; }
+.booking-attachment-card [data-remove-booking-file] { grid-area: remove; }
+.booking-attachment-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.booking-attachment-actions .model-file-actions { width: auto; min-width: 0; }
+@media (max-width: 760px) {
+  #bookingPendingFiles .booking-attachment-card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "mark name remove" "quantity quantity quantity";
+    gap: 4px 8px;
+    padding: 8px;
+  }
+}
+
 </style></head>
 <body class="simple-workspace">
 <aside aria-label="ワークスペース">
@@ -2754,7 +2800,7 @@ async function deleteSelectedBookingFiles(){
  }
 }
 $('#bookingFilesSelectAll').onclick=()=>{for(const f of selectableBookingFiles())bookingFileSelection.add(f.key);renderBookingPendingFiles()};$('#bookingFilesClear').onclick=()=>{bookingFileSelection.clear();renderBookingPendingFiles()};$('#bookingFilesDelete').onclick=deleteSelectedBookingFiles;
-function renderBookingPendingFiles(){renderBookingModelColors();updateBookingFileFeedback();$('#bookingFileLimit').textContent='STL・3MF・OBJ・AMF・STEP・STP・GCODE / '+(window.spoolBookingFileUpload?'1件100MB・予約ごとに10件まで。保存後はオンライン添付になります。':'1件5MB・合計8MB・10件まで。JSONにもファイル本体を同梱します。');$('#bookingPendingFiles').innerHTML=bookingAttachments.map(x=>'<li>'+bookingFileSelectMarkup('s:'+x.id,x.name,canDeleteBookingContent(true))+'<span><strong>'+esc(x.name)+'</strong><small>'+modelFileSize(x.size)+' · '+(x.kind==='online'?'オンライン添付・保存済み':'バックアップに同梱・保存済み')+'</small>'+quantityInput('attachment',x.id,x.name)+'</span>'+modelAttachmentActions(x)+(canDeleteBookingContent(true)?'<button type="button" data-remove-saved-booking-file="'+esc(x.id)+'" class="danger" aria-label="'+esc(x.name)+'を予約から削除">予約から削除</button>':'')+'</li>').join('')+bookingPendingFiles.map((file,i)=>'<li>'+bookingFileSelectMarkup('p:'+bookingPendingId(file),file.name,true)+'<span><strong>'+esc(file.name)+'</strong><small>'+modelFileSize(file.size)+' · 保存待ち</small>'+quantityInput('attachment',bookingPendingId(file),file.name)+'</span><button type="button" data-remove-booking-file="'+i+'" aria-label="'+esc(file.name)+'の追加を取り消す">×</button></li>').join('');$$('[data-booking-file-select]').forEach(input=>input.onchange=()=>{input.checked?bookingFileSelection.add(input.dataset.bookingFileSelect):bookingFileSelection.delete(input.dataset.bookingFileSelect);updateBookingFileSelection()});updateBookingFileSelection();$$('[data-remove-saved-booking-file]').forEach(button=>button.onclick=()=>deleteBookingContent(button.dataset.removeSavedBookingFile));$$('[data-remove-booking-file]').forEach(button=>button.onclick=()=>{const removed=bookingPendingFiles.splice(Number(button.dataset.removeBookingFile),1);refreshBookingUsageAfterRemoval(removed.map(bookingPendingId));renderBookingPendingFiles()});$('#bookingFileCount').textContent=bookingAttachments.length+'件保存済み / '+bookingPendingFiles.length+'件保存待ち';$('#bookingFileListHeading').hidden=!bookingAttachments.length&&!bookingPendingFiles.length;bindModelFileActions();window.spoolBookingPendingRendered?.();const list=$('#bookingPendingFiles'),count=list.children?.length??(bookingPendingFiles.length+bookingAttachments.length);list.setAttribute('data-file-scroll',String(count>=3));list.setAttribute('tabindex',count>=3?'0':'-1');if(count>=3)$('#bookingFileCount').textContent+=' ・一覧内をスクロール'}
+function renderBookingPendingFiles(){renderBookingModelColors();updateBookingFileFeedback();$('#bookingFileLimit').textContent='STL・3MF・OBJ・AMF・STEP・STP・GCODE / '+(window.spoolBookingFileUpload?'1件100MB・予約ごとに10件まで。保存後はオンライン添付になります。':'1件5MB・合計8MB・10件まで。JSONにもファイル本体を同梱します。');$('#bookingPendingFiles').innerHTML=bookingAttachments.map(x=>'<li class="booking-attachment-card">'+bookingFileSelectMarkup('s:'+x.id,x.name,canDeleteBookingContent(true))+'<span class="booking-attachment-name"><strong>'+esc(x.name)+'</strong><small>'+modelFileSize(x.size)+' · '+(x.kind==='online'?'オンライン添付・保存済み':'バックアップに同梱・保存済み')+'</small></span>'+quantityInput('attachment',x.id,x.name)+'<div class="booking-attachment-actions">'+modelAttachmentActions(x)+(canDeleteBookingContent(true)?'<button type="button" data-remove-saved-booking-file="'+esc(x.id)+'" class="danger" aria-label="'+esc(x.name)+'を予約から削除">予約から削除</button>':'')+'</div></li>').join('')+bookingPendingFiles.map((file,i)=>'<li class="booking-attachment-card">'+bookingFileSelectMarkup('p:'+bookingPendingId(file),file.name,true)+'<span class="booking-attachment-name"><strong>'+esc(file.name)+'</strong><small>'+modelFileSize(file.size)+' · 保存待ち</small></span>'+quantityInput('attachment',bookingPendingId(file),file.name)+'<button type="button" data-remove-booking-file="'+i+'" aria-label="'+esc(file.name)+'の追加を取り消す">×</button></li>').join('');$$('[data-booking-file-select]').forEach(input=>input.onchange=()=>{input.checked?bookingFileSelection.add(input.dataset.bookingFileSelect):bookingFileSelection.delete(input.dataset.bookingFileSelect);updateBookingFileSelection()});updateBookingFileSelection();$$('[data-remove-saved-booking-file]').forEach(button=>button.onclick=()=>deleteBookingContent(button.dataset.removeSavedBookingFile));$$('[data-remove-booking-file]').forEach(button=>button.onclick=()=>{const removed=bookingPendingFiles.splice(Number(button.dataset.removeBookingFile),1);refreshBookingUsageAfterRemoval(removed.map(bookingPendingId));renderBookingPendingFiles()});$('#bookingFileCount').textContent=bookingAttachments.length+'件保存済み / '+bookingPendingFiles.length+'件保存待ち';$('#bookingFileListHeading').hidden=!bookingAttachments.length&&!bookingPendingFiles.length;bindModelFileActions();window.spoolBookingPendingRendered?.();const list=$('#bookingPendingFiles'),count=list.children?.length??(bookingPendingFiles.length+bookingAttachments.length);list.setAttribute('data-file-scroll',String(count>=3));list.setAttribute('tabindex',count>=3?'0':'-1');if(count>=3)$('#bookingFileCount').textContent+=' ・一覧内をスクロール'}
 function showBookingFileIssue(message){$('#bookingFileFeedback').textContent=message;$('#bookingImportFeedback').textContent=message;$('#bookingImportFeedback').hidden=false;}
 function stageBookingFiles(files){if(window.spoolCan&&(!window.spoolCan('files_upload')||!window.spoolCan('bookings_edit'))){$('#bookingError').textContent='ファイル追加と予約編集の権限が必要です。';return;}const incoming=Array.from(files||[]);if(bookingSaving)return;for(const file of incoming){let issue='';if(!/\.(stl|obj|3mf|amf|step|stp|gcode)$/i.test(file.name))issue='対応していない形式です。STL・3MF・OBJ・AMF・STEP・STP・GCODEから選択してください。';else if(file.name.length>240)issue='ファイル名が長すぎます。240文字以内にしてください。';else if(!file.size)issue='ファイルが空です。内容を確認してください。';else if(file.size>(window.spoolBookingFileUpload?104857600:5242880))issue='容量が上限を超えています。'+(window.spoolBookingFileUpload?'1件100MB':'1件5MB')+'までです。';if(issue){showBookingFileIssue(file.name+'：'+issue);return}}const previousCount=bookingPendingFiles.length,next=[...bookingPendingFiles];for(const file of incoming)if(!next.some(x=>x.name===file.name&&x.size===file.size&&x.lastModified===file.lastModified))next.push(file);if(next.length+bookingAttachments.length>10){showBookingFileIssue('添付は予約ごとに10件までです。');return}if(!window.spoolBookingFileUpload&&next.reduce((n,f)=>n+f.size,bookingAttachments.reduce((n,f)=>n+f.size,0))>8388608){showBookingFileIssue('オフライン添付は予約ごとに合計8MBまでです。大きなファイルは保存先・URLを指定してください。');return}bookingPendingFiles=next;const added=next.length-previousCount;$('#bookingFileFeedback').textContent=added?added+'件のファイルを追加しました。予約の保存で確定します。':'同じファイルは追加済みです。';renderBookingPendingFiles();if(typeof inspectBookingFiles==='function')inspectBookingFiles(incoming)}
 async function embedBookingFiles(files){let completed=0;window.spoolBookingProgress?.('prepareFiles',{total:files.length,completed});return Promise.all(files.map(async file=>{const result={id:bookingPendingId(file),name:file.name,size:file.size,kind:'embedded',data:await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error('ファイルを読み取れませんでした。'));reader.readAsDataURL(new Blob([file],{type:'application/octet-stream'}))})};window.spoolBookingProgress?.('prepareFiles',{total:files.length,completed:++completed,name:file.name});return result}))}
