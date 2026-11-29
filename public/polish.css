@@ -22,3 +22,13 @@ dialog{border:1px solid #dde6d0;border-radius:21px;background:#fffefa;color:#344
 /* Functional hints keep sufficient contrast on the warm background. */
 .fields label,#usage label,.deadline-field>label:first-child{color:#5f744d}.fields small,.dialog-intro,.booking-files-field small,.booking-file-drop small,.booking-color-choice small,.booking-selected-color,.field-feedback,.color-choice-empty{color:#647851}.fields small,.booking-files-field small{font-size:max(var(--spool-type-floor,16px),10px)}.color-field-heading>small,.form-section-heading>small{color:#758568}.booking-color-choice code,.booking-pending-files small{color:#6f805b}.color-field-heading,.booking-file-drop strong,.booking-path-details,.booking-files-field{color:#607a47}#bookingForm .checkbox-label{color:#647851}.booking-color-search input::placeholder,.fields input::placeholder,.fields textarea::placeholder{color:#8c9a7c}.field-required{color:#6b8154}.field-optional{color:#7e9069}.booking-file-drop>span:not(.file-drop-icon){color:#71885b}.library-products small,.image-editor p{color:#71815d}.stats p,.stats small{color:#7b896c}.stats article:first-child p,.stats article:first-child small{color:#b7c9a7}
 @media(max-width:760px){.fields input,.fields select,.fields textarea,.booking-files-field textarea{font-size:max(var(--spool-type-floor,16px),16px);min-height:45px}#bookingForm .fields{grid-template-columns:1fr;gap:20px}.fields label{font-size:max(var(--spool-type-floor,16px),12px)}#bookingForm .checkbox-label input{min-height:0}.booking-color-choice strong{font-size:max(var(--spool-type-floor,16px),13px)}.booking-color-choice small{font-size:max(var(--spool-type-floor,16px),10px)}.booking-color-search input{font-size:max(var(--spool-type-floor,16px),12px)}.booking-file-drop strong{font-size:max(var(--spool-type-floor,16px),12px)}.booking-file-drop small{font-size:max(var(--spool-type-floor,16px),9px)}.product h3{font-size:max(var(--spool-type-floor,16px),13px)}.toolbar select{font-size:max(var(--spool-type-floor,16px),11px)}.search input{font-size:max(var(--spool-type-floor,16px),12px)}.booking-selected-color{font-size:max(var(--spool-type-floor,16px),10px);line-height:1.9}.booking-pending-files strong{font-size:max(var(--spool-type-floor,16px),12px)}}
+
+#bookingForm .file-print-quantity {
+  display: inline-flex; align-items: center; gap: .4rem;
+  margin: .3rem 0; font-size: .9rem; font-weight: 600;
+}
+#bookingForm .file-print-quantity input {
+  box-sizing: border-box; width: 5rem; min-height: 44px; margin: 0; padding: .35rem .5rem; font-size: 1rem;
+}
+#bookingReferenceQuantities > div { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem 1rem; }
+#bookingReferenceQuantities > div > span { overflow-wrap: anywhere; }

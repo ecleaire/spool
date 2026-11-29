@@ -40,6 +40,10 @@ try{const page=await browser.newPage({viewport:{width:390,height:900}}),errors=[
  await page.locator('#bookingForm [name=title]').fill('添付の確認');
  await page.locator('#bookingNoPreference').click();
  await page.locator('#bookingFileInput').setInputFiles(files);
+ const quantities=page.locator('#bookingPendingFiles [data-quantity-id]');
+ assert.deepEqual(await quantities.evaluateAll(inputs=>inputs.map(input=>input.value)),['1','1']);
+ await quantities.nth(0).fill('3');
+ await quantities.nth(1).fill('2');
  failName=files[1].name;
  await page.locator('#saveBookingButton').click();
  await page.locator('#bookingError').filter({hasText:'保持'}).waitFor();
@@ -52,10 +56,12 @@ try{const page=await browser.newPage({viewport:{width:390,height:900}}),errors=[
  assert.deepEqual(storedNames,files.map(file=>file.name));
  const booking=state.reservations.find(b=>b.title==='添付の確認');
  assert.deepEqual(booking.attachments.map(file=>file.name),storedNames);
+ assert.deepEqual(booking.filamentUsage.fileQuantities,booking.attachments.map((file,index)=>({kind:'attachment',id:file.id,quantity:index===0?3:2})));
  await page.reload();
  await page.locator('[data-cloud-nav=bookings]').click();
  const details=page.locator('[data-booking-details="'+booking.id+'"]:visible');
  await details.locator('summary').click();
+ assert.deepEqual((await details.locator('.model-file-quantity').allTextContents()).sort(),['印刷個数：2個','印刷個数：3個']);
  for(const [index,file] of files.entries()){
   const download=page.waitForEvent('download');
   await details.locator('[data-booking-attachment="'+booking.attachments[index].id+'"]').click();
