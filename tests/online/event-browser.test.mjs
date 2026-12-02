@@ -5,7 +5,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {chromium} from '../../online/node_modules/playwright-core/index.mjs';
-import {colorGlb,visibleSwatches} from './event-color-glb.mjs';
+import {colorGlb,visibleSwatches,pastelGlb,checkPastelPixels} from './event-color-glb.mjs';
 import {buildEvent} from '../../online/event/build.mjs';
 import {checkEventPanel,checkPhoneGalleryLayouts} from './event-phone-layout.mjs';
 import release from '../../supabase/functions/spool-events/release.mjs';
@@ -310,6 +310,7 @@ try{
   const phones=[[320,568],[360,640],[375,667],[390,844],[412,915],[430,932],[480,854],[568,320],[667,375],[844,390],[932,430]];
   for(const [width,height] of phones){
     await page.setViewportSize({width,height});
+    await page.locator('#submission .dialog-heading #post-button').waitFor({state:'visible'});
     const checklist=page.locator('#submission .dialog-body .entry-checklist');
     await checklist.waitFor({state:'attached'});
     await checklist.evaluate(el=>{el.open=true;});
@@ -377,7 +378,16 @@ try{
   },firstPreviewUrl);
   const thumbnailColors = await visibleSwatches(captured);
   assert.ok(thumbnailColors.every(count => count > 100),'Preview RGB pixel counts: '+thumbnailColors);
-  await modelInput.setInputFiles([{name:'star.STL',mimeType:'application/octet-stream',buffer:Buffer.from(triangle)},glossy]);
+  const pastels=await pastelGlb(page);
+  const glossyUrl=await captured.getAttribute('src');
+  await modelInput.setInputFiles(pastels.file);
+  await page.waitForFunction(previous=>{
+    const img=document.querySelector('.file-drop:has(#model-photo) img');
+    return img?.src.startsWith('blob:') && img.src!==previous && !img.hidden;
+  },glossyUrl);
+  const pastelPixels=await checkPastelPixels(captured,pastels.palette);
+  assert.ok(pastelPixels.every(count=>count>50),'Matte material / vertex / texture colors: '+pastelPixels);
+  await modelInput.setInputFiles([{name:'star.STL',mimeType:'application/octet-stream',buffer:Buffer.from(triangle)},glossy,pastels.file]);
   await preview.waitFor({state:'visible'});
   const prompts=[], choices=[false,true,false,true,true];
   page.on('dialog',async dialog=>{
@@ -521,7 +531,7 @@ try{
   await page.locator('#viewer canvas').waitFor({state:'visible'});
   assert.ok(await retryModel.isHidden());
   assert.ok(await page.locator('#work-metadata').isHidden());
-  assert.deepEqual(await page.locator('#detail-model-select option').allTextContents(),['モデル 1','モデル 2']);
+  assert.deepEqual(await page.locator('#detail-model-select option').allTextContents(),['モデル 1','モデル 2','モデル 3']);
   assert.equal(await page.locator('#work-detail .local-only').isVisible(),false);
   assert.ok(await page.locator('#detail-author').isHidden());
   await checkEventPanel(page,'#work-detail','.dialog-body','#close-detail');
@@ -618,6 +628,12 @@ try{
   await page.locator('#detail-model-select').selectOption('star.glb');
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(reads(),failedReads+1);
+  await page.locator('#detail-model-select').selectOption('pastels.glb');
+  await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
+  const detailPastels=await checkPastelPixels(detailCanvas,pastels.palette,await detailCanvas.screenshot());
+  assert.ok(detailPastels.every(count=>count>50),'Work detail pastel colors: '+detailPastels);
+  await page.locator('#detail-model-select').selectOption('star.glb');
+  await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   failPhoto=true;
   await page.locator('[data-media=image]').click();
   const retryPhoto=page.getByRole('button',{name:'画像を再読み込み'});

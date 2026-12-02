@@ -135,7 +135,7 @@ function createReflectionMap() {
   const ctx = canvas.getContext("2d");
   const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
   sky.addColorStop(0, "#ffffff");
-  sky.addColorStop(0.5, "#dadada");
+  sky.addColorStop(0.5, "#c4c4c4");
   sky.addColorStop(1, "#888888");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -168,10 +168,13 @@ function renderModel(i, e, t, n) {
   });
   a.add(e.scene);
   let o = e.box.getCenter(new Vector3()), c = e.box.getSize(new Vector3()), l = 2 / Math.max(c.x, c.y, c.z, 1e-4);
-  a.scale.setScalar(l), a.position.copy(o.multiplyScalar(-l)), r.add(a), r.add(new HemisphereLight(16777215, 6584414, 3));
-  let h = new DirectionalLight(16777215, 3);
-  h.position.set(3, 5, 4), r.add(h);
-  let u = new DirectionalLight(16777215, 1.5);
+  a.scale.setScalar(l), a.position.copy(o.multiplyScalar(-l)), r.add(a);
+  // A neutral fill preserves grays. Keep the combined direct and sky lighting
+  // near PI on upward-facing matte surfaces so light base colors stay distinct.
+  r.add(new HemisphereLight(0xffffff, 0x999999, 2.05));
+  let h = new DirectionalLight(0xffffff, 1.1);
+  h.position.set(3, 7, 2), r.add(h);
+  let u = new DirectionalLight(0xffffff, 0.5);
   u.position.set(-3, 1, -3), r.add(u);
   let d = new PerspectiveCamera(38, 1, 0.01, 100), f = new OrbitControls(d, s.domElement);
   f.enableDamping = true, f.minDistance = 1.2, f.maxDistance = 12;
