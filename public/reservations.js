@@ -235,7 +235,7 @@ function updateBookingFileFeedback(){
   const hasFile=count>0||references.some(validBookingFile);
   $('#bookingGoColor').hidden=!hasFile;
   const summary='添付 '+count+'件'+(references.length?' ・ 参照・メモ '+references.length+'件':'')+'を選択中です。';
-  $('#bookingFileFeedback').textContent=hasFile?summary:(references.length?summary+' ':'')+'ファイルは後から追加できます。ファイルや保存先・リンクがない場合は、保存時に2回確認します。';
+  $('#bookingFileFeedback').textContent=count || references.length ? summary : '';
 }
 function withoutBookingAttachment(booking,id){const next={...booking,attachments:(booking.attachments||[]).filter(f=>f.id!==id)};if(booking.modelColors!==undefined)next.modelColors=booking.modelColors.filter(c=>c.kind!=='attachment'||c.id!==id);if(booking.filamentUsage!==undefined)next.filamentUsage=removePrintAttachments(booking.filamentUsage,[id],next);const plates=next.filamentUsage?.plates;if(plates?.length&&plates.every(p=>p.seconds!==null))next.printMinutes=Math.max(1,Math.ceil(plates.reduce((n,p)=>n+p.seconds,0)/60));return next}
 window.spoolWithoutBookingAttachment=withoutBookingAttachment;
