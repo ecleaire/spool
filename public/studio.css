@@ -1569,6 +1569,7 @@ body.simple-workspace #bookingDialog #bookingReferenceOpen {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+#bookingDraftStatus:empty,
 body.simple-workspace #bookingDialog #bookingFileFeedback:empty { display: none; }
 body.simple-workspace #bookingDialog .booking-color-search-disclosure > summary {
   width: fit-content;

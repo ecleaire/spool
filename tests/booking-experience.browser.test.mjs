@@ -6,8 +6,19 @@ try{for(const width of [1440,390,320]){const page=await browser.newPage({viewpor
  await page.evaluate(()=>openBooking('today'));
  const titleField=page.locator('#bookingForm [name=title]');
  await titleField.fill('取り消す変更');
- await page.locator('#bookingDraftStatus').filter({hasText:'下書き保存済み'}).waitFor();
+ const draftStatus=page.locator('#bookingDraftStatus');
+ await page.evaluate(()=>{
+  const setItem=Storage.prototype.setItem;
+  try {
+   Storage.prototype.setItem=()=>{throw new DOMException('Storage full','QuotaExceededError')};
+   persistBookingDraft();
+  } finally {Storage.prototype.setItem=setItem}
+ });
+ await draftStatus.filter({hasText:'保存容量が不足'}).waitFor();
+ await page.evaluate(()=>persistBookingDraft());
+ await draftStatus.filter({hasText:'下書き保存済み'}).waitFor();
  await titleField.fill('today');
+ await draftStatus.waitFor({state:'hidden'});
  await page.locator('#cancelBooking').click();
  assert.equal(await page.locator('#bookingDraftBanner').isVisible(),false,'Reverting to the original booking removes the stale draft');
  assert.equal(await page.evaluate(()=>JSON.stringify(reservations)),before);

@@ -44,7 +44,6 @@ function missingBookingDraftFiles(){const present=new Set([...bookingAttachments
 function bookingDraftFileSnapshot(){return [...bookingPendingFiles.map(f=>({id:bookingPendingId(f),name:f.name,size:f.size,lastModified:Number.isFinite(f.lastModified)?f.lastModified:null})),...missingBookingDraftFiles()].filter((f,i,a)=>a.findIndex(x=>x.id===f.id)===i)}
 window.spoolBookingPendingRendered=()=>{
  const missing=missingBookingDraftFiles();if(!missing.length)return;
- $('#bookingFileListHeading').hidden=false;$('#bookingFileCount').textContent+=' / '+missing.length+'件再追加待ち';
  $('#bookingPendingFiles').insertAdjacentHTML('beforeend',missing.map(f=>'<li class="booking-draft-missing-file"><span><strong>'+esc(f.name)+'</strong><small>再追加が必要です（下書きにファイル本体は保存されていません）</small></span><button type="button" data-remove-draft-file="'+esc(f.id)+'" aria-label="'+esc(f.name)+'の再追加待ちを取り消す">取り消す</button></li>').join(''));
  $$('[data-remove-draft-file]').forEach(button=>button.onclick=()=>{const id=button.dataset.removeDraftFile;bookingDraftPendingInfo=bookingDraftPendingInfo.filter(f=>f.id!==id);bookingModelColors=bookingModelColors.filter(c=>c.kind!=='attachment'||c.id!==id);renderBookingPendingFiles();persistBookingDraft();$('#bookingDraftStatus').textContent='再追加待ちの情報を取り消しました。保存済みファイルは削除していません。'});
 };
@@ -64,7 +63,7 @@ function persistBookingDraft(){
   if(lastEditorDraft && bookingDraftStore.remove(bookingDraftScope,bookingDraftSlot,lastEditorDraft)){
    lastEditorDraft=null;
    bookingDraftExpiresAt=null;
-   $('#bookingDraftStatus').textContent='変更はありません。';
+   $('#bookingDraftStatus').textContent='';
    updateBookingDraftBanner();
   }
   return;
@@ -80,7 +79,7 @@ function updateBookingDraftBanner(){
  select.innerHTML=drafts.map(d=>'<option value="'+esc(d.slot)+'">'+esc(d.data.fields?.title||'作品名未入力')+' · '+esc(new Date(d.updatedAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+'</option>').join('');if(drafts.some(d=>d.slot===previous))select.value=previous;
 }
 function beginBookingDraft(){
- if(!$('#bookingDialog').open)return;lastEditorDraft=null;const c=bookingExperienceContext();bookingDraftScope=c?{account:c.account,library:c.library}:null;bookingDraftSlot=bookingEditId||'new-'+crypto.randomUUID();bookingDraftWasNew=!bookingEditId;bookingDraftRecoveredId=null;bookingDraftExpiresAt=null;bookingDraftBaseSignature=bookingDraftSignature(reservations.find(x=>x.id===bookingEditId));bookingDraftBaseline=JSON.stringify(bookingDraftForm());$('#bookingDraftStatus').textContent=bookingDraftScope?'下書きはこの端末に保存し、24時間で自動削除します。':'';
+ if(!$('#bookingDialog').open)return;lastEditorDraft=null;const c=bookingExperienceContext();bookingDraftScope=c?{account:c.account,library:c.library}:null;bookingDraftSlot=bookingEditId||'new-'+crypto.randomUUID();bookingDraftWasNew=!bookingEditId;bookingDraftRecoveredId=null;bookingDraftExpiresAt=null;bookingDraftBaseSignature=bookingDraftSignature(reservations.find(x=>x.id===bookingEditId));bookingDraftBaseline=JSON.stringify(bookingDraftForm());$('#bookingDraftStatus').textContent='';
 }
 const openBookingBeforeExperience=openBooking;
 openBooking=function(id){if(bookingSaving)return;bookingDraftPendingInfo=[];openBookingBeforeExperience(id);beginBookingDraft()};

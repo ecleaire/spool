@@ -15,6 +15,7 @@ try{for(const width of [1440,820,390,320]){
   await page.locator('#addBooking').click();
   assert.equal(await scroller.evaluate(el=>el.scrollTop),0,'New booking starts at the top at '+width);
   assert.ok(await page.locator('#bookingTitle').evaluate(el=>el===document.activeElement),'Start at the reservation title');
+  assert.ok(await page.locator('#bookingDraftStatus').isHidden());
   if(visit===0){
    await scroller.evaluate(el=>el.scrollTop=el.scrollHeight);
    assert.ok(await scroller.evaluate(el=>el.scrollTop>0));
@@ -47,13 +48,13 @@ try{for(const width of [1440,820,390,320]){
  await page.locator('[name=title]').fill('必須項目と選択の確認');await page.locator('#bookingReferenceOpen').click();await page.locator('#bookingForm [name=files]').fill('箱の中に保管');await page.locator('#saveBookingButton').click();assert.match(await page.locator('#bookingError').innerText(),/希望色/);assert.equal(await page.evaluate(()=>reservations.length),0);
  const choose=async(files)=>{const chooser=page.waitForEvent('filechooser');await page.locator('#bookingImportPick').click();await (await chooser).setFiles(files);await page.waitForFunction(()=>!bookingReading)};
  const file=name=>({name,mimeType:'application/octet-stream',buffer:Buffer.from('solid test\nendsolid test')});
- await choose([file('one.stl'),file('two.stl'),file('three.stl')]);assert.match(await page.locator('#bookingFileFeedback').innerText(),/添付 3件/);
+ await choose([file('one.stl'),file('two.stl'),file('three.stl')]);assert.match(await page.locator('#bookingFileCount').innerText(),/3件保存待ち/);
  assert.ok(await nextColor.isVisible());await nextColor.click();assert.equal(await page.evaluate(()=>document.activeElement.id),'bookingPlanHeading');
- await page.locator('[data-remove-booking-file]').first().click();assert.match(await page.locator('#bookingFileFeedback').innerText(),/添付 2件/);
- await page.locator('[data-remove-booking-file]').first().click();await page.locator('[data-remove-booking-file]').first().click();assert.doesNotMatch(await page.locator('#bookingFileFeedback').innerText(),/添付 [123]件/);
+ await page.locator('[data-remove-booking-file]').first().click();assert.match(await page.locator('#bookingFileCount').innerText(),/2件保存待ち/);
+ await page.locator('[data-remove-booking-file]').first().click();await page.locator('[data-remove-booking-file]').first().click();assert.equal(await page.locator('#bookingFileCount').innerText(),'参照・メモ 1件');
  assert.ok(await nextColor.isHidden());
  // Reopening the native chooser and selecting the same filename must still work.
- await choose([file('one.stl')]);assert.match(await page.locator('#bookingFileFeedback').innerText(),/添付 1件/);await page.locator('#saveBookingButton').click();assert.match(await page.locator('#bookingError').innerText(),/希望色/);
+ await choose([file('one.stl')]);assert.match(await page.locator('#bookingFileCount').innerText(),/1件保存待ち/);await page.locator('#saveBookingButton').click();assert.match(await page.locator('#bookingError').innerText(),/希望色/);
  await page.locator('#bookingColorSearchDetails>summary').click();assert.equal(await page.locator('#bookingColorSearch').isVisible(),true);await page.locator('#bookingColorSearchDetails>summary').click();await page.locator('#bookingNoPreference').click();assert.match(await nextColor.innerText(),/確認・変更/);
  await page.locator('#bookingExtraDetails>summary').click();await page.locator('[name=printDuration]').fill('');await page.locator('#bookingExtraDetails>summary').click();await page.locator('#saveBookingButton').click();assert.equal(await page.locator('#bookingExtraDetails').evaluate(el=>el.open),true);
  await page.locator('[name=printDuration]').fill('1:30');await page.locator('[name=printDuration]').press('Tab');await page.locator('#bookingExtraDetails>summary').click();await page.locator('#saveBookingButton').click();await page.locator('#bookingDialog').waitFor({state:'hidden'});
