@@ -1,10 +1,12 @@
 import {
   Box3,
   BoxGeometry,
+  CanvasTexture,
   Color,
   ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
+  EquirectangularReflectionMapping,
   ExtrudeGeometry,
   Group,
   HemisphereLight,
@@ -50,6 +52,14 @@ async function parseModel(i, preparedBytes) {
     r = await s.parseAsync(bytes, "");
     let a = 0, o = /* @__PURE__ */ new Set();
     if (r.scene.traverse((l) => {
+      for (const material of Array.isArray(l.material) ? l.material : l.material ? [l.material] : []) {
+        const index = r.parser.associations.get(material)?.materials;
+        const pbr = r.parser.json.materials?.[index]?.pbrMetallicRoughness;
+        // GLTFLoader can resolve a failed texture as null and still return a white mesh.
+        if (pbr?.baseColorTexture && !material.map) {
+          throw Error("モデルの色を指定する画像を読み取れません。テクスチャを確認して書き出し直してください。");
+        }
+      }
       let h = l.geometry?.attributes?.position;
       a += h?.count || 0;
       let u = h?.array || h?.data?.array;
@@ -117,6 +127,24 @@ function watchGalleryViewer(viewer, controls) {
     }
   };
 }
+// A neutral sky and floor give polished metals something to reflect without an HDR download.
+function createReflectionMap() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, "#ffffff");
+  sky.addColorStop(0.5, "#dadada");
+  sky.addColorStop(1, "#888888");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const texture = new CanvasTexture(canvas);
+  texture.mapping = EquirectangularReflectionMapping;
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
 function renderModel(i, e, t, n) {
   let s;
   try {
@@ -129,6 +157,15 @@ function renderModel(i, e, t, n) {
   const reducedResolution = modestGPU && i.closest("#work-detail");
   s.setPixelRatio(Math.min(window.devicePixelRatio || 1, reducedResolution ? 1 : 2)), s.setClearColor(normalizeBackground(t)), s.outputColorSpace = SRGBColorSpace, i.replaceChildren(s.domElement);
   let r = new Scene(), a = new Group();
+  let reflections;
+  e.scene.traverse(object => {
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      if (material?.metalness > 0 && !material.envMap) {
+        material.envMap = reflections ??= createReflectionMap();
+      }
+    }
+  });
   a.add(e.scene);
   let o = e.box.getCenter(new Vector3()), c = e.box.getSize(new Vector3()), l = 2 / Math.max(c.x, c.y, c.z, 1e-4);
   a.scale.setScalar(l), a.position.copy(o.multiplyScalar(-l)), r.add(a), r.add(new HemisphereLight(16777215, 6584414, 3));

@@ -5,6 +5,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {chromium} from '../../online/node_modules/playwright-core/index.mjs';
+import {colorGlb,visibleSwatches} from './event-color-glb.mjs';
 import {buildEvent} from '../../online/event/build.mjs';
 import {checkEventPanel,checkPhoneGalleryLayouts} from './event-phone-layout.mjs';
 import release from '../../supabase/functions/spool-events/release.mjs';
@@ -339,6 +340,7 @@ try{
   // Verify the image actually captured by the submission preview. WebGL may
   // discard a stationary canvas's drawing buffer after compositing it.
   const captured=page.locator('.file-drop:has(#model-photo) img[src^="blob:"]');
+  const firstPreviewUrl=await captured.getAttribute('src');
   const bounds=await captured.evaluate(async img=>{
     await img.decode();
     const image=await createImageBitmap(img);
@@ -361,7 +363,21 @@ try{
   assert.ok(bounds.left>0 && bounds.right<bounds.width-1 && bounds.top>0 && bounds.bottom<bounds.height-1,JSON.stringify(bounds));
   await page.locator('[data-clear="model-files"]').click();
   await preview.waitFor({state:'hidden'});
-  await modelInput.setInputFiles(['star.STL','second.stl'].map(name=>({name,mimeType:'application/octet-stream',buffer:Buffer.from(triangle)})));
+  const glossy = await colorGlb(page);
+  const broken = Buffer.from(glossy.buffer);
+  const pngSignature = broken.indexOf(Buffer.from([137,80,78,71,13,10,26,10]));
+  assert.ok(pngSignature >= 0);
+  broken.fill(0,pngSignature,pngSignature+8);
+  await modelInput.setInputFiles({...glossy,buffer:broken});
+  await page.waitForFunction(() => document.querySelector('#preview-status').textContent.includes('モデルの色を指定する画像'));
+  await modelInput.setInputFiles(glossy);
+  await page.waitForFunction(previous => {
+    const img=document.querySelector('.file-drop:has(#model-photo) img');
+    return img?.src.startsWith('blob:') && img.src!==previous && !img.hidden;
+  },firstPreviewUrl);
+  const thumbnailColors = await visibleSwatches(captured);
+  assert.ok(thumbnailColors.every(count => count > 100),'Preview RGB pixel counts: '+thumbnailColors);
+  await modelInput.setInputFiles([{name:'star.STL',mimeType:'application/octet-stream',buffer:Buffer.from(triangle)},glossy]);
   await preview.waitFor({state:'visible'});
   const prompts=[], choices=[false,true,false,true,true];
   page.on('dialog',async dialog=>{
@@ -595,6 +611,9 @@ try{
   await retryModel.click();
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(await page.locator('#detail-model-select').inputValue(),'second.glb');
+  const detailCanvas = page.locator('#viewer canvas');
+  const detailColors = await visibleSwatches(detailCanvas,await detailCanvas.screenshot());
+  assert.ok(detailColors.every(count => count > 100),'Published work RGB pixel counts: '+detailColors);
   assert.equal(reads(),failedReads+1);
   await page.locator('#detail-model-select').selectOption('star.glb');
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
