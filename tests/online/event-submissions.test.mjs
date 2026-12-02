@@ -45,6 +45,24 @@ try{
   assert.equal(result.status,201);
   const {work}=await result.json();
   assert.equal((await (await call('works','member')).json()).works[0].title,'星');
+  const react=()=>call('works/'+work.id+'/reactions','member',{method:'POST',body:JSON.stringify({type:'like'})});
+  const realNow=Date.now;
+  let now=realNow();
+  try{
+    Date.now=()=>now;
+    for(let tap=1;tap<=13;tap++){
+      const response=await react();
+      assert.equal(response.status,200);
+      const state=await response.json();
+      assert.equal(state.counts.like,tap);
+      assert.equal(state.until,tap===13?now+3000:0);
+    }
+    assert.equal((await react()).status,429);
+    now+=3000;
+    const resumed=await (await react()).json();
+    assert.equal(resumed.counts.like,14);
+    assert.equal(resumed.batch,1);
+  }finally{Date.now=realNow}
   const model='files/'+work.id+'/model-0';
   assert.equal((await (await call(model,'member')).json()).asset.version,'2.0');
   const visibility={method:'PUT',body:JSON.stringify({visibility:'hidden'})};

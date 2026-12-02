@@ -623,10 +623,10 @@ try{
   await group.locator('button').first().waitFor();
   const burst=await group.evaluate(node=>{
     const [like,idea]=node.querySelectorAll('button');
-    for(const button of [like,idea,like,like,idea,like])button.click();
+    for(let i=0;i<14;i++)(i%2===0?like:idea).click();
     return [like.querySelector('.reaction-count').textContent,idea.querySelector('.reaction-count').textContent,like.disabled];
   });
-  assert.deepEqual(burst,['3','2',true]);
+  assert.deepEqual(burst,['7','6',true]);
   await page.locator('#close-detail').click();
   await page.locator('.work-card').filter({hasText:'星'}).click();
   const otherReaction=group.locator('button').first();
@@ -637,12 +637,12 @@ try{
   await page.waitForFunction(()=>!document.querySelector('#detail-reactions button').disabled);
   for(let attempt=0;attempt<100;attempt++){
     const saved=await documents.get('reactions/'+workId+'.json')?.json();
-    if(saved?.counts?.idea===2 && saved.counts.like===3)break;
+    if(saved?.counts?.idea===6 && saved.counts.like===7)break;
     await new Promise(resolve=>setTimeout(resolve,50));
   }
   const record=await documents.get('reactions/'+workId+'.json').json();
-  assert.deepEqual(record.counts,{like:3,idea:2});
-  assert.equal(seen.filter(route=>route==='/api/works/'+workId+'/reactions').length,5);
+  assert.deepEqual(record.counts,{like:7,idea:6});
+  assert.equal(seen.filter(route=>route==='/api/works/'+workId+'/reactions').length,13);
   await page.locator('#close-detail').click();
   const manage=page.getByRole('button',{name:'管理画面',exact:true});
   assert.equal(await manage.count(),0);
@@ -910,19 +910,19 @@ try{
   const like=visitor.locator('#detail-reactions button').first();
   const before=Number(await like.locator('.reaction-count').innerText());
   const visits=seen.filter(route=>route==='/api/works/'+workId+'/reactions').length;
-  await like.evaluate(b=>{for(let i=0;i<6;i++)b.click()});
-  await visitor.waitForFunction(value=>document.querySelector('#detail-reactions button')?.disabled && Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+5);
+  await like.evaluate(b=>{for(let i=0;i<14;i++)b.click()});
+  await visitor.waitForFunction(value=>document.querySelector('#detail-reactions button')?.disabled && Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+13);
   for(let i=0;i<100;i++){
-    if((await documents.get('reactions/'+workId+'.json').json()).counts.like===before+5)break;
+    if((await documents.get('reactions/'+workId+'.json').json()).counts.like===before+13)break;
     await new Promise(r=>setTimeout(r,50));
   }
-  assert.equal(seen.filter(route=>route==='/api/works/'+workId+'/reactions').length-visits,5);
-  assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,before+5);
+  assert.equal(seen.filter(route=>route==='/api/works/'+workId+'/reactions').length-visits,13);
+  assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,before+13);
   await visitor.locator('#close-detail').click();
   await visitor.locator('.work-card').filter({hasText:'星'}).click();
   assert.ok(await like.isEnabled());
   await visitor.reload();await guestCard.click();
-  await visitor.waitForFunction(value=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+5);
+  await visitor.waitForFunction(value=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+13);
   demosEnabled=true;
   await visitor.reload();
   const demo=visitor.locator('.work-card[data-work-id="demo-tree"]');
@@ -963,7 +963,7 @@ try{
   }
   await visitor.close();
   await checkPhoneGalleryLayouts(browser,origin);
-  console.log('PASS fresh mobile guest deep link, published work, 3D model and both photos, hidden editing controls, five saved taps per work and persisted count after reload.');
+  console.log('PASS fresh mobile guest deep link, published work, 3D model and both photos, hidden editing controls, thirteen saved taps per work and persisted count after reload.');
   assert.deepEqual(errors,[]);
   console.log('PASS: direct guest visits, member-only entry from SPOOL, scoped API forwarding, gallery, submission dialog, multipart form, image and model reads under /spool/.');
 }finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(output,{recursive:true,force:true})}
