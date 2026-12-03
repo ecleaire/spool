@@ -1190,6 +1190,11 @@ body.simple-workspace #bookingPendingFiles .booking-draft-missing-file{display:g
 
 body.simple-workspace .booking-work-meta .booking-color-label{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;max-width:100%;min-width:0}body.simple-workspace .booking-color-label .booking-color-samples{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%}.booking-color-pill{display:inline-flex;align-items:center;gap:9px;min-height:40px;max-width:100%;box-sizing:border-box;padding:7px 11px;border:1px solid #ccd8c6;border-radius:10px;background:#f5f8f0;color:#193e2d}.booking-color-pill .booking-color-chip{width:24px;height:24px;flex:0 0 24px;margin:0;border-radius:50%}.booking-color-pill strong{font-size:max(var(--spool-type-floor,16px),16px);font-weight:650;line-height:1.5;overflow-wrap:anywhere}.booking-random-label{color:#36543d;font-size:max(var(--spool-type-floor,16px),14px)}.is-no-preference .booking-color-pill{background:#f7f8f5;border-style:dashed}.booking-work-meta{row-gap:10px}
 
+.booking-color-status { flex:none; padding:2px 6px; border-radius:5px; font-size:.82em; font-weight:600; line-height:1.5; color:#42494a; background:#e7e9e9; }
+.booking-color-status[data-status="印刷予定"] { color:#234b72; background:#e1edf9; }
+.booking-color-status[data-status="印刷途中"] { color:#734304; background:#ffedc7; }
+.booking-color-status[data-status="印刷済み"] { color:#225839; background:#d8efdf; }
+
 body.simple-workspace #bookingView .booking-color-label{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;max-width:100%;min-width:0}body.simple-workspace #bookingView .booking-color-label .booking-color-pill .booking-color-chip{width:24px;height:24px;min-width:24px;flex:0 0 24px;margin:0;border-radius:50%}
 
 /* Clear deadline attention, legible authors and balanced reservation titles. */

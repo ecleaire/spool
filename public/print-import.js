@@ -14,8 +14,8 @@ function renderImportPlateChoices(){
 function printMetadataColorChoice(row){
  if(!row.filaments.length)return null;
  const available=bookingColors(null).flatMap(x=>x[1]),filaments=row.filaments.map(f=>{const matches=available.filter(x=>x.color===f.color&&(!f.type||x.type?.toUpperCase()===f.type.toUpperCase()));return {...f,...(matches.length===1?{name:matches[0].name,translucent:matches[0].translucent}:{})}}),first=filaments[0];
- const name=filaments.map(f=>f.name?.split(' / ')[0]||[f.type,f.color].filter(Boolean).join(' ')).slice(0,4).join('・')+(filaments.length>4?' ほか'+(filaments.length-4)+'色':'');
- return {name:(filaments.length===1&&first.name?first.name:name).slice(0,200),color:first.color,filaments,translucent:!!first.translucent};
+ const name=bookingColorSummary(first.name,first.color,filaments);
+ return {name:name.slice(0,200),color:first.color,filaments,translucent:!!first.translucent};
 }
 function applyBookingImport(expected){
  let row;try{row=selectedPrintMetadata()}catch(error){$('#bookingImportStatus').textContent=error.message;return}if(!row||!row.rows.every(r=>bookingPendingFiles.includes(r.file)||bookingAttachments.some(f=>f.id===r.attachmentId)))return;

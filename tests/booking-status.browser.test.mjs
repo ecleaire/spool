@@ -69,7 +69,13 @@ async function checkColorProgress(page,base,navigate){
  await red.selectOption('印刷済み');
  await white.selectOption('印刷途中');
  assert.equal(await page.evaluate(()=>reservations[0].printStatus),'印刷予定');
- await page.reload();await navigate();await page.locator('#bookingWeekMode').click();
+ await page.reload();await navigate();
+ const listColors=page.locator('.booking-color-samples:visible .booking-color-pill');
+ assert.deepEqual(await listColors.evaluateAll(pills=>pills.map(p=>[
+  p.querySelector('strong').textContent,p.querySelector('.booking-color-status').textContent
+ ])),[['赤','印刷済み'],['白','印刷途中'],['青','印刷予定']]);
+ assert.equal(await listColors.evaluateAll(pills=>new Set(pills.map(p=>getComputedStyle(p.querySelector('.booking-color-status')).backgroundColor)).size),3);
+ await page.locator('#bookingWeekMode').click();
  await page.locator('.week-undated summary').click();await page.locator('[data-week-booking]').click();
  await section.locator('summary').click();
  assert.equal(await red.inputValue(),'印刷済み');assert.equal(await white.inputValue(),'印刷途中');
@@ -95,4 +101,16 @@ async function checkColorProgress(page,base,navigate){
  assert.equal(await page.evaluate(()=>reservations[0].filamentUsage?.colorProgress),undefined);
  await page.evaluate(()=>openBookingReview(reservations[0].id));
  assert.equal(await section.isVisible(),false);
+ await page.locator('#bookingReviewClose').click();
+ const oldKey=JSON.stringify(['#000000','PLA #000000']);
+ await page.evaluate(({base,oldKey})=>{
+  saveBookings([{...base,desiredColor:'PLA #000000',color:'#000000',colorPreference:'specified',
+   requestedFilaments:[{color:'#000000',type:'PLA'}],
+   filamentUsage:{grams:null,millimeters:null,filaments:[],colorProgress:[{key:oldKey,status:'印刷途中'}]}
+  }]);resetBookingFilters();
+ },{base,oldKey});
+ await page.locator('#bookingListMode').click();
+ assert.equal(await listColors.locator('strong').innerText(),'黒');
+ assert.equal(await listColors.locator('.booking-color-status').innerText(),'印刷途中');
+ assert.equal(await page.evaluate(()=>printMetadataColorChoice({filaments:[{color:'#000000',type:'PLA'}]}).name),'黒');
 }
