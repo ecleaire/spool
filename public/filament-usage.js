@@ -43,7 +43,7 @@ async function readSavedPrintData(id){
   const known=(b.filamentUsage?.plates||[]).filter(p=>Array.isArray(p.filaments)),selected=rows.filter(row=>{const sameFile=known.filter(p=>p.attachmentId===row.attachmentId);return sameFile.length?sameFile.some(p=>p.plate===String(row.plate||'')):row.seconds||/\.(gcode|gcode\.3mf)$/i.test(row.file.name);});
   if(!selected.length)throw Error('読み取れる印刷データがありません。');const merged=aggregatePrintMetadata(selected),held=[];
   const result=await saveProgressChange(id,current=>{
-   const usage=prunePrintProgress({...merged.filamentUsage,...(current.filamentUsage?.colorProgress?{colorProgress:current.filamentUsage.colorProgress}:{}),...(current.filamentUsage?.fileQuantities?{fileQuantities:current.filamentUsage.fileQuantities}:{}),...(current.filamentUsage?.progress?{progress:current.filamentUsage.progress}:{})},current),old=current.filamentUsage,oldPlates=old?.plates||[];
+   const usage=prunePrintProgress({...merged.filamentUsage,...(current.filamentUsage?.memo?{memo:current.filamentUsage.memo}:{}),...(current.filamentUsage?.colorProgress?{colorProgress:current.filamentUsage.colorProgress}:{}),...(current.filamentUsage?.fileQuantities?{fileQuantities:current.filamentUsage.fileQuantities}:{}),...(current.filamentUsage?.progress?{progress:current.filamentUsage.progress}:{})},current),old=current.filamentUsage,oldPlates=old?.plates||[];
    const total=key=>oldPlates.length&&oldPlates.every(p=>p[key]!==null)?oldPlates.reduce((n,p)=>n+p[key],0):null;
    let printMinutes=merged.seconds?Math.ceil(merged.seconds/60):current.printMinutes;
    if(total('seconds')!==null&&current.printMinutes!==Math.ceil(total('seconds')/60)){printMinutes=current.printMinutes;held.push('手入力の印刷時間');}

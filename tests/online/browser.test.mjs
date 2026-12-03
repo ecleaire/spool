@@ -191,7 +191,7 @@ try{
  assert.equal(await authenticated.locator('#inventoryFilters').evaluate(el=>el.open),true);
  await authenticated.evaluate(()=>window.spoolBridge.displayAccount('other-account'));
  assert.equal(await authenticated.locator('#simpleView').getAttribute('aria-pressed'),'true');
- assert.equal(await authenticated.locator('#sort').inputValue(),'manual');
+ assert.equal(await authenticated.locator('#sort').inputValue(),'auto');
  await authenticated.evaluate(id=>window.spoolBridge.displayAccount(id),user);
  assert.equal(await authenticated.locator('#splitView').getAttribute('aria-pressed'),'true');
  assert.equal(await authenticated.locator('#sort').inputValue(),'remaining-desc');

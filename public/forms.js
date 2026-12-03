@@ -113,12 +113,13 @@ let displayAccount=document.body.classList.contains('cloud-locked')?null:'offlin
 function displayStorageKey(){return displayAccount?DISPLAY_KEY+':'+displayAccount:null}
 function saveDisplayPreferences(){
  if(restoringDisplay||!displayStorageKey())return;
- try{localStorage.setItem(displayStorageKey(),JSON.stringify({version:1,view,bookingView:bookingDisplayPreference,sort:$('#sort').value,bookingSort:$('#bookingSort').value,inventoryFilters:$('#inventoryFilters').open,bookingFilters:$('#bookingFilters').open}))}catch{}
+ try{localStorage.setItem(displayStorageKey(),JSON.stringify({version:2,view,bookingView:bookingDisplayPreference,sort:$('#sort').value,bookingSort:$('#bookingSort').value,inventoryFilters:$('#inventoryFilters').open,bookingFilters:$('#bookingFilters').open}))}catch{}
 }
 function restoreDisplayPreferences(account){
  displayAccount=account;restoringDisplay=true;
- let saved={};try{const value=JSON.parse(localStorage.getItem(displayStorageKey())||'null');if(value?.version===1)saved=value}catch{}
- for(const [id,key,fallback] of [['#sort','sort','manual'],['#bookingSort','bookingSort','deadline']]){
+ let saved={};try{const value=JSON.parse(localStorage.getItem(displayStorageKey())||'null');if(value?.version===1||value?.version===2)saved=value}catch{}
+ if(saved.version===1&&saved.sort==='manual')saved.sort='auto';
+ for(const [id,key,fallback] of [['#sort','sort','auto'],['#bookingSort','bookingSort','deadline']]){
   const field=$(id),allowed=[...(field.options||[])].map(option=>option.value);field.value=allowed.includes(saved[key])?saved[key]:fallback;
  }
  for(const id of ['inventoryFilters','bookingFilters'])$('#'+id).open=saved[id]===true;
