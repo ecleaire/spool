@@ -116,8 +116,12 @@ try{
       await device.waitForFunction(()=>document.querySelector('#storage-state')?.textContent.includes('サーバーに保存'));
       assert.equal(await authLoads(device),0);
       const disclaimer=device.locator('.prototype-footer .event-disclaimer');
-      assert.ok(await disclaimer.isVisible());
+      const notes=device.locator('.prototype-footer .event-notes > summary');
+      assert.ok(await disclaimer.isHidden() && await device.locator('#storage-state').isHidden());
+      await notes.click();
+      assert.ok(await disclaimer.isVisible() && await device.locator('#storage-state').isVisible());
       assert.match(await disclaimer.textContent(),/SPOOLの独自企画.*商標権/);
+      await notes.click();
       const [searchBox,icon,sort,dir,refresh]=await Promise.all(
         ['#work-search','.work-search-label svg','#sort-by','#sort-direction','#gallery-refresh']
           .map(selector=>device.locator(selector).boundingBox()));
@@ -307,6 +311,25 @@ try{
   await page.locator('#work-title').waitFor({state:'visible'});
   await checkEventPanel(page,'#submission','.dialog-body','[data-close-submission]');
   const desktopSize=page.viewportSize();
+  const settings=page.locator('#entry-settings');
+  await settings.locator('summary').click();
+  for(const width of [320,390,768,desktopSize.width]){
+    await page.setViewportSize({width,height:desktopSize.height});
+    const layout=await settings.evaluate(panel=>{
+      const bounds=id=>panel.querySelector('#'+id).getBoundingClientRect();
+      const picker=bounds('background-picker'),hex=bounds('background-hex');
+      const thumbnail=bounds('entry-thumbnail'),rgb=bounds('background-b');
+      return {
+        topDifference:Math.abs(picker.top-hex.top),bottomDifference:Math.abs(picker.bottom-hex.bottom),
+        fieldsFit:panel.scrollWidth<=panel.clientWidth+1 && rgb.right<=thumbnail.right+1,
+        thumbnailAligned:Math.abs(picker.left-thumbnail.left)<=1 && thumbnail.width>hex.width
+      };
+    });
+    assert.ok(layout.topDifference<=1 && layout.bottomDifference<=1 && layout.fieldsFit && layout.thumbnailAligned,
+      'Submission settings at '+width+'px: '+JSON.stringify(layout));
+  }
+  await settings.locator('summary').click();
+  await page.setViewportSize(desktopSize);
   const phones=[[320,568],[360,640],[375,667],[390,844],[412,915],[430,932],[480,854],[568,320],[667,375],[844,390],[932,430]];
   for(const [width,height] of phones){
     await page.setViewportSize({width,height});

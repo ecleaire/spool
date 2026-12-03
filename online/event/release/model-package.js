@@ -35,7 +35,8 @@ function safeModelPath(i, e = false) {
   return n;
 }
 async function packageModelFiles(i, e) {
-  if (!i.length || i.length > 20) throw Error("モデル本体と関連ファイルを合わせて1〜20ファイル選んでください。");
+  if (!i.length) throw Error("モデルを選択してください。");
+  if (i.length > 20) throw Error("ファイル数が上限の20件を超えています。");
   let t = i.reduce((a, o) => a + o.size, 0);
   if (t > 500 * 1024 * 1024 || !t) throw Error("モデル本体と関連ファイルを合わせて500MB以内にしてください。");
   i = await normalizeStlFiles(i);
