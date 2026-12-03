@@ -44,7 +44,7 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 .prototype #work-detail .media-toolbar .field-help{margin:0;flex-basis:100%}
 .prototype #work-detail #detail-photo-caption{margin:0;padding:8px 0}
 .background-settings{margin:26px 0;padding:18px;border:1px solid #c8d4c1;border-radius:10px;background:#f7f9f2}
-.background-settings h3{font-size:18px;margin:0}
+.background-settings h3{font-size:17px;margin:20px 0 0}.prototype .background-settings .field-label{margin-top:8px}
 .background-controls{display:grid;grid-template-columns:110px 1fr 1.5fr;gap:16px;margin:14px 0}
 .background-controls label{display:block;min-width:0;font-size:15px;font-weight:600}
 .background-rgb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}

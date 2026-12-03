@@ -326,7 +326,16 @@ try{
   const png=await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]);
   assert.equal(await page.locator('#real-photo').evaluate(input=>input.required),true);
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.required),false);
-  assert.equal(await page.locator('#entry-thumbnail').inputValue(),'real');
+  const settingsToggle=page.locator('#entry-settings > summary');
+  const thumbnailSource=page.getByLabel('作品一覧のサムネイル',{exact:true});
+  const backgroundHex=page.getByLabel('16進数',{exact:true});
+  assert.equal(await settingsToggle.textContent(),'詳細設定');
+  assert.ok(await thumbnailSource.isHidden() && await backgroundHex.isHidden());
+  await settingsToggle.click();
+  assert.equal(await thumbnailSource.inputValue(),'real');
+  await backgroundHex.fill('#ecf1e7');
+  await settingsToggle.click();
+  assert.ok(await backgroundHex.isHidden());
   await page.locator('#real-photo').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
   await page.locator('#work-title').fill('STL test');
   await page.locator('#work-comment').fill('triangle');
@@ -413,6 +422,7 @@ try{
   assert.equal(response.status(),201);
   assert.equal((await response.json()).work.model.root,'star.glb');
   assert.equal((await response.json()).work.modelView.thumbnailSource,'real');
+  assert.equal((await response.json()).work.backgroundColor.toLowerCase(),'#ecf1e7');
   assert.equal(prompts.length,5);
   assert.match(prompts[0],/glTF.*GLB/);
   const workId=(await response.json()).work.id;
@@ -777,7 +787,12 @@ try{
   assert.equal(await page.locator('#entry-created-at').innerText(),createdAt);
   assert.equal(await page.locator('#entry-model-name').innerText(),'star.glb');
   assert.equal(await page.locator('#entry-thumbnail').inputValue(),'real');
-  await page.locator('#entry-thumbnail').selectOption('model');
+  assert.ok(await thumbnailSource.isHidden() && await backgroundHex.isHidden());
+  await settingsToggle.click();
+  assert.equal((await backgroundHex.inputValue()).toLowerCase(),'#ecf1e7');
+  await thumbnailSource.selectOption('model');
+  await backgroundHex.fill('#eff2ed');
+  await settingsToggle.click();
   await page.locator('#use-model-thumbnail').click();
   await page.waitForFunction(()=>document.querySelector('#model-photo').files.length===1);
   await modelInput.setInputFiles({name:'updated.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
@@ -790,6 +805,7 @@ try{
   assert.equal(edited.status(),200);
   assert.equal((await edited.json()).work.model.root,'updated.glb');
   assert.equal((await edited.json()).work.modelView.thumbnailSource,'model');
+  assert.equal((await edited.json()).work.backgroundColor.toLowerCase(),'#eff2ed');
   await page.locator('#submission').waitFor({state:'hidden'});
   const thumbnail=await card.locator('img').evaluate(async img=>{
     await img.decode();
