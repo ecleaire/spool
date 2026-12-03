@@ -44,7 +44,7 @@ const server=http.createServer(async(req,res)=>{
       const result=await release.fetch(new Request('https://example.invalid'+route,{method:req.method,
         headers:{Authorization:'Bearer '+token,...(req.headers['content-type']?{'Content-Type':req.headers['content-type']}:{})},
         body:chunks.length?Buffer.concat(chunks):undefined}),
-        {BUCKET:bucket,SPOOL_EVENT_DEMOS:String(demosEnabled),EVENT_IDENTITY:{fetch:async()=>Response.json({id:guest?req.headers.authorization.slice(7):currentAccount,guest,allowed:true,canManageEvents:!guest&&administrator})}});
+        {BUCKET:bucket,listEditAccounts:async()=>[{email:'another-member',is_admin:false}],SPOOL_EVENT_DEMOS:String(demosEnabled),EVENT_IDENTITY:{fetch:async()=>Response.json({id:guest?req.headers.authorization.slice(7):currentAccount,guest,allowed:true,canManageEvents:!guest&&administrator})}});
       res.writeHead(result.status,Object.fromEntries(result.headers)).end(Buffer.from(await result.arrayBuffer()));return;
     }
     if(url.pathname==='/spool/'){
@@ -733,10 +733,21 @@ try{
   await page.setViewportSize(desktopSize);
   await manage.click();
   await page.locator('#admin-panel[open]').waitFor();
-  for(const tab of ['content','reactions','trash','backups','history','works']){
+  for(const tab of ['access','content','reactions','trash','backups','history','works']){
     await page.locator('[data-admin-tab="'+tab+'"]').click();
     await page.locator('#admin-'+tab).waitFor();
     await checkEventPanel(page,'#admin-panel','.admin-main','#admin-close');
+    if(tab==='access'){
+      const permission=page.locator('#edit-account-list input');
+      for(const enabled of [false,true]){
+        const saved=page.waitForResponse(r=>r.url().endsWith('/edit-access/accounts') && r.request().method()==='PUT');
+        await permission.setChecked(enabled);
+        assert.equal((await saved).status(),200);
+      }
+      await page.locator('#edit-passwords-form input').first().fill('test-pass');
+      await page.locator('#edit-passwords-form button').click();
+      await page.locator('#edit-passwords-form [role=status]').filter({hasText:'変更しました'}).waitFor();
+    }
     if(tab==='content'){
       await page.setViewportSize({width:653,height:280});
       await page.locator('#start-live-edit').click();
@@ -857,6 +868,8 @@ try{
   assert.ok(await page.locator('#work-visibility').isHidden());
   assert.ok(await metadata.isHidden());
   await page.locator('#edit-work').click();
+  await page.locator('#edit-unlock input').fill('test-pass');
+  await page.locator('#edit-unlock [type=submit]').click();
   await page.locator('#submission[open]').waitFor();
   const memberSave=page.waitForResponse(r=>r.url().endsWith('/api/works/'+workId) && r.request().method()==='PUT');
   await page.locator('#entry-fields [name=comment]').fill('共同編集の確認');

@@ -42,7 +42,12 @@ Deno.serve(async request=>{
     }
     bucket??=eventStorage(project,projectKey('SUPABASE_SERVICE_ROLE_KEY','SUPABASE_SECRET_KEYS'),
       requiredSetting('EVENT_S3_REGION'),requiredSetting('EVENT_S3_ACCESS_KEY_ID'),requiredSetting('EVENT_S3_SECRET_ACCESS_KEY'));
-    const result=await release.fetch(internal,{BUCKET:bucket,EVENT_IDENTITY:{fetch:async()=>verified.clone()}});
+    const result=await release.fetch(internal,{BUCKET:bucket,listEditAccounts:async()=>{
+      const reply=await fetch(project+'/rest/v1/rpc/get_spool_accounts',{method:'POST',
+        headers:{apikey:projectKey('SUPABASE_ANON_KEY','SUPABASE_PUBLISHABLE_KEYS'),Authorization:auth||'','Content-Type':'application/json'},body:'{}'});
+      if(!reply.ok)throw new Error('Account list unavailable');
+      return await reply.json();
+    },EVENT_IDENTITY:{fetch:async()=>verified.clone()}});
     if(!result) throw new Error("Missing event response");
     const outgoing=new Headers(result.headers);
     for(const [key,value] of Object.entries(cors)) outgoing.set(key,value);

@@ -970,3 +970,5 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
     inset: 0; width: 100%; height: 100dvh; box-sizing: border-box; padding: 0; gap: 0;
   }
 }
+
+#edit-unlock{width:min(26rem,94vw);padding:1.25rem}#edit-unlock input,#edit-passwords-form input{display:block;width:100%;box-sizing:border-box;padding:.65rem}#edit-account-list label,#edit-passwords-form label{display:block;padding:.5rem 0;overflow-wrap:anywhere}

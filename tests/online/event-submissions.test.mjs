@@ -33,7 +33,7 @@ try{
     async list({prefix}){return {objects:(await db.query('select key from public.spool_event_records where key like $1',[prefix+'%'])).rows,truncated:false}}
   };
   function call(path,role,init){
-    return release.fetch(new Request('https://example.invalid/api/'+path,init),{BUCKET:bucket,EVENT_IDENTITY:{
+    return release.fetch(new Request('https://example.invalid/api/'+path,init),{BUCKET:bucket,listEditAccounts:async()=>[{email:'member',is_admin:false}],EVENT_IDENTITY:{
       fetch:async()=>role==='denied'?new Response(null,{status:403}):Response.json({id:role,allowed:true,canManageEvents:role==='admin'})
     }});
   }
@@ -45,6 +45,22 @@ try{
   assert.equal(result.status,201);
   const {work}=await result.json();
   assert.equal((await (await call('works','member')).json()).works[0].title,'星');
+  const unlock=password=>call('works/'+work.id+'/unlock','member',{method:'POST',body:JSON.stringify({password})});
+  const settings=(key,value,role='admin')=>call('admin/edit-access/'+key,role,{method:'PUT',body:JSON.stringify(value)});
+  for(const password of ['2016','0000','1111'])assert.equal((await unlock(password)).status,200);
+  assert.equal((await settings('accounts',{email:'member',allowed:false},'member')).status,403);
+  assert.equal((await settings('accounts',{email:'member',allowed:false})).status,200);
+  assert.equal((await unlock('2016')).status,403);
+  assert.equal((await (await call('works','member')).json()).works[0].canEdit,false);
+  assert.equal((await settings('accounts',{email:'member',allowed:true})).status,200);
+  assert.equal((await settings('passwords',{passwords:['new-edit-code']})).status,200);
+  assert.equal((await unlock('2016')).status,403);
+  assert.equal((await unlock('new-edit-code')).status,200);
+  const meta=JSON.parse(form.get('metadata'));meta.version=1;
+  form.set('metadata',JSON.stringify(meta));
+  assert.equal((await call('works/'+work.id,'member',{method:'PUT',body:form})).status,403);
+  for(let i=0;i<5;i++)assert.equal((await unlock('wrong')).status,403);
+  assert.equal((await unlock('new-edit-code')).status,429);
   const react=()=>call('works/'+work.id+'/reactions','member',{method:'POST',body:JSON.stringify({type:'like'})});
   const realNow=Date.now;
   let now=realNow();
