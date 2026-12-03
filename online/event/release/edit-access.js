@@ -106,6 +106,9 @@ form.onsubmit=async event=>{
 function configurePosting(accounts){
   const picker=document.querySelector('#posting-account'),permission=document.querySelector('#post-permission');
   const promote=document.querySelector('#promote-account'),error=document.querySelector('#admin-error');
+  const supported=accounts.some(account=>typeof account.postAllowed==='boolean');
+  picker.closest('details').hidden=!supported;
+  if(!supported)return;
   const previous=picker.value;
   picker.replaceChildren(...accounts.map(a=>new Option(a.email,a.email)));
   if(accounts.some(a=>a.email===previous))picker.value=previous;
