@@ -665,6 +665,8 @@ body[data-guest-navigation] .event-section-nav button:not([data-event-jump="work
 body[data-gallery-loading] :is(.event-section-nav, #work-count, .gallery-controls, #empty-gallery, #search-empty) {
   display: none !important;
 }
+#gallery-error p { margin: 0 0 .6rem; }
+#gallery-retry { min-height: 44px; }
 #event-loading {
   padding-block: 1rem;
 }

@@ -1,5 +1,5 @@
 import {eventMember,forgetEventMember} from './entry.mjs';
-import {startGalleryReads} from './release/gallery-requests.js';
+import {startGalleryReads,startGuestGalleryReads} from './release/gallery-requests.js';
 import {createRememberedAuthStorage} from '../auth-storage.mjs';
 import {authStorageKey} from '../security.mjs';
 
@@ -17,10 +17,9 @@ function guestToken(){
   return 'guest:'+id;
 }
 
-async function prepareAuthorization(){
-  const member=eventMember();
+async function prepareAuthorization(member, directGuestToken){
   const guest=()=>{const token=guestToken();return ()=>token};
-  if(!member)return guest();
+  if(!member)return ()=>directGuestToken;
 
   const {storage}=createRememberedAuthStorage({key});
   const storedMember=()=>{
@@ -66,7 +65,9 @@ async function controlWorker(workerURL){
 async function start(){
   if(!('serviceWorker' in navigator))throw Error('このブラウザーでは作品ページを開けません。');
   const workerURL=new URL('./event-worker.js',location.href).href;
-  const authorization=prepareAuthorization();
+  const member=eventMember();
+  const directGuestToken=member?null:guestToken();
+  const authorization=prepareAuthorization(member,directGuestToken);
   navigator.serviceWorker.addEventListener('message',async event=>{
     if(event.source?.scriptURL!==workerURL || event.data!=='event-authorization' || !event.ports[0])return;
     try{
@@ -74,11 +75,13 @@ async function start(){
       event.ports[0].postMessage(await authorize());
     }catch{event.ports[0].postMessage(null)}
   });
-  await Promise.all([authorization,controlWorker(workerURL)]);
-  const reads=startGalleryReads();
-  await parsed;
-  const {startGallery}=await import('./gallery.js');
-  await startGallery(reads);
+  // Public metadata can travel while the first visit installs the media worker.
+  const guestReads=directGuestToken?startGuestGalleryReads(config,directGuestToken):null;
+  const gallery=parsed.then(()=>import('./gallery.js'));
+  const workerReady=Promise.all([authorization,controlWorker(workerURL)]);
+  const reads=guestReads||workerReady.then(()=>startGalleryReads());
+  const [,{startGallery},initialReads]=await Promise.all([workerReady,gallery,reads]);
+  await startGallery(initialReads);
 }
 start().catch(async error=>{
   await parsed;

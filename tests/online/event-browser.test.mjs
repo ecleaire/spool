@@ -25,7 +25,7 @@ let passwordSave, permissionSave;
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility, heldEditPhoto;
-let unavailableRoute, heldViewer, heldGallery, heldReactionRead, demosEnabled=false;
+let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldReactionRead, demosEnabled=false;
 const heldSubmission=new Promise(resolve=>{resumeSubmission=resolve});
 const slowReaction=new Promise(resolve=>{resumeReactions=resolve});
 const server=http.createServer(async(req,res)=>{
@@ -67,6 +67,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/spool/event/viewer.js' && heldViewer)await heldViewer;
     if(url.pathname==='/spool/event/gallery.js' && heldGallery)await heldGallery;
+    if(url.pathname==='/spool/event/event-worker.js' && heldEventWorker)await heldEventWorker;
     const file=path.join(output,url.pathname.slice('/spool/'.length));
     res.setHeader('Content-Type',({'html':'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webp:'image/webp',avif:'image/avif'})[file.split('.').pop()]||'application/octet-stream');
     res.end(await readFile(file));
@@ -158,7 +159,7 @@ try{
         .filter(entry=>new URL(entry.name).pathname.endsWith('.css')).map(entry=>new URL(entry.name).pathname));
       assert.deepEqual(styles,['/spool/event/prototype.css'],'event navigation loads one stylesheet');
       const initialReads=await device.evaluate(()=>performance.getEntriesByType('resource')
-        .filter(entry=>['/api/session','/api/reactions','/api/works'].includes(new URL(entry.name).pathname))
+        .filter(entry=>/^\/functions\/v1\/spool-events\/api\/(session|reactions|works)$/.test(new URL(entry.name).pathname))
         .map(({startTime,responseEnd})=>({startTime,responseEnd})));
       assert.equal(initialReads.length,3);
       assert.ok(Math.max(...initialReads.map(r=>r.startTime))<=Math.min(...initialReads.map(r=>r.responseEnd)));
@@ -289,9 +290,12 @@ try{
   await page.goto(origin+'/spool/');
   await page.getByRole('button',{name:'イベント'}).click();
   await page.locator('#gallery-error').waitFor();
-  assert.equal(await page.locator('[data-open-submission]:visible').count(),0);
+  assert.ok(await page.locator('#event-loading').isHidden(), 'Signed-in visitors finish loading works even when the reaction read fails');
+  assert.ok(await page.locator('[data-open-submission]:visible').count()>0, 'A reaction outage does not remove posting permission');
   unavailableRoute=undefined;
-  await page.getByRole('button',{name:'一覧を更新'}).click();
+  await page.getByRole('button',{name:'作品一覧を再読み込み',exact:true}).click();
+  await page.locator('#gallery-error').waitFor({state:'hidden'});
+  await page.locator('body[data-reactions-loading]').waitFor({state:'detached'});
   await page.waitForFunction(()=>document.querySelector('.prototype-footer #storage-state')?.textContent.includes('サーバーに保存'));
   await works;
   assert.equal(await authLoads(page),1);
@@ -1018,14 +1022,18 @@ try{
   await page.locator('#works-heading').waitFor({state:'visible'});
   const visitor=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   visitor.on('pageerror',err=>errors.push(err.message));
-  let releaseGallery,releaseReactionRead;
+  let releaseGallery,releaseEventWorker,releaseReactionRead;
   heldGallery=new Promise(resolve=>{releaseGallery=resolve});
+  heldEventWorker=new Promise(resolve=>{releaseEventWorker=resolve});
   heldReactionRead=new Promise(resolve=>{releaseReactionRead=resolve});
   const guestCard=visitor.locator('.work-card').filter({hasText:'STL test'});
   try{
-    const worksRead=visitor.waitForResponse(r=>new URL(r.url()).pathname==='/api/works' && r.ok());
+    const worksRead=visitor.waitForResponse(r=>new URL(r.url()).pathname==='/functions/v1/spool-events/api/works' && r.ok());
     await visitor.goto(origin+'/spool/event/index.html#works',{waitUntil:'commit'});
     await worksRead;
+    assert.ok(await visitor.evaluate(()=>!navigator.serviceWorker.controller), 'Guest works arrive before worker installation');
+    releaseEventWorker();
+    heldEventWorker=null;
     releaseGallery();
     heldGallery=null;
     await guestCard.waitFor();
@@ -1044,7 +1052,7 @@ try{
     await visitor.getByRole('button',{name:'3Dモデルを再読み込み'}).click();
     await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
     await visitor.keyboard.press('Escape');
-  }finally{releaseGallery();heldGallery=null;releaseReactionRead();heldReactionRead=null;}
+  }finally{releaseGallery();heldGallery=null;releaseEventWorker();heldEventWorker=null;releaseReactionRead();heldReactionRead=null;}
   await visitor.locator('.work-reactions').first().waitFor();
   assert.ok(await guestCard.evaluate(card=>document.activeElement===card),
     'The focused work must survive reaction-based reordering');

@@ -361,7 +361,7 @@ body.simple-workspace :is(dialog.cloud-tools-dialog,dialog.cloud-settings) .clou
 @media(max-width:600px){.help-find{grid-template-columns:minmax(0,1fr)}.help-shortcuts{gap:6px;margin-bottom:16px}.help-shortcuts button{flex:1 1 100px;padding:9px 6px}.help-dialog .help-answer{padding-inline:10px}}
 @media(max-height:600px){.help-dialog .help-intro{display:none}.help-shortcuts{margin-bottom:12px}}
 #cloud-loading{padding:20px;border:1px solid #bccdb4;border-radius:12px;background:#f4f7ef;color:#244832;line-height:1.6;overflow-wrap:anywhere}
-.cloud-load-recovery{display:flex;flex-wrap:wrap;gap:10px}.cloud-load-recovery button,.cloud-read-retry,#cloud-files button{min-height:44px;padding:9px 12px;border:1px solid #a3b99b;border-radius:8px;line-height:1.5;color:#234832;background:#f3f7ee}
+.cloud-load-recovery{display:flex;flex-wrap:wrap;gap:10px}.cloud-load-recovery :is(button,select),.cloud-read-retry,#cloud-files button{min-height:44px;padding:9px 12px;border:1px solid #a3b99b;border-radius:8px;line-height:1.5;color:#234832;background:#f3f7ee}
 /* Locked recovery screens expose account actions, not inactive workspace tabs. */
 body.cloud-locked:has(#cloud-account-open) .cloud-topbar{display:flex;flex-wrap:nowrap;gap:12px;padding:8px 16px;min-height:60px;height:auto;width:100%;max-width:none;box-sizing:border-box}
 body.cloud-locked:has(#cloud-account-open) .cloud-navigation{display:none}

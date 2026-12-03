@@ -1,5 +1,6 @@
 import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync,existsSync} from 'node:fs';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {build,transform} from 'esbuild';
 import {PurgeCSS} from 'purgecss';
@@ -30,8 +31,8 @@ async function eventStyles(){
     return {raw:sheet.toString()};
   });
   const content=['index.html','gallery.js','prototype.css','model-viewer.mjs','model-package.js']
-    .map(file=>new URL(file,source).pathname);
-  content.push(new URL('./bootstrap.mjs',import.meta.url).pathname,new URL('./announcement.js',import.meta.url).pathname);
+    .map(file=>fileURLToPath(new URL(file,source)));
+  content.push(fileURLToPath(new URL('./bootstrap.mjs',import.meta.url)),fileURLToPath(new URL('./announcement.js',import.meta.url)));
   const rules=await new PurgeCSS().purge({
     content, css:theme,
     safelist:{greedy:[/event-/i,/prototype/,/ornament-/,/dialog/,/modal/,/is-/]},
@@ -42,12 +43,12 @@ async function eventStyles(){
 export async function buildEvent(outputs,config,submissionsOpen,version){
   const css=await eventStyles();
   const styleVersion=createHash('sha256').update(css).digest('hex').slice(0,16);
-  const viewer=await build({entryPoints:[new URL('model-viewer.mjs',source).pathname],bundle:true,format:'esm',
+  const viewer=await build({entryPoints:[fileURLToPath(new URL('model-viewer.mjs',source))],bundle:true,format:'esm',
     external:['./model-package.js'],minify:true,write:false});
-  const gallery=await build({entryPoints:[new URL('gallery.js',source).pathname],bundle:true,format:'esm',
+  const gallery=await build({entryPoints:[fileURLToPath(new URL('gallery.js',source))],bundle:true,format:'esm',
     external:['./viewer.js'],charset:'utf8',minify:true,write:false});
-  const auth=await build({entryPoints:[new URL('./auth-client.mjs',import.meta.url).pathname],bundle:true,format:'esm',minify:true,write:false});
-  const boot=await build({entryPoints:[new URL('./bootstrap.mjs',import.meta.url).pathname],external:['./gallery.js','./auth-client.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config)}});
+  const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});
+  const boot=await build({entryPoints:[fileURLToPath(new URL('./bootstrap.mjs',import.meta.url))],external:['./gallery.js','./auth-client.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config)}});
   const worker=readFileSync(new URL('./event-worker.js',import.meta.url),'utf8').replace('__EVENT_CONFIG__',JSON.stringify(config));
   const policy="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' "+config.url+" blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'";
   const html=readFileSync(new URL('index.html',source),'utf8')
