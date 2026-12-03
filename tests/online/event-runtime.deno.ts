@@ -53,6 +53,7 @@ assert.equal((await (await guestCall('session')).json()).user.role,'guest');
 assert.equal((await guestCall('works')).status,200);
 assert.equal((await guestCall('works','POST')).status,401);
 assert.equal((await guestCall('uploads','POST')).status,401);
+assert.equal((await guestCall('works/sample-work','PUT')).status,401);
 assert.equal((await guestCall('admin/audit')).status,401);
 assert.equal((await guestCall('settings/reactions','PUT')).status,401);
 const mockWork={id:'sample-work',title:'star',assets:[],root:'star.glb',visibility:'public',ownerId:'registered'};

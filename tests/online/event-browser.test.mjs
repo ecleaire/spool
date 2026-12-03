@@ -21,6 +21,7 @@ const bucket={
     documents.set(key,record);return record;
   }
 };
+let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility;
 let unavailableRoute, heldViewer, heldGallery, heldReactionRead, demosEnabled=false;
@@ -43,7 +44,7 @@ const server=http.createServer(async(req,res)=>{
       const result=await release.fetch(new Request('https://example.invalid'+route,{method:req.method,
         headers:{Authorization:'Bearer '+token,...(req.headers['content-type']?{'Content-Type':req.headers['content-type']}:{})},
         body:chunks.length?Buffer.concat(chunks):undefined}),
-        {BUCKET:bucket,SPOOL_EVENT_DEMOS:String(demosEnabled),EVENT_IDENTITY:{fetch:async()=>Response.json({id:guest?req.headers.authorization.slice(7):'mock-user',guest,allowed:true,canManageEvents:!guest&&administrator})}});
+        {BUCKET:bucket,SPOOL_EVENT_DEMOS:String(demosEnabled),EVENT_IDENTITY:{fetch:async()=>Response.json({id:guest?req.headers.authorization.slice(7):currentAccount,guest,allowed:true,canManageEvents:!guest&&administrator})}});
       res.writeHead(result.status,Object.fromEntries(result.headers)).end(Buffer.from(await result.arrayBuffer()));return;
     }
     if(url.pathname==='/spool/'){
@@ -845,13 +846,28 @@ try{
   await page.locator('[data-media=image]').click();
   assert.equal(await page.locator('#detail-photo-img').evaluate(async img=>{await img.decode();return img.src}),thumbnail.url);
   await page.locator('#close-detail').click();
+  currentAccount="another-member";
   administrator=false;
   await page.getByRole('button',{name:'一覧を更新'}).click();
   await page.waitForFunction(()=>document.querySelector('#admin-panel')?.inert&&!document.querySelector('#admin-panel')?.open);
   assert.equal(await manage.count(),0);
   await page.locator('.work-card').filter({hasText:'STL test'}).click();
   await page.locator('#viewer canvas').waitFor({state:'visible'});
-  assert.ok(await management.isHidden());
+  await managementToggle.click();
+  assert.ok(await page.locator('#work-visibility').isHidden());
+  assert.ok(await metadata.isHidden());
+  await page.locator('#edit-work').click();
+  await page.locator('#submission[open]').waitFor();
+  const memberSave=page.waitForResponse(r=>r.url().endsWith('/api/works/'+workId) && r.request().method()==='PUT');
+  await page.locator('#entry-fields [name=comment]').fill('共同編集の確認');
+  await page.locator('#post-button').click();
+  assert.equal((await memberSave).status(),200);
+  await page.locator('#submission').waitFor({state:'hidden'});
+  const collaborativeWork=await documents.get('works/'+workId+'.json').json();
+  assert.equal(collaborativeWork.ownerId,prior.ownerId);
+  assert.equal(collaborativeWork.comment,'共同編集の確認');
+  await card.click();
+  await page.locator('#viewer canvas').waitFor({state:'visible'});
   assert.equal(await page.locator('#detail-model-name').textContent(),'');
   assert.equal(await page.locator('#detail-date').textContent(),'');
   await page.evaluate(()=>{
