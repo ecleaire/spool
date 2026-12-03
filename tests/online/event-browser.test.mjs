@@ -360,6 +360,14 @@ try{
   await backgroundHex.fill('#ecf1e7');
   await settingsToggle.click();
   assert.ok(await backgroundHex.isHidden());
+  await page.evaluate(()=>{
+    const decode=window.createImageBitmap.bind(window);
+    window.postPhotoDecodes=0;
+    window.createImageBitmap=(file,...args)=>{
+      if(file.name==='photo.png')window.postPhotoDecodes++;
+      return decode(file,...args);
+    };
+  });
   await page.locator('#real-photo').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
   await page.locator('#work-title').fill('STL test');
   await page.locator('#work-comment').fill('triangle');
@@ -434,6 +442,8 @@ try{
     assert.equal(await page.locator('#work-title').inputValue(),'STL test');
     assert.equal(documents.size,0);
   }
+  const photoDecodes=await page.evaluate(()=>window.postPhotoDecodes);
+  assert.ok(photoDecodes>0,'Selected photo is prepared before posting');
   const submitted=page.waitForResponse(r=>r.url().endsWith('/api/works')&&r.request().method()==='POST');
   await page.locator('#post-button').click();
   assert.ok(await page.locator('#work-title').isDisabled());
@@ -444,6 +454,7 @@ try{
   resumeSubmission();
   const response=await submitted;
   assert.equal(response.status(),201);
+  assert.equal(await page.evaluate(()=>window.postPhotoDecodes),photoDecodes,'Saving reuses the prepared photo');
   assert.equal((await response.json()).work.model.root,'star.glb');
   assert.equal((await response.json()).work.modelView.thumbnailSource,'real');
   assert.equal((await response.json()).work.backgroundColor.toLowerCase(),'#ecf1e7');
