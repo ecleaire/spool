@@ -1946,7 +1946,7 @@ body.simple-workspace #bookingView .booking-model-zip>span{max-width:100%;white-
   box-sizing: border-box;
 }
 #bookingFileListHeading { justify-content: flex-start; align-items: baseline; gap: 4px 12px; }
-#bookingPendingFiles { display: grid; gap: 8px; margin: 0; }
+#bookingPendingFiles { container-type: inline-size; display: grid; gap: 8px; margin: 0; }
 #bookingPendingFiles:empty { display: none; }
 #bookingPendingFiles .booking-attachment-card {
   display: grid;
@@ -1976,7 +1976,7 @@ body.simple-workspace #bookingView .booking-model-zip>span{max-width:100%;white-
   gap: 8px;
 }
 .booking-attachment-actions .model-file-actions { width: auto; min-width: 0; }
-@media (max-width: 760px) {
+@container (max-width: 40rem) {
   #bookingPendingFiles .booking-attachment-card {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "mark name remove" "quantity quantity quantity";

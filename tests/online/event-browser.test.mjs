@@ -21,6 +21,7 @@ const bucket={
     documents.set(key,record);return record;
   }
 };
+let passwordSave, permissionSave;
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility, heldEditPhoto;
@@ -41,6 +42,8 @@ const server=http.createServer(async(req,res)=>{
       if(req.method==='PUT' && route.endsWith('/visibility') && heldVisibility)await heldVisibility;
       if(req.method==='POST' && route.endsWith('/reactions'))await slowReaction;
       if(req.method==='POST' && route==='/api/works')await heldSubmission;
+      if(permissionSave && route==='/api/admin/edit-access/accounts' && req.method==='PUT')await permissionSave;
+      if(passwordSave && route==='/api/admin/edit-access/passwords' && req.method==='PUT')await passwordSave;
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
       const result=await release.fetch(new Request('https://example.invalid'+route,{method:req.method,
         headers:{Authorization:'Bearer '+token,...(req.headers['content-type']?{'Content-Type':req.headers['content-type']}:{})},
@@ -783,14 +786,37 @@ try{
       await page.locator('#edit-account-filter').selectOption('denied');
       assert.ok(await permission.isHidden());
       await page.locator('#edit-account-filter').selectOption('all');
-      for(const enabled of [false,true]){
+      // Return to the account list before the server has finished revoking access.
+      let finishPermissionSave;
+      permissionSave=new Promise(resolve=>{finishPermissionSave=resolve});
+      const revoke=page.waitForResponse(r=>r.url().endsWith('/edit-access/accounts') && r.request().method()==='PUT');
+      try{
+        await permission.uncheck();
+        await page.locator('[data-admin-tab="works"]').click();
+        await page.locator('[data-admin-tab="access"]').click();
+        await page.locator('#edit-account-list[aria-busy=true]').waitFor({state:'attached',timeout:3000});
+        await page.locator('#edit-account-search').fill('another');
+        assert.equal(await page.locator('#edit-account-count').innerText(),'読み込み中…');
+        assert.equal(await permission.count(),0);
+      }finally{finishPermissionSave();permissionSave=null}
+      assert.equal((await revoke).status(),200);
+      await permission.waitFor();
+      assert.equal(await permission.isChecked(),false);
+      {
         const saved=page.waitForResponse(r=>r.url().endsWith('/edit-access/accounts') && r.request().method()==='PUT');
-        await permission.setChecked(enabled);
+        await permission.check();
         assert.equal((await saved).status(),200);
       }
       await page.locator('#edit-passwords-form input').first().fill('test-pass');
-      await page.locator('#edit-passwords-form button').click();
+      let finishSave;
+      passwordSave=new Promise(resolve=>{finishSave=resolve});
+      const fields=page.locator('#edit-passwords-form input');
+      try{
+        await page.locator('#edit-passwords-form button').click();
+        assert.ok(await fields.evaluateAll(inputs=>inputs.every(input=>input.readOnly)));
+      }finally{finishSave();passwordSave=null}
       await page.locator('#edit-passwords-form [role=status]').filter({hasText:'変更しました'}).waitFor();
+      assert.ok(await fields.first().isEditable());
     }
     if(tab==='content'){
       await page.setViewportSize({width:653,height:280});
@@ -820,8 +846,9 @@ try{
     await page.setViewportSize(viewport);
     assert.ok(await managementToggle.isVisible());
     assert.ok(await metadata.isHidden() && await page.locator('#edit-work').isHidden());
-    const toggle=await managementToggle.boundingBox(),stage=await page.locator('.media-stage').boundingBox();
-    assert.ok(toggle.y>=stage.y+stage.height-1,'Management should follow the viewer');
+    const offset=await managementToggle.evaluate(toggle=>
+      toggle.getBoundingClientRect().top-document.querySelector('.media-stage').getBoundingClientRect().bottom);
+    assert.ok(offset>=-1,'Management should follow the viewer at '+viewport.width+'px (offset '+offset+')');
     await managementToggle.click();
     assert.ok(await metadata.isVisible() && await page.locator('#edit-work').isVisible());
     assert.ok(await management.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Expanded management fits at '+viewport.width);

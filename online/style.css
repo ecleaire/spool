@@ -488,3 +488,14 @@ body.cloud-locked .cloud-topbar :is(.cloud-topline, .cloud-offline-link) { color
   .welcome-event-banner img { width: 78%; }
   .welcome-event-hint { font-size: .94rem; }
 }
+
+/* A narrow welcome column can also occur beside another app on a tablet. */
+.welcome-overview .welcome-pillars { container-type: inline-size; }
+@container (max-width: 19rem) {
+  .welcome-pillars > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .25rem;
+    padding-block: .75rem;
+  }
+  .welcome-pillars dd { margin-inline-start: 0; }
+}

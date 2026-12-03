@@ -4,7 +4,7 @@ export async function unlockEditing(workId){
   const dialog=document.querySelector('#edit-unlock');
   const form=dialog.querySelector('form'),input=form.elements.password;
   const error=form.querySelector('[role=alert]'),submit=form.querySelector('[type=submit]');
-  form.reset();error.textContent='';submit.disabled=false;
+  form.reset();error.textContent='';submit.disabled=false;input.readOnly=false;
   return new Promise(resolve=>{
     let verified=null;
     const attempt=new AbortController();
@@ -15,12 +15,12 @@ export async function unlockEditing(workId){
     form.onsubmit=async event=>{
       event.preventDefault();if(submit.disabled)return;
       const password=input.value;
-      submit.disabled=true;
+      submit.disabled=true;input.readOnly=true;
       try{
         await eventRequest('/works/'+workId+'/unlock',{method:'POST',signal:attempt.signal,body:JSON.stringify({password})});
         if(dialog.open&&!attempt.signal.aborted){verified=password;dialog.close()}
       }catch(reason){if(!attempt.signal.aborted){error.textContent=reason.message;input.select()}}
-      finally{if(!attempt.signal.aborted)submit.disabled=false}
+      finally{if(!attempt.signal.aborted){submit.disabled=false;input.readOnly=false}}
     };
     dialog.showModal();input.focus();
   });
@@ -30,7 +30,9 @@ const accountPath='/admin/edit-access/accounts';
 const search=document.querySelector('#edit-account-search'),filter=document.querySelector('#edit-account-filter');
 const normalize=value=>value.normalize('NFKC').toLocaleLowerCase();
 function filterAccounts(){
-  const rows=document.querySelectorAll('#edit-account-list label'),query=normalize(search.value.trim());
+  const list=document.querySelector('#edit-account-list');
+  if(list.hasAttribute('aria-busy'))return;
+  const rows=list.querySelectorAll('label'),query=normalize(search.value.trim());
   let visible=0;
   for(const row of rows){
     const input=row.querySelector('input');
@@ -42,13 +44,26 @@ function filterAccounts(){
 }
 search.addEventListener('input',filterAccounts);
 filter.addEventListener('change',filterAccounts);
+const pendingAccountSaves=new Set();
 let accountLoad=0;
 export async function loadEditAccounts(){
   const request=++accountLoad;
   const list=document.querySelector('#edit-account-list');
   list.replaceChildren();
-  document.querySelector('#edit-account-count').textContent='';
-  const {accounts}=await eventRequest(accountPath);
+  const count=document.querySelector('#edit-account-count');
+  count.textContent='読み込み中…';
+  list.setAttribute('aria-busy','true');
+  let accounts;
+  try{
+    await Promise.allSettled(pendingAccountSaves);
+    if(request!==accountLoad)return;
+    ({accounts}=await eventRequest(accountPath));
+  }catch(error){
+    if(request===accountLoad){count.textContent='';throw error}
+    return;
+  }finally{
+    if(request===accountLoad)list.removeAttribute('aria-busy');
+  }
   if(request!==accountLoad)return;
   for(const account of accounts){
     const label=document.createElement('label'),input=document.createElement('input');
@@ -58,10 +73,12 @@ export async function loadEditAccounts(){
     input.onchange=async()=>{
       const allowed=input.checked;
       input.disabled=true;
-      try{await eventRequest(accountPath,{method:'PUT',body:JSON.stringify({email:account.email,allowed})});
-        document.querySelector('#admin-error').textContent='';}
+      document.querySelector('#admin-error').textContent='';
+      const save=eventRequest(accountPath,{method:'PUT',body:JSON.stringify({email:account.email,allowed})});
+      pendingAccountSaves.add(save);
+      try{await save}
       catch(error){input.checked=!allowed;document.querySelector('#admin-error').textContent=error.message}
-      finally{input.disabled=false;filterAccounts()}
+      finally{pendingAccountSaves.delete(save);input.disabled=false;if(input.isConnected)filterAccounts()}
     };
     list.append(label);
   }
@@ -72,10 +89,15 @@ form.onsubmit=async event=>{
   event.preventDefault();
   const button=form.querySelector('button'),status=form.querySelector('[role=status]');
   if(button.disabled)return;
-  const passwords=[...form.querySelectorAll('input')].map(i=>i.value).filter(Boolean);
+  const inputs=[...form.querySelectorAll('input')];
+  const passwords=inputs.map(input=>input.value).filter(Boolean);
+  for(const input of inputs)input.readOnly=true;
   button.disabled=true;status.textContent='';
   try{await eventRequest('/admin/edit-access/passwords',{method:'PUT',body:JSON.stringify({passwords})});
     form.reset();status.textContent='編集用パスワードを変更しました。';}
   catch(error){status.textContent=error.message}
-  finally{button.disabled=false}
+  finally{
+    for(const input of inputs)input.readOnly=false;
+    button.disabled=false;
+  }
 };
