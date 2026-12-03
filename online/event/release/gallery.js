@@ -25,7 +25,7 @@ function galleryModel(work) {
   read.catch(()=>{if(lastGalleryModel?.read===read)lastGalleryModel=null});
   return read;
 }
-async function pl(i){if(i.model.files?.length)return i.model;let e=await Ge("/works/"+i.id+"/model"),t=await Promise.all(e.files.map(async n=>{let s=await fetch(n.url,{credentials:"same-origin"});if(!s.ok)throw Error("\u30E2\u30C7\u30EB\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3002");return{name:n.name,blob:await s.blob()}}));return{root:e.root,files:t,total:t.reduce((n,s)=>n+s.blob.size,0)}}var Va=null;function sd(){Va?.abort()}function Sm(i,e,t,n){return new Promise((s,r)=>{let a=new XMLHttpRequest;a.open(e,"/api"+i),a.withCredentials=!0,a.upload.onprogress=l=>{l.lengthComputable&&(window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(l.loaded/l.total*100)})),l.loaded===l.total&&window.dispatchEvent(new Event("uploadcommitting")))};let o=()=>a.abort();n.addEventListener("abort",o,{once:!0});let c=()=>n.removeEventListener("abort",o);if(a.onload=()=>{c();let l;try{l=JSON.parse(a.responseText)}catch{r(Error("\u30B5\u30FC\u30D0\u30FC\u306E\u5FDC\u7B54\u3092\u78BA\u8A8D\u3067\u304D\u307E\u305B\u3093\u3002"));return}if(a.status>=200&&a.status<300)s(l);else{let h=Error(l.error||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002");h.status=a.status,r(h)}},a.onerror=()=>{c(),r(Error("\u901A\u4FE1\u304C\u9014\u5207\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u518D\u8A66\u884C\u3067\u304D\u307E\u3059\u3002"))},a.onabort=()=>{c(),r(new DOMException("\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002","AbortError"))},n.aborted){c(),r(new DOMException("\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002","AbortError"));return}a.send(t)})}async function saveGalleryWork(work,editing){
+async function pl(i,signal){if(i.model.files?.length)return i.model;let e=await (lastGalleryModel?.work===i?lastGalleryModel.read:Ge("/works/"+i.id+"/model",{signal})),t=await Promise.all(e.files.map(async n=>{let s=await fetch(n.url,{credentials:"same-origin",signal});if(!s.ok)throw Error("\u30E2\u30C7\u30EB\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3002");return{name:n.name,blob:await s.blob()}}));return{root:e.root,files:t,total:t.reduce((n,s)=>n+s.blob.size,0)}}var Va=null;function sd(){Va?.abort()}function Sm(i,e,t,n){return new Promise((s,r)=>{let a=new XMLHttpRequest;a.open(e,"/api"+i),a.withCredentials=!0,a.upload.onprogress=l=>{l.lengthComputable&&(window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(l.loaded/l.total*100)})),l.loaded===l.total&&window.dispatchEvent(new Event("uploadcommitting")))};let o=()=>a.abort();n.addEventListener("abort",o,{once:!0});let c=()=>n.removeEventListener("abort",o);if(a.onload=()=>{c();let l;try{l=JSON.parse(a.responseText)}catch{r(Error("\u30B5\u30FC\u30D0\u30FC\u306E\u5FDC\u7B54\u3092\u78BA\u8A8D\u3067\u304D\u307E\u305B\u3093\u3002"));return}if(a.status>=200&&a.status<300)s(l);else{let h=Error(l.error||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002");h.status=a.status,r(h)}},a.onerror=()=>{c(),r(Error("\u901A\u4FE1\u304C\u9014\u5207\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u518D\u8A66\u884C\u3067\u304D\u307E\u3059\u3002"))},a.onabort=()=>{c(),r(new DOMException("\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002","AbortError"))},n.aborted){c(),r(new DOMException("\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002","AbortError"));return}a.send(t)})}async function saveGalleryWork(work,editing){
   if(editing && !Ie.canManage && !editingPassword){
     editingPassword=await unlockEditing(work.id);
     if(!editingPassword)throw Error("編集用パスワードを入力してから保存してください。");
@@ -258,7 +258,7 @@ async function gb(reads){try{
   button.title=label;
   button.setAttribute("aria-label",label);
   Bn();
-});C("#show-hidden").addEventListener("change",Bn);window.addEventListener("reactionschange",()=>{C("#sort-by").value==="reactions"&&Bn()});window.addEventListener("reactiontypeschange",()=>{Bn(),wt&&C("#detail-reactions").replaceChildren(jc(wt.id,Xt))});function xb(i){if(Ie.user?.role==="guest"){location.assign("../");return}if(!rl){Xt("\u30ED\u30B0\u30A4\u30F3\u72B6\u614B\u3084\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3057\u3001\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002");return}Ye&&(Ut.reset(),Ye=null,Wt=null,Object.keys(Fa).forEach(e=>gs(document.getElementById(e)))),Ku(),hl.reset(),Vu=i,C("#submission-error").hidden=!0,_r.showModal(),C("#work-title").focus()}function qu(){if(!(xs||!hl.confirmClose())){if(Wt=bt?.getView()||Wt,xi++,bt?.dispose(),bt=null,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0,C("#preview-model").disabled=!1,_r.close(),Na){let i=Na;return Na=null,C("#admin-panel").showModal(),_i().then(()=>{C(".admin-main").scrollTop=i.scroll,[...dn("#admin-work-list .admin-work-row")].find(t=>t.dataset.id===i.id)?.querySelector(".admin-edit")?.focus({preventScroll:!0})}),!0}return Vu?.focus(),!1}}dn("[data-open-submission]").forEach(i=>{i.hidden=true;i.disabled=true});dn("[data-open-submission]").forEach(i=>i.addEventListener("click",()=>xb(i)));dn("[data-close-submission]").forEach(i=>i.addEventListener("click",qu));_r.addEventListener("cancel",i=>{i.preventDefault(),qu()});dn("[data-event-jump]").forEach(i=>i.addEventListener("click",()=>{let e=document.getElementById(i.dataset.eventJump);if(e){for(let t=e;t;t=t.parentElement)t.tagName==="DETAILS"&&(t.open=!0);e.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth",block:"start"}),e.focus({preventScroll:!0})}}));var Fa={"real-photo":{feedback:"real-feedback"},"model-photo":{feedback:"model-feedback"},"model-files":{feedback:"model-files-feedback"}};let capturedModelPhoto;
+});C("#show-hidden").addEventListener("change",Bn);window.addEventListener("reactionschange",()=>{C("#sort-by").value==="reactions"&&Bn()});window.addEventListener("reactiontypeschange",()=>{Bn(),wt&&C("#detail-reactions").replaceChildren(jc(wt.id,Xt))});function xb(i){if(Ie.user?.role==="guest"){location.assign("../");return}if(!rl){Xt("\u30ED\u30B0\u30A4\u30F3\u72B6\u614B\u3084\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3057\u3001\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002");return}Ye&&(Ut.reset(),Ye=null,Wt=null,Object.keys(Fa).forEach(e=>gs(document.getElementById(e)))),Ku(),hl.reset(),Vu=i,C("#submission-error").hidden=!0,_r.showModal(),C("#work-title").focus()}function qu(){if(!(xs||!hl.confirmClose())){if(editAssetLoad?.abort(),setEditAssetLoad(null),Wt=bt?.getView()||Wt,xi++,bt?.dispose(),bt=null,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0,C("#preview-model").disabled=!1,_r.close(),Na){let i=Na;return Na=null,C("#admin-panel").showModal(),_i().then(()=>{C(".admin-main").scrollTop=i.scroll,[...dn("#admin-work-list .admin-work-row")].find(t=>t.dataset.id===i.id)?.querySelector(".admin-edit")?.focus({preventScroll:!0})}),!0}return Vu?.focus(),!1}}dn("[data-open-submission]").forEach(i=>{i.hidden=true;i.disabled=true});dn("[data-open-submission]").forEach(i=>i.addEventListener("click",()=>xb(i)));dn("[data-close-submission]").forEach(i=>i.addEventListener("click",qu));_r.addEventListener("cancel",i=>{i.preventDefault(),qu()});dn("[data-event-jump]").forEach(i=>i.addEventListener("click",()=>{let e=document.getElementById(i.dataset.eventJump);if(e){for(let t=e;t;t=t.parentElement)t.tagName==="DETAILS"&&(t.open=!0);e.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth",block:"start"}),e.focus({preventScroll:!0})}}));var Fa={"real-photo":{feedback:"real-feedback"},"model-photo":{feedback:"model-feedback"},"model-files":{feedback:"model-files-feedback"}};let capturedModelPhoto;
 function forgetModelSnapshot(){const input=C("#model-photo");if(capturedModelPhoto && input.files[0]===capturedModelPhoto){input.value="";gs(input)}capturedModelPhoto=null}
 function gs(i){if(i.id==="model-files")forgetModelSnapshot();i.id==="model-files"&&(Wt=null,C("#preview-model-select").replaceChildren(),C("#preview-model-select-label").hidden=!0,xi++,bt?.dispose(),bt=null,C("#preview-model").disabled=!1,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0,C("#preview-status").textContent="");let e=i.id==="model-files",t=[...i.files],n=i.closest(".file-drop"),s=document.getElementById(Fa[i.id].feedback);Da.has(i.id)&&(URL.revokeObjectURL(Da.get(i.id)),Da.delete(i.id));let r=n.querySelector("img");if(r){r.hidden=!0,r.removeAttribute("src"),n.classList.remove("has-preview");let a=t[0]||(!e&&Ye?i.id==="real-photo"?Ye.realPhoto:Ye.modelPhoto:null);if(a&&/^image\/(png|jpeg|webp)$/.test(a.type)){let o=URL.createObjectURL(a);Da.set(i.id,o),r.src=o,r.hidden=!1,n.classList.add("has-preview")}}s.textContent=t.length?(e?t.length+`\u30D5\u30A1\u30A4\u30EB\u9078\u629E\uFF1A
 `:"\u9078\u629E\u6E08\u307F\uFF1A")+t.map(a=>a.name).join(`
@@ -278,7 +278,7 @@ for(const [id,label] of [["#real-photo","実物写真"],["#model-photo","モデ�
 _r.addEventListener("close",()=>{if(!_r.open){entryPackage=null;renderedEntry=null}});
 function Bu(i){
   for (const panel of Ut.querySelectorAll("#entry-fields, .draft-tools, .entry-checklist")) panel.inert=i;
-  xs=i,i&&ut(Ut,"saving"),C("#entry-fields").disabled=i,dn("[data-close-submission]").forEach(e=>e.disabled=i),C("#post-button").disabled=i,C("#post-button").textContent=i?"\u4FDD\u5B58\u4E2D\u2026":Ye?"\u5909\u66F4\u3092\u4FDD\u5B58":Ie.environment==="production"?"\u6295\u7A3F\u3059\u308B":"\u30C6\u30B9\u30C8\u6295\u7A3F\u3059\u308B",C("#save-progress").hidden=!i,C("#upload-meter").hidden=!i,C("#upload-cancel").hidden=!0,C("#upload-cancel").disabled=!1,i&&(C("#upload-meter").value=0,C("#upload-cancel").textContent="\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD"),_r.setAttribute("aria-busy",String(i))}Ut.addEventListener("submit",async i=>{if(i.preventDefault(),xs)return;if(!confirmStl([...C("#model-files").files]))return;if(!rl){C("#submission-error").hidden=!1,C("#submission-error").textContent="\u30ED\u30B0\u30A4\u30F3\u72B6\u614B\u3084\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3057\u3001\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002";return}let e=Ut.elements.title.value.trim(),t=Ut.elements.comment.value.trim(),n=Ut.elements.author.value.trim();if(C("#submission-error").hidden=!0,!e||!t){C("#submission-error").textContent="\u4F5C\u54C1\u540D\u3068\u4F5C\u54C1\u3078\u306E\u4E00\u8A00\u306B\u306F\u3001\u7A7A\u767D\u4EE5\u5916\u306E\u6587\u5B57\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",C("#submission-error").hidden=!1,C(e?"#work-comment":"#work-title").focus();return}Bu(!0);try{(Ie.mode!=="shared"||Ye&&!Ye.shared&&!Ye.isDemo)&&await Hu,C("#save-progress").textContent="\u5199\u771F\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026";let[s,r]=await Promise.all([C("#real-photo").files[0]?preparePhoto(C("#real-photo").files[0],"\u5B9F\u7269\u5199\u771F"):Ye?.realPhoto||il(null,"\u5B9F\u7269\u5199\u771F"),C("#model-photo").files[0]?preparePhoto(C("#model-photo").files[0],"\u30E2\u30C7\u30EB\u753B\u50CF"):Ye?.modelPhoto||null]);C("#save-progress").textContent="3D\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026";let a=await fm(C("#preview-model-select").value),o=C("#preview-model-select").value;a.files.some(h=>h.name===o&&/\.(gltf|glb)$/i.test(h.name))&&(a.root=o);const viewer=await loadViewer();
+  xs=i,i&&ut(Ut,"saving"),C("#entry-fields").disabled=i,dn("[data-close-submission]").forEach(e=>e.disabled=i),C("#post-button").disabled=i,C("#post-button").textContent=i?"\u4FDD\u5B58\u4E2D\u2026":Ye?"\u5909\u66F4\u3092\u4FDD\u5B58":Ie.environment==="production"?"\u6295\u7A3F\u3059\u308B":"\u30C6\u30B9\u30C8\u6295\u7A3F\u3059\u308B",C("#save-progress").hidden=!i,C("#upload-meter").hidden=!i,C("#upload-cancel").hidden=!0,C("#upload-cancel").disabled=!1,i&&(C("#upload-meter").value=0,C("#upload-cancel").textContent="\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD"),_r.setAttribute("aria-busy",String(i))}Ut.addEventListener("submit",async i=>{if(i.preventDefault(),xs||editAssetLoad)return;if(!confirmStl([...C("#model-files").files]))return;if(!rl){C("#submission-error").hidden=!1,C("#submission-error").textContent="\u30ED\u30B0\u30A4\u30F3\u72B6\u614B\u3084\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3057\u3001\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002";return}let e=Ut.elements.title.value.trim(),t=Ut.elements.comment.value.trim(),n=Ut.elements.author.value.trim();if(C("#submission-error").hidden=!0,!e||!t){C("#submission-error").textContent="\u4F5C\u54C1\u540D\u3068\u4F5C\u54C1\u3078\u306E\u4E00\u8A00\u306B\u306F\u3001\u7A7A\u767D\u4EE5\u5916\u306E\u6587\u5B57\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",C("#submission-error").hidden=!1,C(e?"#work-comment":"#work-title").focus();return}Bu(!0);try{(Ie.mode!=="shared"||Ye&&!Ye.shared&&!Ye.isDemo)&&await Hu,C("#save-progress").textContent="\u5199\u771F\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026";let[s,r]=await Promise.all([C("#real-photo").files[0]?preparePhoto(C("#real-photo").files[0],"\u5B9F\u7269\u5199\u771F"):Ye?.realPhoto||il(null,"\u5B9F\u7269\u5199\u771F"),C("#model-photo").files[0]?preparePhoto(C("#model-photo").files[0],"\u30E2\u30C7\u30EB\u753B\u50CF"):Ye?.modelPhoto||null]);C("#save-progress").textContent="3D\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026";let a=await fm(C("#preview-model-select").value),o=C("#preview-model-select").value;a.files.some(h=>h.name===o&&/\.(gltf|glb)$/i.test(h.name))&&(a.root=o);const viewer=await loadViewer();
 const refreshImage=!r || (Ye && !C("#model-photo").files.length &&
   (C("#model-files").files.length || a.files.length!==originalModelFileCount || a.root!==Ye.model.root));
 for(const root of ll(a)){
@@ -541,16 +541,93 @@ C("#share-local-work").addEventListener("click",async()=>{if(!wt||!confirm("\u30
   const next=[...selected].find(file=>/\.(gltf|glb|stl)$/i.test(file.name));
   const saved=Ye?.model.files.filter(file=>/\.(glb|gltf)$/i.test(file.name));
   const root=saved?.find(file=>file.name===Ye.model.root)||saved?.[0];
-  C("#entry-model-name").textContent=C("#preview-model-select").value||next?.name||root?.name||"未選択";
+  C("#entry-model-name").textContent=C("#preview-model-select").value||next?.name||root?.name||(editAssetLoad && Ye?.model.root)||"未選択";
   C("#entry-created-at").textContent=Ye?workDate.format(Ye.createdAt):"投稿時に記録されます";
 }
-function Ku(){updateEntryMetadata();let i=!!Ye;C("#existing-assets").hidden=!i,C("#submission-title").textContent=i?"\u4F5C\u54C1\u3092\u7DE8\u96C6":"\u4F5C\u54C1\u3092\u6295\u7A3F",C("#post-button").textContent=i?"\u5909\u66F4\u3092\u4FDD\u5B58":Ie.environment==="production"?"\u6295\u7A3F\u3059\u308B":"\u30C6\u30B9\u30C8\u6295\u7A3F\u3059\u308B";for(let e of["real-photo","model-files"])document.getElementById(e).required=!i}async function lm(i){if(!i||C("#edit-work").disabled)return;let e=On;C("#admin-panel").open&&(Na={scroll:C(".admin-main").scrollTop,id:i.id}),C("#edit-work").disabled=!0;try{
+function Ku(){updateEntryMetadata();let i=!!Ye;C("#existing-assets").hidden=!i,C("#submission-title").textContent=i?"\u4F5C\u54C1\u3092\u7DE8\u96C6":"\u4F5C\u54C1\u3092\u6295\u7A3F",C("#post-button").textContent=i?"\u5909\u66F4\u3092\u4FDD\u5B58":Ie.environment==="production"?"\u6295\u7A3F\u3059\u308B":"\u30C6\u30B9\u30C8\u6295\u7A3F\u3059\u308B";for(let e of["real-photo","model-files"])document.getElementById(e).required=!i}let editAssetLoad=null;
+function setEditAssetLoad(controller){
+  editAssetLoad=controller;
+  for(const node of Ut.querySelectorAll(".upload-grid,.model-drop,#existing-assets,.submission-preview,.draft-tools"))
+    node.inert=!!controller;
+  C("#post-button").disabled=!!controller;
+  C("#edit-assets-loading").hidden=!controller;
+}
+_r.addEventListener("close",()=>{
+  if(_r.open)return;
+  editAssetLoad?.abort();
+  setEditAssetLoad(null);
+});
+async function loadEditAssets(work){
+  editAssetLoad?.abort();
+  const controller=new AbortController(),signal=controller.signal;
+  const notice=C("#edit-assets-loading"),retry=notice.querySelector("button");
+  const active=()=>editAssetLoad===controller && _r.open && Ye?.id===work.id;
+  setEditAssetLoad(controller);
+  notice.querySelector("span").textContent="登録済みの写真とモデルを読み込み中…";
+  retry.hidden=true;
+  async function photo(url,optional=false){
+    const response=await fetch(url,{credentials:"same-origin",signal});
+    if(optional && response.status===404)return null;
+    if(!response.ok)throw Error("編集用の画像を読み込めませんでした。");
+    return response.blob();
+  }
+  try{
+    const [realPhoto,modelPhoto,model]=await Promise.all([
+      work.realPhotoURL?photo(work.realPhotoURL):work.realPhoto,
+      work.modelView?.hasModelImage===false?null:work.modelPhotoURL?photo(work.modelPhotoURL,true):work.modelPhoto,
+      work.shared?pl(work,signal):localModel(work)
+    ]);
+    if(!active())return;
+    Object.assign(Ye,{realPhoto,modelPhoto,model});
+    originalModelFileCount=model.files.length;
+    ul();updateEntryMetadata();
+    C("#real-feedback").textContent="登録済みの写真を使用します。";
+    C("#model-feedback").textContent=modelPhoto?"登録済みのモデル画像を使用します。":"モデル画像を省略すると、3Dモデルから作成します。";
+    C("#model-files-feedback").textContent="現在のモデル："+model.root;
+    setEditAssetLoad(null);
+    await Yu();
+  }catch(error){
+    if(!active())return;
+    controller.abort();
+    notice.querySelector("span").textContent=error.message;
+    retry.hidden=false;
+    retry.onclick=()=>loadEditAssets(work);
+  }
+}
+async function lm(work){
+  const edit=C("#edit-work");
+  if(!work||edit.disabled)return;
+  const revision=On;
+  if(C("#admin-panel").open)Na={scroll:C(".admin-main").scrollTop,id:work.id};
+  edit.disabled=true;
+  try{
     editingPassword=null;
     if(!Ie.canManage && Ie.mode==="shared"){
-      editingPassword=await unlockEditing(i.id);
-      if(!editingPassword||On!==e||wt?.id!==i.id)return;
+      editingPassword=await unlockEditing(work.id);
+      if(!editingPassword||On!==revision||wt?.id!==work.id)return;
     }
-    let t=async (a,optional=false)=>{let o=await fetch(a,{credentials:"same-origin"});if(optional && o.status===404)return null;if(!o.ok)throw Error("\u7DE8\u96C6\u7528\u306E\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3002");return o.blob()},[n,s,r]=await Promise.all([i.realPhotoURL?t(i.realPhotoURL):i.realPhoto,i.modelView?.hasModelImage===false?null:i.modelPhotoURL?t(i.modelPhotoURL,true):i.modelPhoto,i.shared?pl(i):localModel(i)]);if(On!==e||wt?.id!==i.id)return;Ba(),C("#admin-panel").close(),Ut.reset(),Object.keys(Fa).forEach(a=>gs(document.getElementById(a))),Ye={...i,realPhoto:n,modelPhoto:i.modelView?.hasModelImage===false?null:s,model:r},originalModelFileCount=r.files.length,Wt=i.modelView||null,C("#entry-thumbnail").value=thumbnailSource(i),Ut.elements.title.value=i.title,Ut.elements.comment.value=i.comment,Ut.elements.author.value=i.author||"",C("#background-hex").value=ps(i.backgroundColor),C("#background-hex").dispatchEvent(new Event("input",{bubbles:!0})),Ku(),hl.reset(),ul(),gs(C("#real-photo")),gs(C("#model-photo")),C("#real-feedback").textContent="\u767B\u9332\u6E08\u307F\u306E\u5199\u771F\u3092\u4F7F\u7528\u3057\u307E\u3059\u3002\u5DEE\u3057\u66FF\u3048\u308B\u5834\u5408\u306F\u5199\u771F\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002",C("#model-feedback").textContent=Ye.modelPhoto?"登録済みのモデル画像を使用します。":"モデル画像を省略すると、3Dモデルから作成します。",C("#model-files-feedback").textContent="\u73FE\u5728\u306E\u30E2\u30C7\u30EB\uFF1A"+r.root,C("#submission-error").hidden=!0,Vu=C("#works [data-open-submission]"),_r.showModal(),await Yu()}catch(t){Na=null,Xt(t.message)}finally{C("#edit-work").disabled=!1}}C("#edit-work").addEventListener("click",()=>lm(wt));C("#use-model-thumbnail").addEventListener("click",async()=>{if(!bt)return;let i=C("#use-model-thumbnail");i.disabled=!0,C("#post-button").disabled=!0;try{const revision=xi;let e=await bt.snapshot();if(revision!==xi)return;let t=new File([e],"model-view.png",{type:"image/png"}),n=new DataTransfer;n.items.add(t),C("#model-photo").files=n.files,capturedModelPhoto=C("#model-photo").files[0],C("#model-photo").dispatchEvent(new Event("change",{bubbles:!0})),C("#model-feedback").textContent="3D\u30D7\u30EC\u30D3\u30E5\u30FC\u304B\u3089\u30E2\u30C7\u30EB\u753B\u50CF\u3092\u4F5C\u6210\u3057\u307E\u3057\u305F\u3002",Xt("\u73FE\u5728\u306E\u8868\u793A\u3092\u30E2\u30C7\u30EB\u753B\u50CF\u306B\u3057\u307E\u3057\u305F\u3002")}catch(e){Xt(e.message)}finally{i.disabled=!1,C("#post-button").disabled=xs}});var ki=document.createElement("button");ki.type="button";ki.className="secondary";ki.textContent="\u7BA1\u7406\u753B\u9762";function syncEventAdmin(session){
+    Ba();C("#admin-panel").close();Ut.reset();
+    Ye={...work,model:{...work.model,files:[]}};
+    originalModelFileCount=0;
+    C("#preview-model-select").replaceChildren();
+    for(const id of Object.keys(Fa))gs(document.getElementById(id));
+    Wt=work.modelView||null;
+    C("#entry-thumbnail").value=thumbnailSource(work);
+    Ut.elements.title.value=work.title;
+    Ut.elements.comment.value=work.comment;
+    Ut.elements.author.value=work.author||"";
+    C("#background-hex").value=ps(work.backgroundColor);
+    C("#background-hex").dispatchEvent(new Event("input",{bubbles:true}));
+    Ku();hl.reset();ul();
+    C("#submission-error").hidden=true;
+    Vu=C("#works [data-open-submission]");
+    _r.showModal();
+    void loadEditAssets(work);
+    updateEntryMetadata();
+  }catch(error){Na=null;Xt(error.message)}
+  finally{edit.disabled=false}
+}
+C("#edit-work").addEventListener("click",()=>lm(wt));C("#use-model-thumbnail").addEventListener("click",async()=>{if(!bt)return;let i=C("#use-model-thumbnail");i.disabled=!0,C("#post-button").disabled=!0;try{const revision=xi;let e=await bt.snapshot();if(revision!==xi)return;let t=new File([e],"model-view.png",{type:"image/png"}),n=new DataTransfer;n.items.add(t),C("#model-photo").files=n.files,capturedModelPhoto=C("#model-photo").files[0],C("#model-photo").dispatchEvent(new Event("change",{bubbles:!0})),C("#model-feedback").textContent="3D\u30D7\u30EC\u30D3\u30E5\u30FC\u304B\u3089\u30E2\u30C7\u30EB\u753B\u50CF\u3092\u4F5C\u6210\u3057\u307E\u3057\u305F\u3002",Xt("\u73FE\u5728\u306E\u8868\u793A\u3092\u30E2\u30C7\u30EB\u753B\u50CF\u306B\u3057\u307E\u3057\u305F\u3002")}catch(e){Xt(e.message)}finally{i.disabled=!1,C("#post-button").disabled=xs}});var ki=document.createElement("button");ki.type="button";ki.className="secondary";ki.textContent="\u7BA1\u7406\u753B\u9762";function syncEventAdmin(session){
  const allowed=session?.canManage===true && session?.user?.role==="admin";
  if(Ie.canManage===true && !allowed && ki.isConnected){ki.remove();C("#admin-panel").close();location.reload();return}
  if(wt && (Ie.user?.role!==session?.user?.role || C("#work-metadata").hidden===allowed))updateDetailManagement(wt,allowed,session);

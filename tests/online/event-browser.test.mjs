@@ -23,7 +23,7 @@ const bucket={
 };
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
-let failViewerOnce=false, heldVisibility;
+let failViewerOnce=false, heldVisibility, heldEditPhoto;
 let unavailableRoute, heldViewer, heldGallery, heldReactionRead, demosEnabled=false;
 const heldSubmission=new Promise(resolve=>{resumeSubmission=resolve});
 const slowReaction=new Promise(resolve=>{resumeReactions=resolve});
@@ -36,6 +36,7 @@ const server=http.createServer(async(req,res)=>{
       const route=url.pathname.replace('/functions/v1/spool-events','');seen.push(route);
       if(req.method==='GET' && route==='/api/reactions' && heldReactionRead)await heldReactionRead;
       if(route===unavailableRoute){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'一時的な接続エラー'}));return;}
+      if(heldEditPhoto && route.endsWith('/real') && req.method==='GET'){await heldEditPhoto;heldEditPhoto=null;res.writeHead(503).end();return}
       if(failPhoto && route.endsWith('/image')){res.writeHead(503).end();return;}
       if(req.method==='PUT' && route.endsWith('/visibility') && heldVisibility)await heldVisibility;
       if(req.method==='POST' && route.endsWith('/reactions'))await slowReaction;
@@ -828,8 +829,20 @@ try{
   assert.ok(await metadata.isHidden());
   await managementToggle.press('Enter');
   assert.equal(await page.locator('#detail-date').innerText(),createdAt);
-  await page.locator('#edit-work').click();
-  await page.locator('#submission[open]').waitFor();
+  let releasePhoto;
+  heldEditPhoto=new Promise(resolve=>{releasePhoto=resolve});
+  try{
+    await page.locator('#edit-work').click();
+    await page.locator('#submission[open]').waitFor();
+    await page.locator('#work-comment').fill('読み込み中に入力');
+    assert.ok(await page.locator('#post-button').isDisabled());
+  }finally{releasePhoto()}
+  const retryAssets=page.locator('#edit-assets-loading button');
+  await retryAssets.waitFor();
+  assert.ok(await page.locator('#post-button').isDisabled());
+  await retryAssets.click();
+  await page.locator('#edit-assets-loading').waitFor({state:'hidden'});
+  assert.equal(await page.locator('#work-comment').inputValue(),'読み込み中に入力');
   assert.equal(await page.locator('#entry-created-at').innerText(),createdAt);
   assert.equal(await page.locator('#entry-model-name').innerText(),'star.glb');
   assert.equal(await page.locator('#entry-thumbnail').inputValue(),'real');
