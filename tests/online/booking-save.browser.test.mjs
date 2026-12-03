@@ -75,7 +75,7 @@ try{const page=await browser.newPage({viewport:{width:390,height:900}}),errors=[
  await page.locator('#addBooking').click();
  await page.locator('#bookingTitle').fill('ファイルは後日');
  await page.locator('#bookingNoPreference').click();
- const writesBefore=writes, decisions=[true,false,true,true];
+ const writesBefore=writes, decisions=[false,true];
  page.on('dialog',async dialog=>{if(decisions.shift())await dialog.accept();else await dialog.dismiss()});
  await page.locator('#saveBookingButton').click();
  assert.equal(writes,writesBefore);
@@ -87,6 +87,6 @@ try{const page=await browser.newPage({viewport:{width:390,height:900}}),errors=[
  const withoutModel=state.reservations.find(row=>row.title==='ファイルは後日');
  assert.deepEqual(withoutModel.attachments,[]);
  assert.deepEqual(withoutModel.files,[]);
- console.log('PASS: cancelling the second confirmation sends no write; confirming both saves the online reservation without attachments.');
+ console.log('PASS: cancelling the fileless confirmation sends no write; accepting it saves the online reservation without attachments.');
 
 }finally{await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
