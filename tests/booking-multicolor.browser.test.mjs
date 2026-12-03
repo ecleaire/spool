@@ -11,6 +11,11 @@ try{for(const width of [320,390,1440]){
  await page.evaluate(()=>{showBookingView(true);openBooking()});await page.locator('#bookingForm [name=title]').fill('複数色のキーホルダー');
  const memo=page.locator('[name=bookingMemo]');
  await memo.fill('試作 <A>\n２行目');
+ await page.locator('#saveBookingButton').click();
+ assert.match(await page.locator('#bookingError').innerText(),/希望色/);
+ await page.getByRole('button',{name:'黒系',exact:true}).click();
+ assert.equal(await page.locator('#bookingError').innerText(),'');
+ await page.getByRole('button',{name:'黒系',exact:true}).click();
  for(const name of ['黒系','白系'])await page.getByRole('button',{name,exact:true}).click();
  assert.equal(await page.locator('[data-family-color][aria-pressed=true]').count(),2);
  await page.locator('#bookingNoPreference').click();
