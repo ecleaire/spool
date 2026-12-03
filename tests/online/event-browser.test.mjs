@@ -760,6 +760,18 @@ try{
       assert.equal(await page.locator('.admin-work-row').filter({hasText:'STL test'}).count(),0);
       await page.locator('#admin-work-kind').selectOption('submitted');
       await page.locator('.admin-work-row').filter({hasText:'STL test'}).waitFor();
+      await page.locator('#admin-search').fill('STL test');
+      await page.getByText('表示中の作品を集計',{exact:true}).click();
+      const download=page.waitForEvent('download');
+      await page.locator('#work-report-download').click();
+      const csv=await readFile(await (await download).path(),'utf8');
+      assert.ok(csv.startsWith('\uFEFF"作品名"'));
+      assert.match(csv,/\r\n"STL test",/);
+      assert.equal(csv.trimEnd().split('\r\n').length,2);
+      await page.locator('#admin-search').fill('no-such-entry');
+      assert.ok(await page.locator('#work-report-download').isDisabled());
+      await page.locator('#admin-search').fill('');
+      await page.getByText('表示中の作品を集計',{exact:true}).click();
       await page.locator('#admin-work-kind').selectOption('all');
     }
     if(tab==='access'){
