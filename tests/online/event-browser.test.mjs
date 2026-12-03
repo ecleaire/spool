@@ -38,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
       if(req.method==='GET' && route==='/api/reactions' && heldReactionRead)await heldReactionRead;
       if(route===unavailableRoute){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'一時的な接続エラー'}));return;}
       if(heldEditPhoto && route.endsWith('/real') && req.method==='GET'){await heldEditPhoto;heldEditPhoto=null;res.writeHead(503).end();return}
-      if(failPhoto && route.endsWith('/image')){res.writeHead(503).end();return;}
+      if(failPhoto && (route.endsWith('/image') || (failPhoto==='all' && route.endsWith('/real')))){res.writeHead(503).end();return;}
       if(req.method==='PUT' && route.endsWith('/visibility') && heldVisibility)await heldVisibility;
       if(req.method==='POST' && route.endsWith('/reactions'))await slowReaction;
       if(req.method==='POST' && route==='/api/works')await heldSubmission;
@@ -318,6 +318,7 @@ try{
   assert.ok(seen.includes('/api/session'));assert.ok(seen.includes('/api/works'));
   await page.locator('[data-open-submission]:visible').first().click();
   await page.locator('#work-title').waitFor({state:'visible'});
+  assert.deepEqual(await page.locator('#entry-fields > .entry-section > h3').allTextContents(),['作品情報','3Dモデル','写真・モデル画像']);
   await checkEventPanel(page,'#submission','.dialog-body','[data-close-submission]');
   const desktopSize=page.viewportSize();
   const settings=page.locator('#entry-settings');
@@ -384,8 +385,9 @@ try{
   const upright=triangle.replace('vertex 0 0 0','vertex 260 380 10').replace('vertex 1 0 0','vertex 262 380 10').replace('vertex 0 1 0','vertex 260 380 20');
   await modelInput.setInputFiles({name:'first.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
   await preview.waitFor({state:'visible'});
-  assert.equal(await page.locator("#entry-model-name").innerText(),"first.glb");
-  assert.equal(await page.locator("#entry-created-at").innerText(),"投稿時に記録されます");
+  assert.ok(await page.locator('#entry-model-name').isHidden());
+  assert.equal(await page.locator('#entry-model-name').textContent(),'first.glb');
+  assert.equal(await page.locator('#entry-created-at').textContent(),'投稿時に記録されます');
   await preview.scrollIntoViewIfNeeded();
   // Verify the image actually captured by the submission preview. WebGL may
   // discard a stationary canvas's drawing buffer after compositing it.
@@ -914,11 +916,11 @@ try{
   await retryAssets.click();
   await page.locator('#edit-assets-loading').waitFor({state:'hidden'});
   assert.equal(await page.locator('#work-comment').inputValue(),'読み込み中に入力');
-  assert.equal(await page.locator('#entry-created-at').innerText(),createdAt);
-  assert.equal(await page.locator('#entry-model-name').innerText(),'star.glb');
   assert.equal(await page.locator('#entry-thumbnail').inputValue(),'real');
   assert.ok(await thumbnailSource.isHidden() && await backgroundHex.isHidden());
   await settingsToggle.click();
+  assert.equal(await page.locator('#entry-created-at').innerText(),createdAt);
+  assert.equal(await page.locator('#entry-model-name').innerText(),'star.glb');
   assert.equal((await backgroundHex.inputValue()).toLowerCase(),'#ecf1e7');
   await thumbnailSource.selectOption('model');
   await backgroundHex.fill('#eff2ed');
@@ -1164,6 +1166,34 @@ try{
     await visitor.locator('#close-detail').click();
   }
   await visitor.close();
+  const imageRecovery=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const savedContent=documents.get('settings/content.json');
+  try{
+    documents.set('settings/content.json',{etag:'qa-poster',json:async()=>({fields:{},poster:'qa-missing-poster'})});
+    failPhoto='all';
+    const missingPoster=imageRecovery.waitForResponse(response=>new URL(response.url()).pathname==='/api/event/poster'&&response.status()===404);
+    await imageRecovery.goto(origin+'/spool/event/index.html#works');
+    await missingPoster;
+    await imageRecovery.locator('.event-poster-hero:not([data-custom-poster]) .ornament-poster').waitFor();
+    const firstCard=imageRecovery.locator('.work-card').first();
+    const placeholder=firstCard.locator('.work-image-placeholder');
+    await placeholder.waitFor();
+    const emptySize=await placeholder.boundingBox();
+    assert.ok(Math.abs(emptySize.width-emptySize.height)<1);
+    failPhoto=false;
+    await imageRecovery.getByRole('button',{name:'一覧を更新'}).click();
+    const image=firstCard.locator('img');
+    await placeholder.waitFor({state:'hidden'});
+    await image.evaluate(img=>img.decode());
+    assert.ok(await placeholder.isHidden());
+    const realSize=await image.boundingBox();
+    assert.ok(Math.abs(emptySize.height-realSize.height)<1);
+  }finally{
+    if(savedContent)documents.set('settings/content.json',savedContent);
+    else documents.delete('settings/content.json');
+    failPhoto=false;
+    await imageRecovery.close();
+  }
   await checkPhoneGalleryLayouts(browser,origin);
   console.log('PASS fresh mobile guest deep link, published work, 3D model and both photos, hidden editing controls, thirteen saved taps per work and persisted count after reload.');
   await page.goto(origin+'/spool/');
@@ -1174,9 +1204,18 @@ try{
   await modelInput.setInputFiles(glossy);
   await preview.waitFor();
   await page.locator('#post-button').click();
-  await page.locator('#submission-error').filter({hasText:'実物写真かモデル画像'}).waitFor();
+  await page.locator('#entry-image-error').filter({hasText:'実物写真かモデル画像'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'real-photo');
+  assert.ok(await page.locator('#upload-meter').isHidden());
+  await page.locator('#model-photo').setInputFiles({name:'wrong.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
+  assert.match(await page.locator('#model-feedback').innerText(),/JPEG・PNG・WebP/);
+  assert.equal(await page.locator('#model-photo').evaluate(input=>input.validity.customError),true);
+  await page.locator('[data-clear="model-photo"]').click();
+  assert.equal(await page.locator('#model-photo').evaluate(input=>input.validity.valid),true);
   await page.getByRole('button',{name:'現在の表示を撮影してモデル画像に設定'}).click();
   await page.waitForFunction(()=>document.querySelector('#model-photo').files.length===1);
+  assert.ok(await page.locator('#entry-image-error').isHidden());
+  assert.equal(await page.locator('#entry-checklist summary').textContent(),'投稿前チェック 3/3');
   const modelOnly=page.waitForResponse(r=>r.url().endsWith('/api/works')&&r.request().method()==='POST');
   await page.locator('#post-button').click();
   const onlyResponse=await modelOnly;

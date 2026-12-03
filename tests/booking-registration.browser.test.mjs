@@ -69,13 +69,12 @@ try{for(const width of [1440,820,390,320]){
    prompts.push(dialog.message());
    if(answers.shift())await dialog.accept();else await dialog.dismiss();
  });
- for(const choice of [[false],[true,false],[true,true]]){
+ for(const choice of [[false],[true]]){
    const before=prompts.length;
    answers.push(...choice);
    await page.locator('#saveBookingButton').click();
    assert.equal(prompts.length-before,choice.length);
-   assert.match(prompts[before],/ファイルなしで予約を続け/);
-   if(choice.length===2)assert.match(prompts[before+1],/「モデル準備中」をファイルなしで保存/);
+   assert.match(prompts[before],/「モデル準備中」をファイルなしで保存/);
    if(!choice.at(-1)){
      assert.equal(await page.evaluate(()=>reservations.length),1);
      assert.equal(await page.locator('#bookingTitle').inputValue(),'モデル準備中');
@@ -100,7 +99,7 @@ try{for(const width of [1440,820,390,320]){
  await page.locator('#bookingForm [name=files]').fill('https://example.com/model.stl');
  await page.locator('#saveBookingButton').click();
  await page.locator('#bookingDialog').waitFor({state:'hidden'});
- assert.equal(prompts.length,5);
+ assert.equal(prompts.length,2);
  assert.equal(await page.evaluate(()=>reservations.length),2);
- console.log('PASS registration '+width+'px: required title/explicit color, two confirmations for missing files, inert notes, native chooser/reselection, live removal count, color-before-deadline, collapsed duration validation and icon search.');await page.close();
+ console.log('PASS registration '+width+'px: required title/explicit color, one confirmation for missing files, inert notes, native chooser/reselection, live removal count, color-before-deadline, collapsed duration validation and icon search.');await page.close();
 }}finally{await browser.close();await new Promise(r=>server.close(r))}
