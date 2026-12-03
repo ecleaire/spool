@@ -972,3 +972,5 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 }
 
 #edit-unlock{width:min(26rem,94vw);padding:1.25rem}#edit-unlock input,#edit-passwords-form input{display:block;width:100%;box-sizing:border-box;padding:.65rem}#edit-account-list label,#edit-passwords-form label{display:block;padding:.5rem 0;overflow-wrap:anywhere}
+
+#edit-account-list label[hidden]{display:none}

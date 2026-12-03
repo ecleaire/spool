@@ -749,8 +749,28 @@ try{
     await page.locator('[data-admin-tab="'+tab+'"]').click();
     await page.locator('#admin-'+tab).waitFor();
     await checkEventPanel(page,'#admin-panel','.admin-main','#admin-close');
+    if(tab==='works'){
+      await page.locator('#admin-sort').selectOption('reactions');
+      const counts=await page.locator('#admin-work-list .admin-work-date').allTextContents();
+      const totals=counts.map(label=>Number(label.match(/リアクション (\d+)件/)[1]));
+      assert.ok(totals.length>0);
+      assert.deepEqual(totals,[...totals].sort((a,b)=>b-a));
+      await page.locator('#admin-sort').selectOption('updated');
+      await page.locator('#admin-work-kind').selectOption('demo');
+      assert.equal(await page.locator('.admin-work-row').filter({hasText:'STL test'}).count(),0);
+      await page.locator('#admin-work-kind').selectOption('submitted');
+      await page.locator('.admin-work-row').filter({hasText:'STL test'}).waitFor();
+      await page.locator('#admin-work-kind').selectOption('all');
+    }
     if(tab==='access'){
       const permission=page.locator('#edit-account-list input');
+      await permission.waitFor();
+      await page.locator('#edit-account-search').fill('NO-MATCH');
+      assert.ok(await permission.isHidden());
+      await page.locator('#edit-account-search').fill('ANOTHER');
+      await page.locator('#edit-account-filter').selectOption('denied');
+      assert.ok(await permission.isHidden());
+      await page.locator('#edit-account-filter').selectOption('all');
       for(const enabled of [false,true]){
         const saved=page.waitForResponse(r=>r.url().endsWith('/edit-access/accounts') && r.request().method()==='PUT');
         await permission.setChecked(enabled);

@@ -27,24 +27,45 @@ export async function unlockEditing(workId){
 }
 
 const accountPath='/admin/edit-access/accounts';
+const search=document.querySelector('#edit-account-search'),filter=document.querySelector('#edit-account-filter');
+const normalize=value=>value.normalize('NFKC').toLocaleLowerCase();
+function filterAccounts(){
+  const rows=document.querySelectorAll('#edit-account-list label'),query=normalize(search.value.trim());
+  let visible=0;
+  for(const row of rows){
+    const input=row.querySelector('input');
+    const matches=filter.value==='all'||(filter.value==='admin'?row.dataset.admin==='true':input.checked===(filter.value==='allowed'));
+    row.hidden=!matches||!normalize(row.textContent).includes(query);
+    if(!row.hidden)visible++;
+  }
+  document.querySelector('#edit-account-count').textContent=visible+'件を表示 / 全'+rows.length+'件';
+}
+search.addEventListener('input',filterAccounts);
+filter.addEventListener('change',filterAccounts);
+let accountLoad=0;
 export async function loadEditAccounts(){
+  const request=++accountLoad;
   const list=document.querySelector('#edit-account-list');
   list.replaceChildren();
+  document.querySelector('#edit-account-count').textContent='';
   const {accounts}=await eventRequest(accountPath);
+  if(request!==accountLoad)return;
   for(const account of accounts){
     const label=document.createElement('label'),input=document.createElement('input');
     input.type='checkbox';input.checked=account.allowed;input.disabled=account.admin;
-    label.append(input,document.createTextNode(' '+account.email+(account.admin?'（Administrator）':'')));
+    label.dataset.admin=String(account.admin);
+    label.append(input,document.createTextNode(' '+(account.name?account.name+' · ':'')+account.email+(account.admin?'（Administrator）':'')));
     input.onchange=async()=>{
       const allowed=input.checked;
       input.disabled=true;
       try{await eventRequest(accountPath,{method:'PUT',body:JSON.stringify({email:account.email,allowed})});
         document.querySelector('#admin-error').textContent='';}
       catch(error){input.checked=!allowed;document.querySelector('#admin-error').textContent=error.message}
-      finally{input.disabled=false}
+      finally{input.disabled=false;filterAccounts()}
     };
     list.append(label);
   }
+  filterAccounts();
 }
 const form=document.querySelector('#edit-passwords-form');
 form.onsubmit=async event=>{
