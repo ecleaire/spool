@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import release from '../../supabase/functions/spool-events/release.mjs';
+const records=new Map();
+const bucket={
+ async get(key){return records.get(key)},
+ async list({prefix}){return {objects:[...records.keys()].filter(key=>key.startsWith(prefix)).map(key=>({key})),truncated:false}},
+ async put(key,value,{onlyIf}={}){
+   const old=records.get(key);
+   if(onlyIf?.etagMatches && onlyIf.etagMatches!==old?.etag || onlyIf?.etagDoesNotMatch && old)return null;
+   const record=key.endsWith('.json')?{etag:crypto.randomUUID(),json:async()=>JSON.parse(value)}:{body:await new Response(value).blob()};
+   records.set(key,record);return record;
+ }
+};
+let promoted='';
+const request=(path,method='GET',body,admin=true)=>release.fetch(new Request('https://site.test/api'+path,{
+ method,headers:{Authorization:'Bearer token','Content-Type':'application/json'},body:body&&JSON.stringify(body)
+}),{BUCKET:bucket,listEditAccounts:async()=>[{email:'member@test.example',is_admin:false}],grantAdmin:async email=>{promoted=email},
+ EVENT_IDENTITY:{fetch:async()=>Response.json({allowed:true,id:'member',email:'member@test.example',canManageEvents:admin})}});
+const session=async()=>await (await request('/session','GET',undefined,false)).json();
+const {operations}=await session();
+assert.equal(operations.limit,13);
+for(const changes of [{open:false},{open:true,startsAt:Date.now()+60000},{startsAt:null,closesAt:Date.now()-1000},{closesAt:null,open:true,limit:2,seconds:19}]){
+ const latest=(await session()).operations;
+ assert.equal((await request('/admin/operations','PUT',{...latest,...changes})).status,200);
+ assert.equal((await session()).canSubmit,changes.limit===2);
+ if(!changes.limit)assert.equal((await request('/works','POST',{},false)).status,403);
+}
+assert.equal((await request('/admin/operations','PUT',operations)).status,409);
+assert.equal((await request('/admin/operations','PUT',operations,false)).status,403);
+for(const slots of [[],['real'],['image'],['real','image']]){
+ const form=new FormData();
+ form.set('metadata',JSON.stringify({title:'写真の確認',comment:'作品',author:'',root:'model.glb',files:['model.glb']}));
+ form.set('model-0',new Blob(['model']),'model.glb');
+ for(const slot of slots)form.set(slot,new Blob(['photo'],{type:'image/png'}),slot+'.png');
+ const response=await release.fetch(new Request('https://site.test/api/works',{method:'POST',headers:{Authorization:'Bearer token'},body:form}),
+   {BUCKET:bucket,EVENT_IDENTITY:{fetch:async()=>Response.json({allowed:true,id:'member',email:'member@test.example'})}});
+ assert.equal(response.status,slots.length?201:400);
+ if(slots.length){
+   const {work}=await response.json();
+   assert.deepEqual(work.photoSlots,slots);
+   for(const slot of ['real','image'])assert.equal(records.has('files/'+work.id+'/'+work.assetRevision+'/'+slot),slots.includes(slot));
+ }
+}
+const key='works/entry.json';
+await bucket.put(key,JSON.stringify({id:'entry',title:'作品',visibility:'public',assets:['model.glb']}));
+const rules=(await session()).operations;
+assert.equal((await request('/admin/operations','PUT',{...rules,winners:{award:'entry'}})).status,200);
+for(let batch=1;batch<=2;batch++){
+ const response=await request('/works/entry/reactions','POST',{type:'like'},false);
+ assert.equal(response.status,200);
+ const data=await response.json();assert.equal(data.batch,batch);
+ if(batch===2)assert.ok(data.until>Date.now()+18000);
+}
+assert.equal((await request('/works/entry/reactions','POST',{type:'like'},false)).status,429);
+const account={email:'member@test.example',action:'post',allowed:false};
+assert.equal((await request('/admin/edit-access/accounts','PUT',account)).status,200);
+assert.equal((await session()).canSubmit,false);
+assert.equal((await request('/admin/edit-access/accounts','PUT',{...account,action:'admin',allowed:true})).status,200);
+assert.equal(promoted,account.email);
+for(let i=0;i<105;i++)await bucket.put('audit/'+String(i).padStart(16,'0')+'.json',JSON.stringify({id:String(i)}));
+const page=await (await request('/admin/audit')).json();
+assert.equal(page.events.length,100);
+const older=await (await request('/admin/audit?before='+encodeURIComponent(page.next))).json();
+assert.ok(older.events.length>0 && older.events.length<100);
+assert.equal(older.next,null);
+const backup={scope:'same-site',records:{'settings/reactions.json':{types:[{id:'like',label:'好き',icon:'♥',enabled:true}]}}};
+assert.equal((await request('/admin/restore-json','POST',{backup,expected:{}})).status,200);
+assert.equal((await request('/admin/restore-json','POST',{backup,expected:{}})).status,409);
+console.log('PASS event受付、投稿許可、管理者任命、連打制限、受賞、履歴ページ、JSON復元');

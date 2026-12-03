@@ -4,7 +4,7 @@ export function createReactionQueue({limit, state, send, acknowledge, changed, f
   const queues = new Map();
   function full(work) {
     const {batch = 0, until = 0} = state(work);
-    return until > Date.now() || (until ? 0 : batch) + (queues.get(work)?.length ?? 0) >= limit;
+    return until > Date.now() || (until ? 0 : batch) + (queues.get(work)?.length ?? 0) >= (typeof limit==='function'?limit():limit);
   }
   function pending(work, type) {
     return queues.get(work)?.filter(item => item === type).length ?? 0;

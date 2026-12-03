@@ -82,6 +82,7 @@ export async function loadEditAccounts(){
     };
     list.append(label);
   }
+  configurePosting(accounts);
   filterAccounts();
 }
 const form=document.querySelector('#edit-passwords-form');
@@ -101,3 +102,37 @@ form.onsubmit=async event=>{
     button.disabled=false;
   }
 };
+
+function configurePosting(accounts){
+  const picker=document.querySelector('#posting-account'),permission=document.querySelector('#post-permission');
+  const promote=document.querySelector('#promote-account'),error=document.querySelector('#admin-error');
+  const previous=picker.value;
+  picker.replaceChildren(...accounts.map(a=>new Option(a.email,a.email)));
+  if(accounts.some(a=>a.email===previous))picker.value=previous;
+  const selected=()=>accounts.find(a=>a.email===picker.value);
+  function refresh(){
+    const account=selected();
+    permission.checked=account?.postAllowed!==false && !!account;
+    permission.disabled=promote.disabled=!account||account.admin;
+  }
+  async function update(action,allowed){
+    const account=selected();
+    if(!account||account.admin)return;
+    permission.disabled=promote.disabled=picker.disabled=true;
+    const save=eventRequest(accountPath,{method:'PUT',body:JSON.stringify({email:account.email,action,allowed})});
+    pendingAccountSaves.add(save);
+    try{
+      await save;error.textContent='';
+      if(action==='post')account.postAllowed=allowed;
+      else account.admin=true;
+    }catch(reason){error.textContent=reason.message}
+    finally{pendingAccountSaves.delete(save);picker.disabled=false;refresh()}
+    if(action==='admin' && account.admin)await loadEditAccounts();
+  }
+  picker.onchange=refresh;
+  permission.onchange=()=>update('post',permission.checked);
+  promote.onclick=()=>{
+    if(confirm(picker.value+' をSPOOL全体のAdministratorに任命しますか？'))void update('admin',true);
+  };
+  refresh();
+}

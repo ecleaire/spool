@@ -49,12 +49,18 @@ export async function editSettings(request,bucket,actor,env,parse){
   if(!path.endsWith('/accounts')||!['GET','PUT'].includes(request.method))fail(404,'設定が見つかりません。');
   const accounts=await env.listEditAccounts();
   if(request.method==='GET'){
-    const rows=await Promise.all(accounts.map(async a=>({email:a.email,name:a.display_name,admin:a.is_admin,
+    const rows=await Promise.all(accounts.map(async a=>({email:a.email,name:a.display_name,admin:a.is_admin,postAllowed:a.is_admin||(await read(bucket,'edit-access/post/'+encodeURIComponent(a.email)+'.json',{allowed:true})).allowed,
       allowed:a.is_admin||await memberMayEdit(bucket,{role:'member',email:a.email})})));
     return Response.json({accounts:rows});
   }
-  const {email,allowed}=await parse(request,2048);
+  const {email,allowed,action="edit"}=await parse(request,2048);
   if(typeof allowed!=='boolean'||!accounts.some(a=>a.email===email&&!a.is_admin))fail(400,'変更できるアカウントを選んでください。');
-  await bucket.put(accountKey(email),JSON.stringify({allowed}));
+  if(action==='admin'){
+    if(!allowed)fail(400,'任命するアカウントを選んでください。');
+    await env.grantAdmin(email);
+  }else if(action==='post'){
+    await bucket.put('edit-access/post/'+encodeURIComponent(email)+'.json',JSON.stringify({allowed}));
+  }else if(action==='edit')await bucket.put(accountKey(email),JSON.stringify({allowed}));
+  else fail(400,"操作を確認してください。");
   return Response.json({saved:true});
 }

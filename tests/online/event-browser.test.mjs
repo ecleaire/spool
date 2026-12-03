@@ -352,7 +352,7 @@ try{
   await page.locator('#submission .dialog-footer .entry-checklist').evaluate(el=>{el.open=false;});
   const triangle='solid star\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid star';
   const png=await page.evaluate(()=>document.createElement('canvas').toDataURL().split(',')[1]);
-  assert.equal(await page.locator('#real-photo').evaluate(input=>input.required),true);
+  assert.equal(await page.locator('#real-photo').evaluate(input=>input.required),false);
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.required),false);
   const settingsToggle=page.locator('#entry-settings > summary');
   const thumbnailSource=page.getByLabel('作品一覧のサムネイル',{exact:true});
@@ -819,6 +819,14 @@ try{
       assert.ok(await fields.first().isEditable());
     }
     if(tab==='content'){
+      const rules=page.locator('#operations-form');
+      await rules.locator('..').locator('summary').click();
+      const winner=rules.locator('.winner-fields select').first();
+      await winner.selectOption(workId);
+      await rules.getByRole('button',{name:'設定を保存'}).click();
+      await rules.getByRole('status').filter({hasText:'保存しました'}).waitFor();
+      assert.match(await page.locator('.award-winner').first().textContent(),/STL test/);
+      await rules.locator('..').locator('summary').click();
       await page.setViewportSize({width:653,height:280});
       await page.locator('#start-live-edit').click();
       await page.locator('#live-editor-toggle').click();
@@ -1150,6 +1158,29 @@ try{
   await visitor.close();
   await checkPhoneGalleryLayouts(browser,origin);
   console.log('PASS fresh mobile guest deep link, published work, 3D model and both photos, hidden editing controls, thirteen saved taps per work and persisted count after reload.');
+  await page.goto(origin+'/spool/');
+  await page.getByRole('button',{name:'イベント'}).click();
+  await page.locator('.gallery-heading-actions [data-open-submission]').click();
+  await page.locator('#work-title').fill('撮影画像だけの作品');
+  await page.locator('#work-comment').fill('カメラで撮影');
+  await modelInput.setInputFiles(glossy);
+  await preview.waitFor();
+  await page.locator('#post-button').click();
+  await page.locator('#submission-error').filter({hasText:'実物写真かモデル画像'}).waitFor();
+  await page.getByRole('button',{name:'現在の表示を撮影してモデル画像に設定'}).click();
+  await page.waitForFunction(()=>document.querySelector('#model-photo').files.length===1);
+  const modelOnly=page.waitForResponse(r=>r.url().endsWith('/api/works')&&r.request().method()==='POST');
+  await page.locator('#post-button').click();
+  const onlyResponse=await modelOnly;
+  assert.equal(onlyResponse.status(),201);
+  const {work:onlyWork}=await onlyResponse.json();
+  assert.deepEqual(onlyWork.photoSlots,['image']);
+  await page.locator('#submission').waitFor({state:'hidden'});
+  await page.reload();
+  await galleryReady(page);
+  await page.locator('.work-card').filter({hasText:'撮影画像だけの作品'}).click();
+  assert.ok(await page.locator('[data-media=real]').isHidden());
+  assert.ok(await page.locator('[data-media=image]').isVisible());
   assert.deepEqual(errors,[]);
   console.log('PASS: direct guest visits, member-only entry from SPOOL, scoped API forwarding, gallery, submission dialog, multipart form, image and model reads under /spool/.');
 }finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(output,{recursive:true,force:true})}

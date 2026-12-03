@@ -987,3 +987,15 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
   overflow-wrap: anywhere;
 }
 #work-report-download { max-width: 100%; white-space: normal; }
+
+.capture-stage { position: relative; }
+.capture-stage #use-model-thumbnail { position: absolute; right: .65rem; bottom: .65rem; display: inline-flex; align-items: center; gap: .35em; min-height: 44px; background: white; }
+.capture-stage #submission-viewer[hidden] + button { display: none; }
+#operations-form fieldset, #operations-form .winner-fields { display:grid; gap:.7rem; min-width:0; }
+#operations-form label { display:grid; gap:.3rem; }
+#operations-form label:has([type=checkbox]) { display:block; }
+#operations-form :is(input:not([type=checkbox]),select), #posting-account { box-sizing:border-box; max-width:100%; min-height:44px; }
+.event-poster-hero { position:relative; }
+.event-poster-hero .custom-deadline { position:absolute; right:2%; bottom:3%; padding:.3em .75em; border-radius:.45em; color:#372207; background:#ffefca; font-weight:bold; }
+.event-poster-hero[data-updated-deadline]:not([data-custom-poster]) > img { display:none; }
+.event-poster-hero[data-updated-deadline]:not([data-custom-poster]) .ornament-poster { display:flex; }
