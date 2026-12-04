@@ -56,7 +56,7 @@
 <div class="dialog-head"><h2 id="bookingDialogTitle">印刷予約を登録</h2><button type="button" class="close" id="closeBooking" aria-label="予約画面を閉じる">×</button></div>
 <div class="booking-form-scroll"><section class="form-section" aria-labelledby="bookingWorkHeading"><div class="form-section-heading"><h3 id="bookingWorkHeading"><span class="booking-step">1</span> 作品情報</h3></div><div class="fields booking-work-fields">
 <label class="booking-name-label" for="bookingTitle"><span class="field-label">作品名 <small class="field-required">必須</small></span></label>
-<div class="booking-name-input" data-field-error-container><input id="bookingTitle" name="title" required maxlength="100" placeholder="例：キーホルダー" autocomplete="off"></div>
+<div class="booking-name-input" data-field-error-container><input id="bookingTitle" name="title" required pattern=".*\S.*" maxlength="100" placeholder="例：キーホルダー" autocomplete="off"></div>
 <label class="booking-creator-label" for="bookingCreator"><span class="field-label">製作者 <span class="field-optional">任意</span></span></label>
 <div class="booking-creator-input" data-field-error-container><input id="bookingCreator" name="creator" type="text" maxlength="100" placeholder="例：製作者名・アカウント名" autocomplete="off"></div>
 </div></section>

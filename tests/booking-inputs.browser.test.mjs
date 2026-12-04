@@ -9,7 +9,11 @@ try{for(const width of [1440,390,320]){
  const layout=await page.locator('#bookingColorChoices').evaluate(el=>{const style=getComputedStyle(el),r=el.getBoundingClientRect(),cards=[...el.children].map(x=>x.getBoundingClientRect());return {height:r.height,columns:style.gridTemplateColumns.split(' ').length,rows:new Set(cards.filter(x=>x.top<r.bottom&&x.bottom>r.top).map(x=>Math.round(x.top))).size,font:parseFloat(getComputedStyle(el.querySelector('strong')).fontSize)}});
  assert.ok(layout.height>=320,JSON.stringify(layout));assert.equal(layout.columns,width<761?1:3);assert.ok(layout.rows>=3);assert.ok(layout.font>=17);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  if(shots)await page.screenshot({path:shots+'/booking-materials-'+width+'.png'});
- if(!await page.locator('#bookingColorSearchDetails').evaluate(x=>x.open))await page.locator('#bookingColorSearchDetails>summary').click();await page.locator('#bookingColorSearch').fill('カラー 29');assert.equal(await page.locator('[data-booking-color]').count(),1);await page.locator('[data-booking-color]').click();assert.ok((await page.locator('#bookingColor').inputValue()).includes('カラー 29'));
+ if(!await page.locator('#bookingColorSearchDetails').evaluate(x=>x.open))await page.locator('#bookingColorSearchDetails>summary').click();await page.locator('#bookingColorSearch').fill('カラー 29');assert.equal(await page.locator('[data-booking-color]').count(),1);await page.locator('#bookingColorSearch').press('Enter');
+ assert.ok(await page.locator('[data-booking-color]').evaluate(button=>button===document.activeElement));
+ await page.keyboard.press('Enter');
+ assert.ok(await page.locator('[data-booking-color]').evaluate(button=>button===document.activeElement));
+ assert.ok((await page.locator('#bookingColor').inputValue()).includes('カラー 29'));
  const search=page.locator('#bookingColorSearch'),clear=page.locator('#bookingColorSearchClear');
  await search.fill('＃１２３４５６　ＰＬＡ');
  assert.equal(await page.locator('[data-booking-color]').count(),1);

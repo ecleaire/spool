@@ -24,6 +24,20 @@ try{for(const width of [1440,390,320]){
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.locator('#cancel').click();await page.locator(width>760?'#navBookings':'#showBookings').click();await page.locator('#addBooking').click();
  await page.locator('#bookingTagDetails>summary').click();
- const bookingDraft=page.locator('#bookingForm .tag-entry-input');await bookingDraft.fill('急ぎ');await bookingDraft.press('Enter');assert.equal(await bookingDraft.inputValue(),'');assert.equal(await page.locator('#bookingForm .selected-tag').count(),1);
+ const bookingDraft=page.locator('#bookingForm .tag-entry-input');await bookingDraft.fill('急ぎ');
+ await bookingDraft.dispatchEvent('keydown',{key:'Enter',keyCode:229,bubbles:true,cancelable:true});
+ assert.equal(await bookingDraft.inputValue(),'急ぎ');
+ assert.ok(await bookingDraft.evaluate(input=>input===document.activeElement));
+ await bookingDraft.press('Enter');assert.equal(await bookingDraft.inputValue(),'');assert.equal(await page.locator('#bookingForm .selected-tag').count(),1);
+ assert.ok(await bookingDraft.evaluate(input=>input===document.activeElement));
+ await page.locator('#bookingTitle').fill('　 ');
+ assert.equal(await page.locator('#bookingTitle').evaluate(input=>input.checkValidity()),false);
+ await page.locator('#bookingTitle').fill('試作');
+ await bookingDraft.fill('あ'.repeat(31));
+ await page.locator('#bookingTagDetails>summary').click();
+ await page.locator('#saveBookingButton').click();
+ assert.ok(await bookingDraft.isVisible());
+ assert.ok(await bookingDraft.evaluate(input=>input===document.activeElement));
+ assert.match(await page.locator('#bookingForm .tag-entry-error').innerText(),/30文字/);
  assert.deepEqual(errors,[]);await page.close();console.log('PASS '+width+'px: tag entry clears, chip removal, duplicate guard, submit draft, sorted display, reset and booking entry.');
 }}finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
