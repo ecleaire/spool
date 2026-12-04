@@ -24,7 +24,7 @@ dialog{border:1px solid #dde6d0;border-radius:21px;background:#fffefa;color:#344
 @media(max-width:760px){.fields input,.fields select,.fields textarea,.booking-files-field textarea{font-size:max(var(--spool-type-floor,16px),16px);min-height:45px}#bookingForm .fields{grid-template-columns:1fr;gap:20px}.fields label{font-size:max(var(--spool-type-floor,16px),12px)}#bookingForm .checkbox-label input{min-height:0}.booking-color-choice strong{font-size:max(var(--spool-type-floor,16px),13px)}.booking-color-choice small{font-size:max(var(--spool-type-floor,16px),10px)}.booking-color-search input{font-size:max(var(--spool-type-floor,16px),12px)}.booking-file-drop strong{font-size:max(var(--spool-type-floor,16px),12px)}.booking-file-drop small{font-size:max(var(--spool-type-floor,16px),9px)}.product h3{font-size:max(var(--spool-type-floor,16px),13px)}.toolbar select{font-size:max(var(--spool-type-floor,16px),11px)}.search input{font-size:max(var(--spool-type-floor,16px),12px)}.booking-selected-color{font-size:max(var(--spool-type-floor,16px),10px);line-height:1.9}.booking-pending-files strong{font-size:max(var(--spool-type-floor,16px),12px)}}
 
 #bookingForm .file-print-quantity {
-  display: inline-flex; align-items: center; gap: .4rem;
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem;
   margin: .3rem 0; font-size: .9rem; font-weight: 600;
 }
 #bookingForm .file-print-quantity input {
@@ -32,3 +32,5 @@ dialog{border:1px solid #dde6d0;border-radius:21px;background:#fffefa;color:#344
 }
 #bookingReferenceQuantities > div { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem 1rem; }
 #bookingReferenceQuantities > div > span { overflow-wrap: anywhere; }
+
+.file-print-quantity [data-file-estimate] { flex-basis: 100%; font-weight: normal; }

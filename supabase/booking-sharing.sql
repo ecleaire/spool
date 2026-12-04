@@ -82,7 +82,7 @@ begin
  if coalesce(b->>'registeredDate','') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(b->>'weekday','') not in ('月','火','水','木','金','土','日') or b->>'className' is null or b->>'className' not in ('','A2','A3','EX') or b->>'deadline' is null then return false;end if;
  date_value:=(b->>'registeredDate')::date;if to_char(date_value,'YYYY-MM-DD')<>b->>'registeredDate' then return false;end if;
  if b->>'deadline'<>'' and (b->>'deadline' !~ '^\d{4}-\d{2}-\d{2}$' or to_char((b->>'deadline')::date,'YYYY-MM-DD')<>b->>'deadline' or (b->>'deadline')::date<date_value) then return false;end if;
- if jsonb_typeof(b->'printMinutes') is distinct from 'number' or (b->>'printMinutes')::numeric not between 1 and 60000 or floor((b->>'printMinutes')::numeric)<>(b->>'printMinutes')::numeric then return false;end if;
+ if jsonb_typeof(b->'printMinutes') is distinct from 'number' or (b->>'printMinutes')::numeric not between 0 and 60000 or floor((b->>'printMinutes')::numeric)<>(b->>'printMinutes')::numeric then return false;end if;
  if b ? 'filamentUsage' and not public.spool_validate_filament_usage(b->'filamentUsage') then return false;end if;
  if b ? 'registeredTime' and (jsonb_typeof(b->'registeredTime')<>'string' or b->>'registeredTime' !~ '^([01]\d|2[0-3]):[0-5]\d$') then return false;end if;
  if b ? 'creator' and (jsonb_typeof(b->'creator')<>'string' or length(b->>'creator')>100) then return false;end if;

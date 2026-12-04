@@ -106,7 +106,7 @@ ergonomic.run('setPrintDuration(90)');assert.equal(duration.value,'1:30');
 ergonomic.get('#durationPlus').onclick();assert.equal(duration.value,'1:45');ergonomic.get('#durationMinus').onclick();assert.equal(duration.value,'1:30');
 ergonomic.run('setPrintDuration(1)');ergonomic.get('#durationMinus').onclick();assert.equal(duration.value,'0:01');
 ergonomic.run('setPrintDuration(60000)');ergonomic.get('#durationPlus').onclick();assert.equal(duration.value,'1000:00');
-duration.setCustomValidity('old error');ergonomic.run('openBooking()');assert.equal(duration.validationMessage,'');assert.equal(duration.value,'1:00');
+duration.setCustomValidity('old error');ergonomic.run('openBooking()');assert.equal(duration.validationMessage,'');assert.equal(duration.value,'');
 ergonomic.get('#bookingNoPreference').onclick();assert.equal(JSON.parse(ergonomic.get('#bookingColor').value).preference,'none');
 const random=ergonomic.run('chooseRandomBookingColor()');assert.equal(random.color,initialItem.color);assert.equal(JSON.parse(ergonomic.get('#bookingColor').value).preference,'random');
 assert.equal(ergonomic.run('isTranslucentFilament({variant:"PLA Translucent"})'),true);assert.equal(ergonomic.run('isTranslucentFilament({variant:"PLA Matte"})'),false);

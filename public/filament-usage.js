@@ -3,6 +3,7 @@ let bookingUsageMetadata=null,bookingUsageSource=null;
 function filamentUsageLabel(value){if(!value)return '';return [value.grams!==null?value.grams.toLocaleString('ja-JP',{maximumFractionDigits:3})+' g':'',value.millimeters!==null?(value.millimeters/1000).toLocaleString('ja-JP',{maximumFractionDigits:3})+' m':''].filter(Boolean).join(' / ')}
 function bookingFilamentUsageMarkup(booking){const plates=booking.filamentUsage?.plates||[],summary=printProgressSummary(booking);return (plates.length?'<span class="booking-plates-summary">必要印刷回数 '+plates.length+'回</span>':'')+(summary.total?'<span class="booking-progress-summary" data-progress-state="'+summary.status+'">作業：'+summary.status+' · '+summary.done+' / '+summary.total+'モデル完了</span>':'')+(booking.filamentUsage&&(filamentUsageLabel(booking.filamentUsage)||booking.filamentUsage.filaments?.some(f=>f.grams!==null||f.millimeters!==null))?'<span class="booking-usage-summary">推定消費量 '+esc(filamentUsageLabel(booking.filamentUsage)||'色別内訳あり')+'</span>':'')}
 function renderBookingUsage(){
+ refreshQuantityEstimates();
  const plates=bookingUsageMetadata?.plates||[];$('#bookingUsagePlateSummary').hidden=!plates.length;$('#bookingUsagePlateSummary').textContent='必要印刷回数 '+plates.length+'回（選択したプレートを各1回）';$('#bookingUsageResetPlates').hidden=!plates.length;
  $('#bookingUsageRows').innerHTML=(bookingUsageMetadata?.filaments||[]).map(f=>'<span>'+(f.color?'<i class="booking-color-chip" style="background:'+esc(f.color)+'" aria-hidden="true"></i>':'')+'<span>'+esc([f.type,f.color].filter(Boolean).join(' ')||'色の記録なし')+'</span><strong>'+esc(filamentUsageLabel(f)||'消費量未取得')+'</strong></span>').join('');
 }
@@ -46,7 +47,8 @@ async function readSavedPrintData(id){
    const usage=prunePrintProgress({...merged.filamentUsage,...(current.filamentUsage?.memo?{memo:current.filamentUsage.memo}:{}),...(current.filamentUsage?.colorProgress?{colorProgress:current.filamentUsage.colorProgress}:{}),...(current.filamentUsage?.fileQuantities?{fileQuantities:current.filamentUsage.fileQuantities}:{}),...(current.filamentUsage?.progress?{progress:current.filamentUsage.progress}:{})},current),old=current.filamentUsage,oldPlates=old?.plates||[];
    const total=key=>oldPlates.length&&oldPlates.every(p=>p[key]!==null)?oldPlates.reduce((n,p)=>n+p[key],0):null;
    let printMinutes=merged.seconds?Math.ceil(merged.seconds/60):current.printMinutes;
-   if(total('seconds')!==null&&current.printMinutes!==Math.ceil(total('seconds')/60)){printMinutes=current.printMinutes;held.push('手入力の印刷時間');}
+   if(current.filamentUsage?.timeSource==='manual'||(current.printMinutes&&total('seconds')!==null&&current.printMinutes!==Math.ceil(total('seconds')/60))){printMinutes=current.printMinutes;held.push('手入力の印刷時間');}
+   if(printMinutes)usage.timeSource=held.length?'manual':merged.seconds?'file':old?.timeSource||'saved';
    for(const key of ['grams','millimeters'])if(oldPlates.length&&total(key)!==null&&(old[key]===null||Math.abs(old[key]-total(key))>0.0005)){usage[key]=old[key];if(key==='grams')usage.filaments=[];held.push(key==='grams'?'手入力の使用量（g）':'手入力の使用量（m）');}
    const aggregate=usage.progress?.length?printGroupStatus({units:bookingPrintUnits({...current,printStatus:'印刷予定',filamentUsage:usage})}):null;return {filamentUsage:usage,printMinutes,...(aggregate&&current.printStatus!=='印刷済み'?{printStatus:aggregate==='印刷済み'?'印刷途中':aggregate}:{})};
   },baseline);
@@ -64,11 +66,11 @@ function refreshBookingUsageAfterRemoval(ids){
  if(!bookingUsageMetadata)return;
  const changeBefore=bookingImportChangeSnapshot();
  const before=bookingUsageMetadata,old=before.plates||[],total=key=>old.length&&old.every(p=>p[key]!==null)?old.reduce((n,p)=>n+p[key],0):null;
- const duration=$('#bookingForm').elements.namedItem('printDuration'),seconds=total('seconds'),keepTime=seconds!==null&&parsePrintDuration(duration.value)!==Math.max(1,Math.ceil(seconds/60));
+ const duration=$('#bookingForm').elements.namedItem('printDuration'),seconds=total('seconds'),keepTime=bookingDurationSource==='manual'||(seconds!==null&&parsePrintDuration(duration.value)!==Math.max(1,Math.ceil(seconds/60)));
  const rawGrams=String($('#bookingFilamentGrams').value||''),rawMeters=String($('#bookingFilamentMeters').value||''),expectedGrams=total('grams'),expectedMm=total('millimeters');
  const keepGrams=expectedGrams===null?rawGrams!=='':rawGrams===''||Math.abs(Number(rawGrams)-expectedGrams)>0.0005,keepMeters=expectedMm===null?rawMeters!=='':rawMeters===''||Math.abs(Number(rawMeters)*1000-expectedMm)>0.0005;
  const book={attachments:bookingAttachments.concat(bookingPendingFiles.map(f=>({id:bookingPendingId(f),name:f.name}))),files:String($('#bookingForm').elements.namedItem('files').value||'').split(/\r?\n/)},usage=removePrintAttachments(before,ids,book);
  if(usage){if(keepGrams)usage.grams=rawGrams?Number(rawGrams):null;if(keepMeters)usage.millimeters=rawMeters?Number(rawMeters)*1000:null;if(keepTime)delete usage.missingPrintData;}
- setBookingFilamentUsage(usage);if(!keepTime){if(usage?.plates?.length&&usage.plates.every(p=>p.seconds!==null))setPrintDuration(Math.max(1,Math.ceil(usage.plates.reduce((n,p)=>n+p.seconds,0)/60)));else if(usage?.missingPrintData)duration.value='';}showBookingImportChanges(changeBefore,[...(keepTime?['手入力の印刷時間']:[]),...(keepGrams?['手入力の使用量（g）']:[]),...(keepMeters?['手入力の使用量（m）']:[])]);
+ setBookingFilamentUsage(usage);if(!keepTime){if(usage?.plates?.length&&usage.plates.every(p=>p.seconds!==null))setPrintDuration(Math.max(1,Math.ceil(usage.plates.reduce((n,p)=>n+p.seconds,0)/60)),'file');else if(usage?.missingPrintData||bookingDurationSource==='file'){duration.value='';bookingDurationSource='';updateBookingTimeSource();}}showBookingImportChanges(changeBefore,[...(keepTime?['手入力の印刷時間']:[]),...(keepGrams?['手入力の使用量（g）']:[]),...(keepMeters?['手入力の使用量（m）']:[])]);
 }
 const progressDurationInput=$('#bookingForm').elements.namedItem('printDuration'),progressDurationHandler=progressDurationInput.oninput;progressDurationInput.oninput=function(){if(bookingUsageMetadata?.missingPrintData)delete bookingUsageMetadata.missingPrintData;return progressDurationHandler?.call(this)};

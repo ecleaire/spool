@@ -57,7 +57,7 @@ try{for(const width of [1440,820,390,320]){
  // Reopening the native chooser and selecting the same filename must still work.
  await choose([file('one.stl')]);assert.match(await page.locator('#bookingFileCount').innerText(),/1件保存待ち/);await page.locator('#saveBookingButton').click();assert.match(await page.locator('#bookingError').innerText(),/希望色/);
  await page.locator('#bookingColorSearchDetails>summary').click();assert.equal(await page.locator('#bookingColorSearch').isVisible(),true);await page.locator('#bookingColorSearchDetails>summary').click();await page.locator('#bookingNoPreference').click();assert.match(await nextColor.innerText(),/確認・変更/);
- await page.locator('#bookingExtraDetails>summary').click();await page.locator('[name=printDuration]').fill('');await page.locator('#bookingExtraDetails>summary').click();await page.locator('#saveBookingButton').click();assert.equal(await page.locator('#bookingExtraDetails').evaluate(el=>el.open),true);
+ await page.locator('#bookingExtraDetails>summary').click();await page.locator('[name=printDuration]').fill('1:99');await page.locator('#bookingExtraDetails>summary').click();await page.locator('#saveBookingButton').click();assert.equal(await page.locator('#bookingExtraDetails').evaluate(el=>el.open),true);
  await page.locator('[name=printDuration]').fill('1:30');await page.locator('[name=printDuration]').press('Tab');await page.locator('#bookingExtraDetails>summary').click();await page.locator('#saveBookingButton').click();await page.locator('#bookingDialog').waitFor({state:'hidden'});
  const saved=await page.evaluate(()=>reservations[0]);assert.equal(saved.weekday,'金');assert.equal(saved.printMinutes,90);assert.equal(saved.attachments.length,1);assert.equal(saved.colorPreference,'none');assert.equal(saved.files[0],'箱の中に保管');await page.evaluate(()=>{reservations[0].weekday='月';renderBookings();openBooking(reservations[0].id)});assert.equal(await page.locator('[name=weekday]').inputValue(),'金');assert.equal(await page.locator('#bookingRows .booking-weekday').innerText(),'金曜日');assert.equal(await page.locator('#bookingCards .booking-card-weekday').innerText(),'金曜日');assert.deepEqual(errors,[]);
  await page.locator('#cancelBooking').click();
@@ -84,6 +84,7 @@ try{for(const width of [1440,820,390,320]){
  await page.locator('#bookingDialog').waitFor({state:'hidden'});
  const pending=await page.evaluate(()=>reservations.find(r=>r.title==='モデル準備中'));
  assert.deepEqual(pending.attachments,[]);
+ assert.equal(pending.printMinutes,0);
  assert.deepEqual(pending.files,width===390?['データは後日追加']:[]);
  // Equal registration dates keep the most recently added reservation first, even with a later deadline.
  await page.evaluate(()=>{

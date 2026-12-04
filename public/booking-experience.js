@@ -44,7 +44,17 @@ function missingBookingDraftFiles(){const present=new Set([...bookingAttachments
 function bookingDraftFileSnapshot(){return [...bookingPendingFiles.map(f=>({id:bookingPendingId(f),name:f.name,size:f.size,lastModified:Number.isFinite(f.lastModified)?f.lastModified:null})),...missingBookingDraftFiles()].filter((f,i,a)=>a.findIndex(x=>x.id===f.id)===i)}
 window.spoolBookingPendingRendered=()=>{
  const missing=missingBookingDraftFiles();if(!missing.length)return;
- $('#bookingPendingFiles').insertAdjacentHTML('beforeend',missing.map(f=>'<li class="booking-draft-missing-file"><span><strong>'+esc(f.name)+'</strong><small>再追加が必要です（下書きにファイル本体は保存されていません）</small></span><button type="button" data-remove-draft-file="'+esc(f.id)+'" aria-label="'+esc(f.name)+'の再追加待ちを取り消す">取り消す</button></li>').join(''));
+ $('#bookingPendingFiles').insertAdjacentHTML('beforeend',missing.map(f=>'<li class="booking-draft-missing-file"><span><strong>'+esc(f.name)+'</strong><small>再追加が必要です（下書きにファイル本体は保存されていません）</small></span><button type="button" data-repick-draft-file="'+esc(f.id)+'">選び直す</button><button type="button" data-remove-draft-file="'+esc(f.id)+'" aria-label="'+esc(f.name)+'の再追加待ちを取り消す">取り消す</button></li>').join(''));
+ $$('[data-repick-draft-file]').forEach(button=>button.onclick=()=>{
+  const expected=missing.find(file=>file.id===button.dataset.repickDraftFile);
+  const picker=document.createElement('input');picker.type='file';picker.accept=$('#bookingFileInput').accept;
+  picker.onchange=()=>{
+   const file=picker.files[0];if(!file)return;
+   if(file.name!==expected.name||(expected.size!==null&&expected.size!==file.size)){showBookingFileIssue('「'+expected.name+'」と同じファイルを選んでください。');return}
+   bookingPendingIds.set(file,expected.id);stageBookingFiles([file]);
+  };
+  picker.click();
+ });
  $$('[data-remove-draft-file]').forEach(button=>button.onclick=()=>{const id=button.dataset.removeDraftFile;bookingDraftPendingInfo=bookingDraftPendingInfo.filter(f=>f.id!==id);bookingModelColors=bookingModelColors.filter(c=>c.kind!=='attachment'||c.id!==id);renderBookingPendingFiles();persistBookingDraft();$('#bookingDraftStatus').textContent='再追加待ちの情報を取り消しました。保存済みファイルは削除していません。'});
 };
 window.spoolBookingBeforeSave=()=>{const missing=missingBookingDraftFiles();if(!missing.length)return true;$('#bookingError').textContent=missing.length+'件の添付が再追加待ちです。ファイルを追加するか、不要な待ち情報を取り消してください。';$('#bookingPendingFiles').scrollIntoView?.({block:'center'});return false};
@@ -54,7 +64,7 @@ window.spoolBookingFilesCommitted=(files,uploaded)=>{
 function bookingDraftForm(){
  const candidates=bookingModelCandidates().concat(missingBookingDraftFiles().map(f=>({kind:'attachment',id:f.id})));
  const fileQuantities=bookingFileQuantities.filter(q=>Number.isSafeInteger(q.quantity)&&q.quantity>1&&candidates.some(f=>f.kind===q.kind&&f.id===q.id));
- return {fileQuantities:structuredClone(fileQuantities),filamentUsage:bookingFilamentUsageSnapshot(),fields:Object.fromEntries(bookingDraftFields.map(name=>[name,String($('#bookingForm').elements.namedItem(name).value||'')])),unknownDeadline:$('#bookingDeadlineUnknown').checked,autoDeadline:bookingAutoDeadline!==null,modelColors:structuredClone(bookingModelColors),attachmentIds:bookingAttachments.map(x=>x.id),savedAttachments:bookingAttachments.map(f=>({id:f.id,name:f.name,size:f.size,kind:f.kind})),pendingFiles:bookingDraftFileSnapshot(),pendingNames:bookingDraftFileSnapshot().map(f=>f.name)}}
+ return {timeSource:bookingDurationSource,fileQuantities:structuredClone(fileQuantities),filamentUsage:bookingFilamentUsageSnapshot(),fields:Object.fromEntries(bookingDraftFields.map(name=>[name,String($('#bookingForm').elements.namedItem(name).value||'')])),unknownDeadline:$('#bookingDeadlineUnknown').checked,autoDeadline:bookingAutoDeadline!==null,modelColors:structuredClone(bookingModelColors),attachmentIds:bookingAttachments.map(x=>x.id),savedAttachments:bookingAttachments.map(f=>({id:f.id,name:f.name,size:f.size,kind:f.kind})),pendingFiles:bookingDraftFileSnapshot(),pendingNames:bookingDraftFileSnapshot().map(f=>f.name)}}
 function bookingDraftSignature(booking){if(!booking)return null;const {attachments,...data}=booking;delete data._sharedBookingSource;return JSON.stringify({...data,attachments:(attachments||[]).map(x=>({id:x.id,name:x.name,size:x.size}))})}
 function persistBookingDraft(){
  clearTimeout(bookingDraftTimer);if(!bookingDraftScope||bookingDraftSlot===null||bookingSaving)return;
@@ -100,6 +110,7 @@ $('#bookingDraftRestore').onclick=()=>{
  openBooking(original?.id);if(!$('#bookingDialog').open||bookingExperienceKey(c)!==bookingExperienceKey())return;
  let invalidColor=false;for(const name of bookingDraftFields){const value=data.fields?.[name];if(name==='desiredColor'&&value&&!validBookingDraftColor(value)){invalidColor=true;continue;}if(typeof value==='string'&&value.length<=22000)$('#bookingForm').elements.namedItem(name).value=value;}
  setBookingFilamentUsage(validFilamentUsage(data.filamentUsage)?data.filamentUsage:null);for(const name of ['filamentGrams','filamentMeters'])if(typeof data.fields?.[name]==='string')$('#bookingForm').elements.namedItem(name).value=data.fields[name];$('#bookingUsageDetails').open=!!data.filamentUsage;$('#bookingDeadlineUnknown').checked=!!data.unknownDeadline;updateBookingDeadline();const dates=$('#bookingForm').elements;bookingAutoDeadline=!bookingEditId&&data.autoDeadline!==false&&dates.namedItem('deadline').value===bookingDefaultDeadline(dates.namedItem('registeredDate').value)?dates.namedItem('deadline').value:null;
+ bookingDurationSource=['file','manual','saved'].includes(data.timeSource)?data.timeSource:'saved';updateBookingTimeSource();updateBookingWeekday();
  bookingAttachments=(original?.attachments||[]).filter(x=>data.attachmentIds?.includes(x.id));bookingPendingFiles=[];if(validFileQuantities(data.fileQuantities))bookingFileQuantities=structuredClone(data.fileQuantities);bookingModelColors=validBookingModelColors(data.modelColors)?structuredClone(data.modelColors):[];
  const pending=normalizeBookingDraftFiles(data.pendingFiles),orphaned=normalizeBookingDraftFiles(Array.isArray(data.savedAttachments)?data.savedAttachments.filter(f=>!bookingAttachments.some(a=>a.id===f?.id)):[]);
  const legacyPending=!Array.isArray(data.pendingFiles)&&data.pendingNames.length>0;
