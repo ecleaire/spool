@@ -26,13 +26,16 @@ try{for(const width of [320,390,1440]){
  await choice('クリアレッド').click();await choice('ブルー').click();assert.equal(await page.locator('[data-booking-color][aria-pressed=true]').count(),2);
  if(!await page.locator('#bookingColorSearchDetails').evaluate(x=>x.open))await page.locator('#bookingColorSearchDetails>summary').click();await page.locator('#bookingColorSearch').fill('クリア');assert.equal(await page.locator('[data-booking-color][aria-pressed=true]').count(),1);if(!await page.locator('#bookingColorSearchDetails').evaluate(x=>x.open))await page.locator('#bookingColorSearchDetails>summary').click();await page.locator('#bookingColorSearch').fill('');assert.equal(await page.locator('[data-booking-color][aria-pressed=true]').count(),2);
  await page.locator('#bookingColorSearch').fill('クリア');
- await page.getByRole('button',{name:/ブルー.*を外す/}).click();
+ const blueLabel=page.getByRole('button',{name:/ブルー.*を外す/});
+ assert.ok(!(await blueLabel.innerText()).includes('×'));
+ await blueLabel.locator('span').click();
  assert.equal(await page.locator('#bookingColorSearch').inputValue(),'クリア');
  await page.locator('#bookingColorSearchClear').click();assert.equal(await page.locator('[data-booking-color][aria-pressed=true]').count(),1);await choice('ブルー').click();await addBookingReference(page);await page.locator('#saveBookingButton').click();await page.locator('#bookingDialog').waitFor({state:'hidden'});
  const saved=await page.evaluate(()=>reservations[0]);assert.equal(saved.filamentUsage.memo,'試作 <A>\n２行目');assert.equal(saved.requestedFilaments.length,2);assert.match(saved.desiredColor,/クリアレッド.*ブルー/);assert.equal(saved.requestedFilaments[0].translucent,true);assert.equal(saved.requestedFilaments[1].translucent,false);
  const colors=page.locator(width<761?'#bookingCards .booking-color-samples':'#bookingRows .booking-color-samples');assert.equal(await colors.locator('i').count(),2);assert.equal(await colors.locator('.swatch-translucent').count(),1);
  await page.reload();await page.evaluate(id=>{showBookingView(true);openBooking(id)},saved.id);assert.equal(await page.locator('[data-booking-color][aria-pressed=true]').count(),2);
  await page.locator('#bookingNoPreference').click();assert.equal(await page.locator('[data-booking-color][aria-pressed=true]').count(),0);await page.locator('#bookingRandom').click();assert.equal(await page.locator('[data-booking-color][aria-pressed=true]').count(),1);
+ await page.locator('#bookingSelectedColor button span').click();assert.equal(await page.locator('#bookingColor').inputValue(),'');
  await page.evaluate(()=>{items=items.filter(x=>x.id==='blue');renderBookingColors()});await page.locator('#cancelBooking').click();await page.evaluate(id=>openBooking(id),saved.id);assert.equal(await page.locator('[data-booking-color][aria-pressed=true]').count(),2,'removed library colors remain editable');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);await page.close();console.log('PASS '+width+'px: multiple colors, toggle/search, save/reload, individual transparency, no-preference/random and missing stock preservation.');
 }}finally{await browser.close();await new Promise(r=>server.close(r))}

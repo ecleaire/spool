@@ -278,23 +278,27 @@ function renderBookingColors(current=reservations.find(x=>x.id===bookingEditId))
 });$('#bookingRandom').disabled=!bookingColors(null).flatMap(x=>x[1]).length;renderSelectedBookingColors(chosen,preference);}
 function renderSelectedBookingColors(chosen,preference){
  const summary=$('#bookingSelectedColor');
- if(chosen && preference==='specified'){
+ if(chosen && preference!=='none'){
   const colors=bookingSelectedColors(chosen);
-  summary.innerHTML='<strong>選択中</strong>'+colors.map((color,index)=>{
+  summary.innerHTML='<strong>'+(preference==='random'?'ランダムで選択':'選択中')+'</strong><small>色名を押して解除</small>'+colors.map((color,index)=>{
    const name=bookingFilamentName(color);
-   return '<button type="button" class="selected-booking-color" data-remove-booking-color="'+index+'" aria-label="'+esc(name+'を外す')+'"><i class="'+swatchClass(color)+'" style="'+swatchStyle(color,color.color)+'" aria-hidden="true"></i><span>'+esc(name)+'</span><span aria-hidden="true">×</span></button>';
+   return '<button type="button" class="selected-booking-color" data-remove-booking-color="'+index+'" aria-label="'+esc(name+'を外す')+'"><i class="'+swatchClass(color)+'" style="'+swatchStyle(color,color.color)+'" aria-hidden="true"></i><span>'+esc(name)+'</span></button>';
   }).join('');
   for(const button of $$('[data-remove-booking-color]')){
    button.onclick=()=>{
     const index=Number(button.dataset.removeBookingColor);
-    toggleBookingColor(colors[index]);
+    if(preference==='random'){
+     $('#bookingColor').value='';
+     clearBookingColorError();
+     renderBookingColors();
+    }else toggleBookingColor(colors[index]);
     const remaining=$$('[data-remove-booking-color]');
     (remaining[Math.min(index,remaining.length-1)]||$('#bookingNoPreference')).focus({preventScroll:true});
    };
   }
   return;
  }
- summary.innerHTML=chosen?'<strong>選択中</strong>'+bookingColorSwatches({requestedFilaments:chosen.filaments,color:chosen.color,colorPreference:preference,colorTranslucent:chosen.translucent,desiredColor:chosen.name})+'<span>'+(preference==='random'?'<b>ランダムで選択</b> ':'')+(preference==='none'?'希望なし（色を指定しません）':esc(bookingColorSummary(chosen.name,chosen.color,chosen.filaments)))+'</span>':'未選択 · 色を指定しない場合は「希望なし」を選んでください。'}
+ summary.innerHTML=chosen?'<strong>選択中</strong>'+bookingColorSwatches({requestedFilaments:chosen.filaments,color:chosen.color,colorPreference:preference,colorTranslucent:chosen.translucent,desiredColor:chosen.name})+'<span>'+'希望なし（色を指定しません）'+'</span>':'未選択 · 色を指定しない場合は「希望なし」を選んでください。'}
 $('#bookingNoPreference').onclick=()=>{setBookingColorChoice({name:'希望なし',color:'#D7DFDA'},'none');$('#bookingError').textContent=''};$('#bookingRandom').onclick=chooseRandomBookingColor;
 $$('[data-family-color]').forEach(button=>button.onclick=()=>toggleBookingColor({name:button.textContent,color:button.dataset.familyColor}));
 function updateBookingDeadline(){const f=$('#bookingForm').elements,unknown=$('#bookingDeadlineUnknown').checked;f.namedItem('deadline').disabled=unknown;f.namedItem('deadline').required=!unknown;updateBookingWeekday()}
