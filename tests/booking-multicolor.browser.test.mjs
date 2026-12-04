@@ -9,7 +9,10 @@ try{for(const width of [320,390,1440]){
  await page.addInitScript(()=>{if(!localStorage.getItem('spool-inventory-v1'))localStorage.setItem('spool-inventory-v1',JSON.stringify([{id:'red',name:'PLA Translucent',brand:'ELEGOO',material:'PLA',colorName:'半透明レッド',color:'#DD2255',remaining:800,capacity:1000,image:''},{id:'blue',name:'PLA',brand:'ELEGOO',material:'PLA',colorName:'ブルー',color:'#2244DD',remaining:800,capacity:1000,image:''}]))});
  await page.goto('http://127.0.0.1:'+server.address().port);assert.match(await page.locator('#items').innerText(),/クリア/);
  await page.evaluate(()=>{showBookingView(true);openBooking()});await page.locator('#bookingForm [name=title]').fill('複数色のキーホルダー');
- const memo=page.locator('[name=bookingMemo]');assert.ok(await memo.isHidden());await page.locator('#bookingExtraDetails>summary').click();
+ const memo=page.locator('[name=bookingMemo]');assert.ok(await memo.isHidden());
+ assert.equal(await page.locator('#bookingTagDetails + #bookingExtraDetails > summary').innerText(),'印刷条件');
+ await page.locator('#bookingTagDetails>summary').click();
+ assert.equal(await page.locator('#bookingExtraDetails').evaluate(el=>el.open),false);
  await memo.fill('試作 <A>\n２行目');
  await page.locator('#saveBookingButton').click();
  assert.match(await page.locator('#bookingError').innerText(),/希望色/);

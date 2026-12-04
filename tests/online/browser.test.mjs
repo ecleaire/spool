@@ -96,7 +96,7 @@ try{
  await authenticated.locator('#bookingRandom').click();assert.equal(JSON.parse(await authenticated.locator('#bookingColor').inputValue()).preference,'random');
  assert.equal(await authenticated.locator('[data-booking-color]').count(),3);
  await authenticated.locator('[data-booking-color]').first().click();
- if(!await authenticated.locator('#bookingExtraDetails').evaluate(x=>x.open))await authenticated.locator('#bookingExtraDetails>summary').click();await authenticated.locator('#bookingTagDetails summary').click();await authenticated.locator('#bookingForm .tag-entry-input').fill('授業, 急ぎ');await authenticated.locator('#bookingFileDetails>summary').click();await authenticated.locator('#bookingFileInput').setInputFiles({name:'stand.stl',mimeType:'application/octet-stream',buffer:Buffer.from('solid stand\nendsolid stand')});
+ await authenticated.locator('#bookingTagDetails summary').click();await authenticated.locator('#bookingForm .tag-entry-input').fill('授業, 急ぎ');await authenticated.locator('#bookingFileDetails>summary').click();await authenticated.locator('#bookingFileInput').setInputFiles({name:'stand.stl',mimeType:'application/octet-stream',buffer:Buffer.from('solid stand\nendsolid stand')});
  assert.equal(await authenticated.locator('#bookingPendingFiles li').count(),1);
  await authenticated.setViewportSize({width:390,height:844});
  assert.equal(await authenticated.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

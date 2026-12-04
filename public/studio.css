@@ -184,8 +184,7 @@ body.simple-workspace .booking-duration-control{background:#f2f7ea;border:1px so
 body.simple-workspace .tag-suggestions button{border-radius:6px;background:#fff;border:1px solid #d6e0c9;color:#6d8356;font-size:max(var(--spool-type-floor,16px),12px)}
 body.simple-workspace .tag-suggestions button[aria-pressed=true]{background:#e8f1dd;color:#4b7030;border-color:#819e61}
 body.simple-workspace #filamentTagDetails .tag-input-field{border:0;background:transparent;padding:0;margin:12px 14px}
-body.simple-workspace #filamentTagDetails .tag-suggestions,body.simple-workspace #bookingTagDetails .tag-suggestions{margin:12px 14px 16px}
-body.simple-workspace #bookingTagDetails>label{padding:12px 14px}
+body.simple-workspace #filamentTagDetails .tag-suggestions{margin:12px 14px 16px}
 body.simple-workspace .workspace-footer{border-color:#e0e4d8;margin-top:24px;padding-top:16px;color:#80916d}
 body.simple-workspace .workspace-footer summary{font-size:max(var(--spool-type-floor,16px),11px)}
 

@@ -23,7 +23,7 @@ try{for(const width of [1440,390,320]){
  await page.locator('#add').click();await page.locator('#editorProduct').selectOption('bambu-basic');assert.equal(await draft.inputValue(),'');assert.equal(await page.locator('#form .selected-tag').count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.locator('#cancel').click();await page.locator(width>760?'#navBookings':'#showBookings').click();await page.locator('#addBooking').click();
- await page.locator('#bookingExtraDetails>summary').click();await page.locator('#bookingTagDetails>summary').click();
+ await page.locator('#bookingTagDetails>summary').click();
  const bookingDraft=page.locator('#bookingForm .tag-entry-input');await bookingDraft.fill('急ぎ');await bookingDraft.press('Enter');assert.equal(await bookingDraft.inputValue(),'');assert.equal(await page.locator('#bookingForm .selected-tag').count(),1);
  assert.deepEqual(errors,[]);await page.close();console.log('PASS '+width+'px: tag entry clears, chip removal, duplicate guard, submit draft, sorted display, reset and booking entry.');
 }}finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
