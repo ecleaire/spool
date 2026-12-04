@@ -320,7 +320,7 @@ function updateBookingFileFeedback(){
   const latest=files[files.length-1];
   $('#bookingImportPick').classList.toggle('has-files',count>0);
   $('#bookingPickTitle').textContent=latest?latest.name+(files.length>1?'　ほか'+(files.length-1)+'件':''):'ファイルを選択、またはここにドロップ';
-  $('#bookingPickHint').textContent=pending?'選択済み · 「予約を保存」で添付します。さらに追加できます。':count?'保存済み · クリックまたはドロップで追加':'3MF・G-codeから印刷時間や色を読み取ります';
+  $('#bookingPickHint').textContent=pending?'選択済み · 「予約を保存」で添付します。さらに追加できます。':count?'保存済み · クリックまたはドロップで追加':'3MF・G-codeに記録された印刷時間や色を自動入力します';
   const references=$('#bookingForm').elements.namedItem('files').value.split(/\r?\n/).map(line=>line.trim()).filter(validBookingReference);
   const hasFile=count>0||references.some(validBookingFile);
   $('#bookingGoColor').hidden=!hasFile;
@@ -355,7 +355,7 @@ async function deleteBookingContent(fileId=null){
  finally{bookingSaving=false;$('#bookingSavingDialog').close();$('#bookingSavingTitle').textContent='予約保存中';if($('#bookingDialog').open)$('#closeBooking').focus();}
 }
 function selectableBookingFiles(){return [...(canDeleteBookingContent(true)?bookingAttachments.map(f=>({key:'s:'+f.id,id:f.id,name:f.name,saved:true})):[]),...bookingPendingFiles.map(f=>({key:'p:'+bookingPendingId(f),id:bookingPendingId(f),name:f.name,saved:false}))]}
-function updateBookingFileSelection(){const files=selectableBookingFiles(),keys=new Set(files.map(f=>f.key));for(const key of bookingFileSelection)if(!keys.has(key))bookingFileSelection.delete(key);$('#bookingFileBatchTools').hidden=!bookingFileSelection.size;$('#bookingFileSelectedCount').textContent=bookingFileSelection.size+'件選択';$('#bookingFilesSelectAll').disabled=bookingSaving||bookingFileSelection.size===files.length;$('#bookingFilesClear').disabled=$('#bookingFilesDelete').disabled=bookingSaving;for(const input of $$('[data-booking-file-select]')){input.checked=bookingFileSelection.has(input.dataset.bookingFileSelect);input.disabled=bookingSaving||!keys.has(input.dataset.bookingFileSelect)}}
+function updateBookingFileSelection(){const files=selectableBookingFiles(),keys=new Set(files.map(f=>f.key));for(const key of bookingFileSelection)if(!keys.has(key))bookingFileSelection.delete(key);$('#bookingFileBatchTools').hidden=!bookingFileSelection.size;$('#bookingFileSelectedCount').textContent=bookingFileSelection.size+'件選択';$('#bookingFilesSelectAll').disabled=bookingSaving||bookingFileSelection.size===files.length;const includesSaved=files.some(f=>f.saved&&bookingFileSelection.has(f.key));$('#bookingFilesDelete').textContent=includesSaved?'選択したファイルを予約から削除':'選択したファイルの追加を取り消す';$('#bookingFilesClear').disabled=$('#bookingFilesDelete').disabled=bookingSaving;for(const input of $$('[data-booking-file-select]')){input.checked=bookingFileSelection.has(input.dataset.bookingFileSelect);input.disabled=bookingSaving||!keys.has(input.dataset.bookingFileSelect)}}
 window.spoolRefreshBookingFileSelection=updateBookingFileSelection;
 function bookingFileSelectMarkup(key,name,allowed){return allowed&&selectableBookingFiles().length>=2?'<label class="booking-file-select"><input type="checkbox" data-booking-file-select="'+esc(key)+'" aria-label="'+esc(name)+'を選択"><span class="sr-only">'+esc(name)+'を選択</span></label>':'<span class="file-item-mark">▧</span>'}
 async function deleteSelectedBookingFiles(){

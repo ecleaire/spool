@@ -1870,3 +1870,5 @@ body.simple-workspace #bookingDialog .booking-options-section > details:last-chi
   text-align:start;
 }
 #bookingDialog .selected-booking-color span { min-width:0; overflow-wrap:anywhere; }
+
+#bookingDialog .duration-presets > small { grid-column:1 / -1; align-self:center; }

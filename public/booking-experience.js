@@ -68,7 +68,7 @@ function persistBookingDraft(){
   }
   return;
  }
- try{const savedDraft=bookingDraftStore.save(bookingDraftScope,bookingDraftSlot,{...data,bookingId:bookingEditId||bookingDraftRecoveredId,wasNew:bookingDraftWasNew,baseSignature:bookingDraftBaseSignature});lastEditorDraft=savedDraft;bookingDraftExpiresAt=savedDraft.expiresAt;$('#bookingDraftStatus').textContent='下書き保存済み（この端末・24時間で削除）';updateBookingDraftBanner()}
+ try{const savedDraft=bookingDraftStore.save(bookingDraftScope,bookingDraftSlot,{...data,bookingId:bookingEditId||bookingDraftRecoveredId,wasNew:bookingDraftWasNew,baseSignature:bookingDraftBaseSignature});lastEditorDraft=savedDraft;bookingDraftExpiresAt=savedDraft.expiresAt;$('#bookingDraftStatus').textContent='この端末に下書き保存済み（24時間）。確定は「予約を保存」';updateBookingDraftBanner()}
  catch(error){$('#bookingDraftStatus').textContent=error.name==='QuotaExceededError'?'この端末の保存容量が不足しています。画面を閉じる前に入力内容を控えてください。':'下書きを保存できません。画面を閉じる前に入力内容を控えてください。'}
 }
 function scheduleBookingDraft(){if($('#bookingDialog').open&&!bookingSaving){clearTimeout(bookingDraftTimer);bookingDraftTimer=setTimeout(persistBookingDraft,400)}}
