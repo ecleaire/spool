@@ -279,6 +279,12 @@ function goToBookingColor(){
 $('#bookingGoColor').onclick=goToBookingColor;
 function updateBookingFileFeedback(){
   const count=bookingAttachments.length+bookingPendingFiles.length;
+  const pending=bookingPendingFiles.length;
+  const files=pending?bookingPendingFiles:bookingAttachments;
+  const latest=files[files.length-1];
+  $('#bookingImportPick').classList.toggle('has-files',count>0);
+  $('#bookingPickTitle').textContent=latest?latest.name+(files.length>1?'　ほか'+(files.length-1)+'件':''):'ファイルを選択、またはここにドロップ';
+  $('#bookingPickHint').textContent=pending?'選択済み · 「予約を保存」で添付します。さらに追加できます。':count?'保存済み · クリックまたはドロップで追加':'3MF・G-codeから印刷時間や色を読み取ります';
   const references=$('#bookingForm').elements.namedItem('files').value.split(/\r?\n/).map(line=>line.trim()).filter(validBookingReference);
   const hasFile=count>0||references.some(validBookingFile);
   $('#bookingGoColor').hidden=!hasFile;

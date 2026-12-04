@@ -1822,3 +1822,10 @@ body.simple-workspace #bookingView .booking-model-zip>span{max-width:100%;white-
 .booking-color-progress-rows i { margin-inline-end: 6px; }
 .booking-color-progress-rows select { max-width: 100%; min-height: 44px; }
 #bookingReviewColors [role="status"]:empty { display: none; }
+
+body.simple-workspace #bookingDialog #bookingImportPick.has-files {
+  border-style: solid;
+  border-color: #64896b;
+  background: #edf5eb;
+}
+#bookingPickTitle { overflow-wrap: anywhere; min-width: 0; }
