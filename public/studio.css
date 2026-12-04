@@ -1838,3 +1838,15 @@ body.simple-workspace #bookingDialog #bookingImportPick.has-files {
   background: #edf5eb;
 }
 #bookingPickTitle { overflow-wrap: anywhere; min-width: 0; }
+
+body.simple-workspace #bookingDialog .booking-form-scroll > section {
+  min-width:0;
+  margin:0 0 16px;
+  padding:clamp(10px, 1.6vw, 20px);
+  border:1px solid #a8bdac;
+  border-radius:12px;
+}
+body.simple-workspace #bookingDialog .booking-form-scroll { background:#f1f4ef; }
+body.simple-workspace #bookingDialog .booking-form-scroll > section { background:#fff; }
+body.simple-workspace #bookingDialog .booking-options-section > h3 { margin:0 0 12px; }
+body.simple-workspace #bookingDialog .booking-options-section > details:last-child { margin-bottom:0; }
