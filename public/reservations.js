@@ -41,11 +41,15 @@ function bookingProgressColors(booking){
  }
  return [...colors.values()];
 }
+function bookingColorStatusOverrides(booking){
+ const rows=bookingStatus(booking)==='印刷済み'?[]:(booking.filamentUsage?.colorProgress||[]);
+ return new Map(rows.map(row=>[row.key,row.status]));
+}
 function bookingRequestedColorMarkup(booking){
  const colors=bookingProgressColors(booking);
  const none=!colors.length && booking.colorPreference==='none';
  if(none)colors.push({color:booking.color,name:'希望なし'});
- const statuses=new Map((booking.filamentUsage?.colorProgress||[]).map(row=>[row.key,row.status]));
+ const statuses=bookingColorStatusOverrides(booking);
  const pills=colors.map(c=>{
   const status=c.key?(statuses.get(c.key)||bookingStatus(booking)):'';
   const label=esc(c.name.split(' / ')[0]);

@@ -105,12 +105,23 @@ async function checkColorProgress(page,base,navigate){
  const oldKey=JSON.stringify(['#000000','PLA #000000']);
  await page.evaluate(({base,oldKey})=>{
   saveBookings([{...base,desiredColor:'PLA #000000',color:'#000000',colorPreference:'specified',
-   requestedFilaments:[{color:'#000000',type:'PLA'}],
+   requestedFilaments:[{color:'#000000',type:'PLA'},{color:'#FFFFFF',name:'白',type:'PLA'}],
    filamentUsage:{grams:null,millimeters:null,filaments:[],colorProgress:[{key:oldKey,status:'印刷途中'}]}
   }]);resetBookingFilters();
  },{base,oldKey});
  await page.locator('#bookingListMode').click();
- assert.equal(await listColors.locator('strong').innerText(),'黒');
- assert.equal(await listColors.locator('.booking-color-status').innerText(),'印刷途中');
+ assert.equal(await listColors.first().locator('strong').innerText(),'黒');
+ assert.equal(await listColors.first().locator('.booking-color-status').innerText(),'印刷途中');
  assert.equal(await page.evaluate(()=>printMetadataColorChoice({filaments:[{color:'#000000',type:'PLA'}]}).name),'黒');
+ await page.locator('[data-quick-booking-status]:visible').click();
+ await page.locator('[data-set-booking-status="印刷済み"]').click();
+ if(await page.locator('#printConsumptionDialog').isVisible())await page.locator('#consumptionStatusOnly').click();
+ await page.reload();await navigate();
+ await page.locator('[data-booking-status="印刷済み"]').click();
+ assert.deepEqual(await listColors.locator('.booking-color-status').allTextContents(),['印刷済み','印刷済み']);
+ await page.evaluate(()=>openBookingReview(reservations[0].id));
+ await section.locator('summary').click();
+ assert.match(await section.locator('summary').innerText(),/2 \/ 2色完了/);
+ assert.equal(await section.locator('select').count(),0);
+
 }

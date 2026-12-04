@@ -117,12 +117,12 @@ function bookingSharingLabel(booking){const context=bookingExperienceContext();i
 const reviewColorSaves=new Set();
 function renderReviewColors(booking){
  const details=$('#bookingReviewColors'),list=details.querySelector('.booking-color-progress-rows');
- const colors=bookingProgressColors(booking),records=booking.filamentUsage?.colorProgress||[],overall=bookingStatus(booking);
+ const colors=bookingProgressColors(booking),overall=bookingStatus(booking);
  details.hidden=!colors.length;
  if(!colors.length)return;
- const editable=progressCanEdit(booking),busy=reviewColorSaves.has(JSON.stringify([progressScope(),booking.id]));
+ const editable=overall!=='印刷済み'&&progressCanEdit(booking),busy=reviewColorSaves.has(JSON.stringify([progressScope(),booking.id]));
  const activeKey=document.activeElement?.dataset?.progressColor;
- const statuses=new Map(records.map(row=>[row.key,row.status]));
+ const statuses=bookingColorStatusOverrides(booking);
  const done=colors.filter(color=>(statuses.get(color.key)||overall)==='印刷済み').length;
  details.querySelector('summary').textContent='色別の印刷状況（'+done+' / '+colors.length+'色完了）';
  const markup=colors.map(color=>{
@@ -142,7 +142,7 @@ function renderReviewColors(booking){
 async function saveReviewColor(id,key,status){
  const booking=reservations.find(b=>b.id===id);
  const scope=progressScope(),job=JSON.stringify([scope,id]);
- if(!booking||!progressCanEdit(booking)||reviewColorSaves.has(job))return;
+ if(!booking||bookingStatus(booking)==='印刷済み'||!progressCanEdit(booking)||reviewColorSaves.has(job))return;
  const details=$('#bookingReviewColors'),message=details.querySelector('[role="status"]'),retry=details.querySelector('button');
  retry.hidden=true;
  reviewColorSaves.add(job);
