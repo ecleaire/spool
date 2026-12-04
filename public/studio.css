@@ -1856,3 +1856,6 @@ body.simple-workspace #bookingDialog .booking-options-section > details:last-chi
   overflow-wrap:anywhere;
   color:#334f3c;
 }
+
+#bookingDialog .booking-color-results { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+#bookingDialog .booking-color-results p { overflow-wrap:anywhere; min-width:0; }
