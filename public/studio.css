@@ -1303,8 +1303,7 @@ body.simple-workspace #bookingView .booking-details-body .model-file-actions :is
   row-gap:8px; align-items:center;
 }
 #bookingDialog .booking-name-label { grid-area:name-label; margin:0; padding:0; border:0; }
-#bookingDialog .booking-name-label h3 { margin:0; }
-#bookingDialog .booking-name-label label { display:flex; flex-flow:row wrap; align-items:center; gap:6px; }
+#bookingDialog .booking-color-caption { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px; }
 #bookingDialog .booking-name-input { grid-area:name-input; align-self:start; }
 #bookingDialog .booking-creator-label { grid-area:creator-label; margin:8px 0 0; }
 #bookingDialog .booking-creator-input { grid-area:creator-input; align-self:start; }
