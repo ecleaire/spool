@@ -927,6 +927,25 @@ try{
   await settingsToggle.click();
   await page.locator('#use-model-thumbnail').click();
   await page.waitForFunction(()=>document.querySelector('#model-photo').files.length===1);
+  const capturedPhoto=await page.locator('#model-photo').evaluate(async input=>{
+    const bitmap=await createImageBitmap(input.files[0]);
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=100;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(bitmap,0,0,100,100);
+    const data=ctx.getImageData(0,0,100,100).data;
+    let left=100,right=-1,top=100,bottom=-1;
+    for(let y=0;y<100;y++)for(let x=0;x<100;x++){
+      const offset=(100*y+x)*4;
+      if([0,1,2].every(c=>Math.abs(data[offset+c]-data[c])<12))continue;
+      left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+    }
+    const result={width:bitmap.width,height:bitmap.height,span:Math.max(right-left+1,bottom-top+1)};
+    bitmap.close();
+    return result;
+  });
+  assert.equal(capturedPhoto.width,1024);assert.equal(capturedPhoto.height,1024);
+  assert.ok(capturedPhoto.span>=80 && capturedPhoto.span<=98,JSON.stringify(capturedPhoto));
   await modelInput.setInputFiles({name:'updated.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.files.length),0);
   await page.locator('#model-feedback').filter({hasText:'新しい3Dモデル'}).waitFor();

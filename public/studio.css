@@ -1335,12 +1335,22 @@ body.simple-workspace #bookingDialog :is(.duration-presets button,#durationMinus
 body.simple-workspace #bookingView .booking-details-row>td{padding:0 16px 12px;border-top:0}
 body.simple-workspace #bookingView .booking-row:has(+.booking-details-row)>td{border-bottom:0;padding-bottom:4px}
 /* A reservation may span both a summary row and a details row. */
-#bookingView[data-booking-view=list] { --booking-divider:2px solid #829483; }
+#bookingView[data-booking-view=list] { --booking-divider:3px solid #829483; }
 body.simple-workspace #bookingView[data-booking-view=list] #bookingRows > .booking-row:not(:first-child) > td {
   border-top:var(--booking-divider);
 }
 body.simple-workspace #bookingView[data-booking-view=list] #bookingCards > .booking-card {
-  border-bottom:var(--booking-divider);
+  border:1px solid #8eaa95;
+  border-inline-start:4px solid #64866e;
+  border-radius:12px;
+}
+body.simple-workspace #bookingView[data-booking-view=list] #bookingRows > .booking-row:nth-child(even of .booking-row) > td,
+body.simple-workspace #bookingView[data-booking-view=list] #bookingRows > .booking-row:nth-child(even of .booking-row) + .booking-details-row > td {
+  background-color:#f0f5ef;
+}
+body.simple-workspace #bookingView[data-booking-view=list] #bookingCards {
+  background-color:#edf2ed;
+  gap:16px;
 }
 body.simple-workspace #bookingView .booking-details-row .booking-row-details{margin-top:0}
 body.simple-workspace #bookingView .booking-details-row summary{max-width:430px}
