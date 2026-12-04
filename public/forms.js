@@ -47,10 +47,16 @@ function updateBookingTimeSource(){
  const value=$('#bookingForm').elements.namedItem('printDuration').value.trim();
  $('#bookingTimeSource').textContent=value?({file:'ファイルから取得',manual:'手入力',saved:'保存済み'}[bookingDurationSource]||'手入力'):'未入力（時間が分からなくても予約できます）';
 }
+function clearImportedDuration(){
+ if(bookingDurationSource!=='file')return;
+ const field=$('#bookingForm').elements.namedItem('printDuration');
+ field.value='';
+ field.dispatchEvent(new Event('input',{bubbles:true}));
+}
 function setPrintDuration(minutes,source='manual'){bookingDurationSource=source;const field=$('#bookingForm').elements.namedItem('printDuration');field.value=formatPrintDuration(Math.min(60000,Math.max(1,minutes)));field.setCustomValidity('');updateBookingTimeSource();$('#bookingDurationHint').textContent='合計 '+durationLabel(parsePrintDuration(field.value));showFieldError(field)}
 $$('[data-print-duration]').forEach(button=>button.onclick=()=>setPrintDuration(Number(button.dataset.printDuration)));
 $('#durationMinus').onclick=()=>setPrintDuration((parsePrintDuration($('#bookingForm').elements.namedItem('printDuration').value)||15)-15);$('#durationPlus').onclick=()=>setPrintDuration((parsePrintDuration($('#bookingForm').elements.namedItem('printDuration').value)||0)+15);
-const durationInput=$('#bookingForm').elements.namedItem('printDuration');durationInput.addEventListener('input',()=>{bookingDurationSource='manual';updateBookingTimeSource();durationInput.setCustomValidity('');const minutes=parsePrintDuration(durationInput.value);$('#bookingDurationHint').textContent=minutes?'合計 '+durationLabel(minutes):'例：1:30、90分、1時間30分。候補からも選べます。'});durationInput.addEventListener('focusout',()=>{const minutes=parsePrintDuration(durationInput.value);if(minutes){durationInput.value=formatPrintDuration(minutes);durationInput.setCustomValidity('')}else if(durationInput.value.trim())durationInput.setCustomValidity('例：1:30、90分、1時間30分（1分以上1000時間以内）')});
+const durationInput=$('#bookingForm').elements.namedItem('printDuration');durationInput.addEventListener('input',()=>{bookingDurationSource=durationInput.value.trim()?'manual':'';updateBookingTimeSource();durationInput.setCustomValidity('');const minutes=parsePrintDuration(durationInput.value);$('#bookingDurationHint').textContent=minutes?'合計 '+durationLabel(minutes):'例：1:30、90分、1時間30分。候補からも選べます。'});durationInput.addEventListener('focusout',()=>{const minutes=parsePrintDuration(durationInput.value);if(minutes){durationInput.value=formatPrintDuration(minutes);durationInput.setCustomValidity('')}else if(durationInput.value.trim())durationInput.setCustomValidity('例：1:30、90分、1時間30分（1分以上1000時間以内）')});
 
 $('#manualFilamentEntry').onclick=()=>{$('#editorProduct').value='';setEditorMode('manual');organizeAutofillDetails();$('#productInfoDetails').open=true;$('#colorInfoDetails').open=true;$('#productAutofillStatus').textContent='商品名・ブランド・カラーを入力してください。入力済みの内容も変更できます。';$('#form').elements.namedItem('name').focus?.();};
 $('#imageDrop').addEventListener('keydown',event=>{if(event.target===$('#imageDrop')&&(event.key==='Enter'||event.key===' ')){event.preventDefault();$('#photo').click();}});

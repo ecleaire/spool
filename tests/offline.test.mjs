@@ -242,3 +242,11 @@ const duplicateTrash=boot({embedded:{version:2,items:[],customColorPresets:[],re
 const referenceFeedback=boot();referenceFeedback.run("bookingAttachments=[];bookingPendingFiles=[];$('#bookingForm').elements.namedItem('files').value='担当者がモデルを保管しています';updateBookingFileFeedback()");assert.equal(referenceFeedback.get('#bookingFileCount').textContent,'参照・メモ 1件');referenceFeedback.run("$('#bookingForm').elements.namedItem('files').value='';updateBookingFileFeedback()");assert.equal(referenceFeedback.get('#bookingFileCount').textContent,'');assert.equal(referenceFeedback.get('#bookingFileListHeading').hidden,true);
 
 const inStockOnly=boot({embedded:{version:2,items:[initialItem,{...initialItem,id:'used-up',remaining:0}],deleted:[],customColorPresets:[],reservations:[]}});assert.ok(inStockOnly.get('#items').innerHTML.includes('data-row-id="spool_test"'));assert.ok(!inStockOnly.get('#items').innerHTML.includes('data-row-id="used-up"'));assert.equal(inStockOnly.get('#totalCount').textContent,1);inStockOnly.run('setTab("empty")');assert.ok(inStockOnly.get('#items').innerHTML.includes('data-row-id="used-up"'));assert.equal(inStockOnly.run('items.length'),2);
+
+const quantitySummary=ergonomic.run(`bookingFilamentUsageMarkup({
+  attachments:[],files:[],
+  filamentUsage:{grams:12,millimeters:null,filaments:[],
+    plates:[{attachmentId:'a'},{attachmentId:'a'},{attachmentId:'b'}],
+    fileQuantities:[{kind:'attachment',id:'a',quantity:3}]}
+})`);
+assert.match(quantitySummary,/必要印刷回数 7回/);
