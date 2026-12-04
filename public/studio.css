@@ -1849,3 +1849,10 @@ body.simple-workspace #bookingDialog .booking-form-scroll { background:#f1f4ef; 
 body.simple-workspace #bookingDialog .booking-form-scroll > section { background:#fff; }
 body.simple-workspace #bookingDialog .booking-options-section > h3 { margin:0 0 12px; }
 body.simple-workspace #bookingDialog .booking-options-section > details:last-child { margin-bottom:0; }
+
+#bookingDialog #bookingSelectedColor {
+  flex-wrap:wrap;
+  margin:0 0 10px;
+  overflow-wrap:anywhere;
+  color:#334f3c;
+}

@@ -41,6 +41,7 @@ try{for(const width of [1440,820,390,320]){
  await page.locator('[name=deadline]').fill('2026-11-06');assert.equal(await page.locator('[name=weekday]').inputValue(),'金');
 
  assert.equal(await page.locator('#bookingColorSearch').isVisible(),false);assert.equal(await page.locator('[name=printDuration]').isVisible(),false);
+ assert.match(await page.locator('#bookingSelectedColor').innerText(),/未選択/);
  const nextColor=page.locator('#bookingGoColor');assert.ok(await nextColor.isHidden());
  const order=await page.evaluate(()=>{const nodes=['[name=title]','[name=creator]','#bookingImportPick','#bookingColorChoices','[name=deadline]'].map(s=>document.querySelector('#bookingForm '+s));return nodes.slice(1).every((node,i)=>!!(nodes[i].compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING))});assert.equal(order,true);
  if(shots)await page.screenshot({path:shots+'/registration-'+width+'.png'});
