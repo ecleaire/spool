@@ -1367,15 +1367,19 @@ try{
   assert.ok(await modelTab.evaluate(tab=>document.activeElement===tab),
     'Keyboard navigation must resume at the active media control of the new work');
   await visitor.keyboard.press('Escape');
+  await visitor.locator('#work-detail').waitFor({state:'hidden'});
   assert.ok(await openedCard.evaluate(card=>document.activeElement===card));
   assert.ok(Math.abs(await visitor.evaluate(()=>scrollY)-openedAt)<=1);
   unavailableRoute=undefined;
   await visitor.getByRole('button',{name:'一覧を更新'}).click();
-  await visitor.locator('#gallery-error').waitFor({state:'hidden'});
+  await visitor.locator('#gallery-refresh:not([disabled])').waitFor();
+  assert.ok(await visitor.locator('#gallery-error').isHidden());
   await guestCard.focus();
+  assert.ok(await guestCard.evaluate(card=>document.activeElement===card));
   await visitor.keyboard.press('Enter');
   await visitor.locator('#work-detail[open]').waitFor();
   await visitor.keyboard.press('Escape');
+  await visitor.locator('#work-detail').waitFor({state:'hidden'});
   assert.ok(await guestCard.evaluate(card=>document.activeElement===card));
   await visitor.keyboard.press('Enter');
   await visitor.locator('#viewer canvas').waitFor();
