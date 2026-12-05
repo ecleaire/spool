@@ -112,9 +112,9 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
   grid-template-columns: repeat(auto-fill, minmax(min(calc(50% - 11px), clamp(152px, 22vw, 250px)), 1fr));
 }
 .prototype .work-card{padding:14px;gap:12px}
-.work-card strong{font-size:20px}
-.work-card small{font-size:16px}
-@media(max-width:760px){.prototype .work-card{padding:6px;gap:10px}.work-card strong{font-size:17px}.work-card small{font-size:14px}.works-section{padding:14px clamp(6px,calc(10vw - 22px),14px)}}
+.work-card strong{font-size:21px;line-height:1.4;text-wrap:pretty;color:#163d30}
+.work-card small{font-size:16px;color:#40594b}
+@media(max-width:760px){.prototype .work-card{padding:6px;gap:10px}.work-card strong{font-size:18px}.work-card small{font-size:15px}.works-section{padding:14px clamp(6px,calc(10vw - 22px),14px)}}
 /* Compact detail typography on phones while preserving its hierarchy. */
 @media(max-width:760px){
 .prototype #work-detail{font-size:17px}
@@ -135,6 +135,7 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 @media(max-width:360px){.prototype #work-detail .dialog-heading h2{font-size:22px}.prototype #work-detail #detail-reactions .reaction-button{font-size:13px;padding:8px 7px}.prototype #work-detail #detail-comment{font-size:18px}}
 
 .prototype #eventView .event-change-note{font-size:13px;line-height:1.7;color:#637168;margin-top:18px}
+.prototype #eventView .event-section-label:empty { display: none; }
 .gallery-controls #show-hidden{width:auto}.detail-navigation{display:flex;align-items:center;gap:12px;flex-basis:100%;justify-content:space-between}.prototype #work-detail .detail-navigation button{font-size:16px;min-height:44px;padding:8px 14px}#work-position{font-size:15px;color:#536959}.submission-preview{margin:20px 0}#submission-viewer{height:350px;border:1px solid #c8d4c1;border-radius:10px;overflow:hidden;touch-action:none}#submission-viewer canvas{display:block;width:100%;height:100%}#preview-tools{margin:12px 0}#preview-status{font-size:15px;color:#8b3825}.config-row{display:grid;grid-template-columns:70px minmax(100px,1fr) 80px 44px 44px;gap:10px;align-items:center;margin:16px 0}.prototype .config-row input[type=checkbox]{width:auto}.config-row label{display:flex;gap:6px;align-items:center}.prototype #reaction-settings-form{display:flex;flex-direction:column;max-height:calc(100dvh - 40px);min-height:0}#reaction-settings-error{color:#8b3825}#storage-state{font-size:14px;color:#536959}.prototype #work-detail .detail-navigation+ #detail-reactions{flex-basis:100%}
 @media(max-width:760px){.prototype #work-detail .dialog-heading{padding:10px 12px;gap:6px}.prototype #work-detail .section-eyebrow{display:none}.prototype #work-detail .dialog-heading h2{font-size:20px;line-height:1.3}.prototype #work-detail #close-detail{margin-top:0}.prototype #work-detail .detail-navigation button{font-size:13px;padding:5px 10px;min-height:36px}.detail-navigation{gap:8px}.prototype #work-detail #detail-reactions .reaction-button{font-size:13px;padding:6px 9px;min-height:36px}.prototype #work-detail #detail-reactions .work-reactions{gap:5px}.prototype #work-detail .dialog-body{padding:14px 12px}.prototype #work-detail .media-stage{height:clamp(330px,58dvh,620px)}.config-row{grid-template-columns:60px minmax(80px,1fr) 44px 44px}.config-row label{grid-column:1/3;grid-row:2}.config-row>button{grid-row:2}.prototype .config-row input{padding:10px 8px}}
 .prototype #use-model-thumbnail{margin:0 8px 10px 0}.prototype #admin-panel{width:min(1100px,calc(100vw - 24px));height:calc(100dvh - 48px)}.admin-tabs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:24px}.admin-tabs [aria-pressed=true]{background:#dfead5;border-color:#32795a}.admin-work-row{display:grid;grid-template-columns:minmax(140px,1fr) 70px auto auto;gap:12px;align-items:center;padding:16px 0;border-bottom:1px solid #d9e1d2}.admin-work-row strong{overflow-wrap:anywhere}.audit-row{padding:16px 0;border-bottom:1px solid #d9e1d2}.audit-row p{font-size:14px;overflow-wrap:anywhere;margin:6px 0}.prototype #admin-filter{padding:10px 12px;font-size:16px;margin:12px}.prototype #admin-error{color:#8b3825}#search-empty{padding:24px;border:1px dashed #c8d4c1;border-radius:10px}
@@ -492,11 +493,11 @@ body[data-environment=production] .test-badge,body[data-environment=production] 
   }
 }
 
-.prototype #detail-photo-error {
+.prototype :is(#detail-photo-loading, #detail-photo-error) {
   position: absolute; inset: 0; display: grid; place-content: center;
   justify-items: center; gap: 8px; padding: 12px; text-align: center;
 }
-.prototype #detail-photo-error p { margin: 0; }
+.prototype #detail-photo-loading, .prototype #detail-photo-error p { margin: 0; }
 
 /* Reuse the original poster lettering and ornaments at separate responsive scales. */
 .ornament-poster, .ornament-guest { display: none; }
@@ -784,7 +785,12 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 .prototype #work-detail #close-detail { order: 1; position: static; margin-inline-start: auto; }
 .prototype #work-detail .work-description h2 {
   margin: 0 0 4px; font-size: clamp(20px, 2vw, 28px); line-height: 1.3;
-  color: #183d30; overflow-wrap: anywhere;
+  color: #183d30; overflow-wrap: anywhere; text-wrap: pretty;
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .prototype #work-detail .detail-media > .work-description { padding: 4px 2px 8px; }
+  .prototype #work-detail .detail-media .work-description h2 { font-size: 22px; }
+  .prototype #work-detail .detail-media #detail-author { font-size: 16px; }
 }
 
 .prototype #work-detail .media-toolbar:has(> #detail-photo-caption[hidden]) { display: none; }
@@ -931,7 +937,13 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
   padding: 0 12px; border: 1px solid #99aa98; border-radius: 11px;
   background-color: #fff; color: #193e33; font-size: 16px;
 }
-.prototype .gallery-controls #work-search { padding-inline-start: 42px; }
+.prototype .gallery-controls #work-search { padding-inline: 42px 46px; }
+.prototype .gallery-controls #work-search::-webkit-search-cancel-button { display: none; }
+.prototype .gallery-controls #work-search-clear {
+  position: absolute; inset-inline-end: 1px; top: 50%; transform: translateY(-50%);
+  width: 44px; min-height: 44px; margin: 0; padding: 0;
+  border: 0; background: transparent; color: #244c40; font-size: 23px;
+}
 .prototype .gallery-sort-tools {
   display: grid; grid-template-columns: minmax(0,1fr) repeat(2, var(--gallery-action-width));
   align-items: center; gap: var(--gallery-gap); flex: 1 1 18rem; min-width: 0;

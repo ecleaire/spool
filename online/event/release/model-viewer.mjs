@@ -11,7 +11,10 @@ import {
   Group,
   HemisphereLight,
   LoadingManager,
+  Mesh,
+  MeshBasicMaterial,
   PerspectiveCamera,
+  PlaneGeometry,
   Scene,
   Shape,
   SRGBColorSpace,
@@ -149,7 +152,26 @@ function createReflectionMap() {
   return texture;
 }
 
-function renderModel(i, e, t, n) {
+function makeContactShadow(size, scale) {
+  const canvas=document.createElement("canvas");
+  canvas.width=canvas.height=64;
+  const context=canvas.getContext("2d");
+  const fade=context.createRadialGradient(32,32,0,32,32,32);
+  fade.addColorStop(0,"rgba(0,0,0,0.18)");
+  fade.addColorStop(0.45,"rgba(0,0,0,0.10)");
+  fade.addColorStop(1,"rgba(0,0,0,0)");
+  context.fillStyle=fade;
+  context.fillRect(0,0,64,64);
+  const texture=new CanvasTexture(canvas);
+  const geometry=new PlaneGeometry(Math.max(0.45,size.x*scale)*1.55,Math.max(0.32,size.z*scale)*1.55);
+  const material=new MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,toneMapped:false});
+  const shadow=new Mesh(geometry,material);
+  shadow.rotation.x=-Math.PI/2;
+  shadow.position.y=-size.y*scale/2-0.012;
+  return shadow;
+}
+
+function renderModel(i, e, t, n, {contactShadow=false}={}) {
   let s;
   try {
     s = new WebGLRenderer({ antialias: true, alpha: false });
@@ -174,6 +196,14 @@ function renderModel(i, e, t, n) {
   a.add(e.scene);
   let o = e.box.getCenter(new Vector3()), c = e.box.getSize(new Vector3()), l = 2 / Math.max(c.x, c.y, c.z, 1e-4);
   a.scale.setScalar(l), a.position.copy(o.multiplyScalar(-l)), r.add(a);
+  const shadow=contactShadow ? makeContactShadow(c,l) : null;
+  if(shadow)r.add(shadow);
+  function renderSnapshot(camera){
+    if(shadow)shadow.visible=false;
+    try{s.render(r,camera)}finally{
+      if(shadow){shadow.visible=true;needsRender=true}
+    }
+  }
   // Respect lights supplied by the artist. For unlit scenes keep the diffuse
   // key near unit exposure and reflections neutral, without a white hotspot.
   if(!hasAuthoredLight){
@@ -264,7 +294,7 @@ function renderModel(i, e, t, n) {
     try {
       s.setPixelRatio(1);
       s.setSize(size, size, false);
-      s.render(r, camera);
+      renderSnapshot(camera);
       canvas.getContext("2d").drawImage(s.domElement, 0, 0);
     } finally {
       s.setPixelRatio(ratio);
@@ -299,7 +329,7 @@ function renderModel(i, e, t, n) {
         f.update();
         s.setPixelRatio(1);
         s.setSize(photoSize,photoSize,false);
-        s.render(r,d);
+        renderSnapshot(d);
         canvas.getContext("2d").drawImage(s.domElement,0,0);
       } finally {
         s.setPixelRatio(ratio);
@@ -309,13 +339,18 @@ function renderModel(i, e, t, n) {
       return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("モデル画像を作成できません。")),"image/png"));
     }
     if (photo) return captureModelPhoto();
-    return f.update(), s.render(r, d), new Promise((p, M) => s.domElement.toBlob((v) => v ? p(v) : M(Error("モデル画像を作成できません。")), "image/png"));
+    return f.update(), renderSnapshot(d), new Promise((p, M) => s.domElement.toBlob((v) => v ? p(v) : M(Error("モデル画像を作成できません。")), "image/png"));
   }, getView() {
     return { position: d.position.toArray(), target: f.target.toArray() };
   }, setBackground(p) {
     s.setClearColor(normalizeBackground(p));
     needsRender = true;
   }, dispose() {
+    if(shadow){
+      shadow.geometry.dispose();
+      shadow.material.map.dispose();
+      shadow.material.dispose();
+    }
     idle?.dispose(), m.disconnect(), s.setAnimationLoop(null), f.dispose(), e.dispose(), s.dispose(), s.forceContextLoss(), i.replaceChildren();
   } };
 }

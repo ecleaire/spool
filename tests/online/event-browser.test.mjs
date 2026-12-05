@@ -29,7 +29,7 @@ let passwordSave, permissionSave, rejectLargeSubmission=false;
 let pendingGuestReads;
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
-let failViewerOnce=false, heldVisibility, heldEditPhoto;
+let failViewerOnce=false, heldVisibility, heldEditPhoto, heldCover;
 let failMemberSessionOnce=false,failGuestWorksOnce=false;
 let stalledModelRoute, stalledModelResponse;
 let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldReactionRead, demosEnabled=false;
@@ -66,6 +66,7 @@ const server=http.createServer(async(req,res)=>{
       }
       if(route===unavailableRoute){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'一時的な接続エラー'}));return;}
       if(heldEditPhoto && route.endsWith('/real') && req.method==='GET'){await heldEditPhoto;heldEditPhoto=null;res.writeHead(503).end();return}
+      if(route===heldCover?.path && req.method==='GET')await heldCover.promise;
       if(failPhoto && (route.endsWith('/image') || (failPhoto==='all' && /\/(real|thumb)$/.test(route)))){res.writeHead(503).end();return;}
       if(req.method==='PUT' && route.endsWith('/visibility') && heldVisibility)await heldVisibility;
       if(req.method==='POST' && route.endsWith('/reactions'))await slowReaction;
@@ -114,6 +115,9 @@ try{
   await buildEvent([output],{url:origin,key:'mock-anon-key'},true,version);
   browser=await chromium.launch({executablePath:process.env.SPOOL_CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
   const page=await browser.newPage();
+  await page.addInitScript(()=>Object.defineProperty(navigator,'connection',{
+    configurable:true,value:{saveData:false,effectiveType:'4g'}
+  }));
   const manifest=await (await page.request.get(origin+'/spool/event/manifest.webmanifest')).json();
   assert.equal(new URL(manifest.start_url,origin+'/spool/event/manifest.webmanifest').pathname,'/spool/event/index.html');
   assert.equal(manifest.display,'standalone');
@@ -228,14 +232,19 @@ try{
       assert.ok(await device.locator('#works').evaluate(section=>section===document.activeElement));
       assert.ok(await device.locator('#eventAwardsHeading').isVisible());
       if(width>=1024){
+        const labels=device.locator('#eventAwards .event-section-label, #eventOverview .event-section-label');
+        assert.equal(await labels.count(),2);
+        assert.equal(await labels.filter({visible:true}).count(),0);
         const headingMetrics=section=>device.locator(section+' .event-section-heading').evaluate(heading=>{
           const label=heading.querySelector('.event-section-label').getBoundingClientRect();
           const title=heading.querySelector('h3').getBoundingClientRect();
           return [title.x-label.x,title.top-label.bottom];
         });
+        await labels.evaluateAll(nodes=>nodes.forEach(node=>{node.textContent='CUSTOM';}));
         const awards=await headingMetrics('#eventAwards');
         assert.ok(Math.abs(awards[0])<=1 && awards[1]>=0);
         assert.deepEqual(await headingMetrics('#eventOverview'),awards);
+        await labels.evaluateAll(nodes=>nodes.forEach(node=>{node.textContent='';}));
       }
       await device.locator('#eventOverview summary').click();
       assert.ok(await device.locator('#eventCriteriaHeading').isVisible());
@@ -369,7 +378,7 @@ try{
   }
   await navigation.getByRole('button',{name:'審査基準へ移動'}).click();
   assert.ok(await page.locator('#eventCriteria').evaluate(section=>section===document.activeElement));
-  await page.getByRole('heading',{name:'最初の作品を飾ろう。'}).waitFor();
+  await page.getByRole('heading',{name:'応募作品はまだありません'}).waitFor();
   assert.ok(seen.includes('/api/session'));assert.ok(seen.includes('/api/works'));
   await page.locator('[data-open-submission]:visible').first().click();
   await page.locator('#work-title').waitFor({state:'visible'});
@@ -663,6 +672,30 @@ try{
   },uploaded.id);
   assert.equal(await starThumbnail.getAttribute('alt'),'星のモデル画像');
   assert.equal(await starThumbnail.evaluate(img=>getComputedStyle(img).backgroundColor),'rgb(60, 87, 134)');
+  const priorities=await page.locator('#gallery').evaluate(gallery=>{
+    const columns=getComputedStyle(gallery).gridTemplateColumns.split(' ').length;
+    return [...gallery.querySelectorAll('img')].slice(0,columns).map(img=>[img.loading,img.fetchPriority]);
+  });
+  assert.ok(priorities.length>=2 && priorities.every(([loading,priority])=>loading==='eager' && priority==='high'));
+  let releaseCover;
+  heldCover={path:primaryImage,promise:new Promise(resolve=>{releaseCover=resolve})};
+  const beforePending=primaryReads();
+  try{
+    await bucket.put(starKey,JSON.stringify({...originalStar,version:4}));
+    await refresh.click();
+    await page.waitForFunction(id=>document.querySelector('[data-work-id="'+id+'"] img')?.getAttribute('src')?.endsWith('/image?v=4'),uploaded.id);
+    const pendingImage=await starThumbnail.elementHandle();
+    await gallerySearch.fill('no-matching-work');
+    await page.locator('#search-empty').waitFor();
+    await gallerySearch.fill('');
+    assert.ok(await starThumbnail.evaluate((image,oldImage)=>image===oldImage,pendingImage));
+    await pendingImage.dispose();
+  }finally{
+    releaseCover();
+    heldCover=undefined;
+  }
+  await starThumbnail.evaluate(image=>image.decode());
+  assert.equal(primaryReads(),beforePending+1,'Search should not start a second copy of a pending image request');
   const realCover=page.locator('.work-card').filter({hasText:'STL test'}).locator('img');
   assert.match(await realCover.getAttribute('src'),/\/thumb(?:\?|$)/);
   assert.equal(await realCover.getAttribute('alt'),'STL testの実物写真');
@@ -675,7 +708,15 @@ try{
   assert.deepEqual(await page.locator('.work-card:visible strong').allTextContents(),['STL test']);
   await search.fill('STL test');
   assert.equal(await page.locator('.work-card:visible').count(),1);
-  await search.fill('');
+  const clearSearch=page.getByRole('button',{name:'検索をクリア'});
+  await clearSearch.click();
+  assert.equal(await search.inputValue(),'');
+  assert.ok(await clearSearch.isHidden());
+  assert.ok(await search.evaluate(input=>document.activeElement===input));
+  await search.fill('no-matching-work');
+  await search.press('Escape');
+  assert.equal(await search.inputValue(),'');
+  assert.ok(await page.locator('#search-empty').isHidden());
   await page.locator('#sort-by').selectOption('reactions');
   await page.locator('#sort-direction').click();
   assert.match(await page.locator('#sort-direction').getAttribute('aria-label'),/^現在は昇順/);
@@ -684,6 +725,7 @@ try{
   unavailableRoute='/api/works/'+workId+'/model';
   const initialModel=page.waitForResponse(response=>
     new URL(response.url()).pathname==='/api/files/'+workId+'/model-0' && response.ok());
+  initialModel.catch(()=>{});
   await page.locator('.work-card').filter({hasText:'STL test'}).click();
   await retryModel.waitFor({timeout:5000});
   await initialModel; // The initial model download does not wait for a successful manifest.
@@ -775,6 +817,13 @@ try{
   await title.evaluate((el,text)=>el.textContent=text,originalTitle);
   await comment.evaluate((el,text)=>el.textContent=text,originalComment);
   await page.setViewportSize(desktopSize);
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>{
+    const title=document.querySelector('#detail-title').getBoundingClientRect();
+    const media=document.querySelector('#work-detail .media-stage').getBoundingClientRect();
+    return title.bottom<=media.top;
+  });
+  await page.setViewportSize(desktopSize);
   const reads=()=>seen.filter(route=>route.startsWith('/api/files/'+workId+'/model')).length;
   assert.equal(reads(),1);
   stalledModelRoute='/api/files/'+workId+'/model-1';
@@ -821,9 +870,25 @@ try{
   assert.ok(detailPastels.every(count=>count>50),'Work detail pastel colors: '+detailPastels);
   await page.locator('#detail-model-select').selectOption('star.glb');
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
+  const retryPhoto=page.getByRole('button',{name:'画像を再読み込み'});
+  stalledModelRoute='/api/files/'+workId+'/image';
+  await page.evaluate(()=>{
+    const schedule=window.setTimeout;
+    window.setTimeout=(callback,delay,...args)=>schedule(callback,delay===45000?1000:delay,...args);
+    window.restorePhotoTimer=()=>{window.setTimeout=schedule};
+  });
+  try{
+    await page.locator('[data-media=image]').click();
+    await page.locator('#detail-photo-loading').waitFor({timeout:800});
+    await retryPhoto.waitFor({timeout:3000});
+  }finally{
+    stalledModelRoute=undefined;
+    stalledModelResponse?.end();
+    stalledModelResponse=undefined;
+    await page.evaluate(()=>window.restorePhotoTimer());
+  }
   failPhoto=true;
   await page.locator('[data-media=image]').click();
-  const retryPhoto=page.getByRole('button',{name:'画像を再読み込み'});
   await retryPhoto.waitFor({timeout:3000});
   await page.locator('[data-media=real]').click();
   await page.locator('#detail-photo-img').evaluate(image=>image.decode());
@@ -1190,6 +1255,9 @@ try{
   assert.equal(new URL(page.url()).hash,'#works');
   await page.locator('#works-heading').waitFor({state:'visible'});
   const visitor=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await visitor.addInitScript(()=>Object.defineProperty(navigator,'connection',{
+    configurable:true,value:{saveData:false,effectiveType:'4g'}
+  }));
   visitor.on('pageerror',err=>errors.push(err.message));
   let releaseGallery,releaseEventWorker,releaseReactionRead;
   heldGallery=new Promise(resolve=>{releaseGallery=resolve});
@@ -1209,6 +1277,10 @@ try{
     await guestCard.waitFor();
     await visitor.waitForFunction(()=>document.querySelector('.work-card img')?.naturalWidth>0);
     assert.ok(await visitor.locator('#event-loading').isHidden());
+    assert.ok(await visitor.evaluate(()=>{
+      const top=document.querySelector('#works').getBoundingClientRect().top;
+      return Math.abs(top)<=30 || scrollY+innerHeight>=document.documentElement.scrollHeight-2;
+    }), 'The gallery deep link should reveal its heading as soon as the works load');
     assert.ok(await visitor.locator('.work-reactions').first().isHidden());
     await visitor.getByRole('combobox',{name:'応募作品の並べ替え'}).selectOption('reactions');
     failViewerOnce=true;
@@ -1234,21 +1306,32 @@ try{
   assert.equal(await visitor.locator('[data-open-submission]:visible').count(),0);
   assert.equal(await visitor.getByRole('button',{name:'管理画面',exact:true}).count(),0);
   assert.ok(await visitor.locator('#admin-panel').evaluate(el=>el.inert));
+  const reactions=guestCard.locator('.work-reactions');
+  await reactions.waitFor();
+  const lastCounts=await reactions.innerText();
+  unavailableRoute='/api/reactions';
+  await visitor.getByRole('button',{name:'一覧を更新'}).click();
+  await visitor.locator('#gallery-error').waitFor();
+  assert.ok(await reactions.isVisible());
+  assert.equal(await reactions.innerText(),lastCounts);
+  assert.match(await visitor.locator('#gallery-error-message').textContent(),/最後に取得した件数/);
   unavailableRoute='/api/works';
   await visitor.getByRole('button',{name:'一覧を更新'}).click();
   await visitor.locator('#gallery-error').waitFor();
   assert.ok(await guestCard.isVisible());
   assert.equal(await visitor.locator('#empty-gallery').isVisible(),false);
-  let resumeViewer;
+  let resumeViewer,openedAt;
+  const openedCard=visitor.locator('.work-card').filter({hasText:'星'});
   heldViewer=new Promise(resolve=>{resumeViewer=resolve});
   try{
-    const star=visitor.locator('.work-card').filter({hasText:'星'});
+    const star=openedCard;
     const route='/api/works/'+await star.getAttribute('data-work-id')+'/model';
     const manifestsBefore=seen.filter(path=>path===route).length;
     const fileRoute='/api/files/'+await star.getAttribute('data-work-id')+'/model-0';
     const filesBefore=seen.filter(path=>path===fileRoute).length;
     await star.hover();
     await visitor.mouse.down();
+    openedAt=await visitor.evaluate(()=>scrollY);
     assert.equal(seen.filter(path=>path===fileRoute).length,filesBefore);
     assert.ok(await visitor.locator('#work-detail').isHidden());
     const modelData=visitor.waitForResponse(response=>
@@ -1272,7 +1355,8 @@ try{
   assert.ok(await modelTab.evaluate(tab=>document.activeElement===tab),
     'Keyboard navigation must resume at the active media control of the new work');
   await visitor.keyboard.press('Escape');
-  assert.ok(await guestCard.evaluate(card=>document.activeElement===card));
+  assert.ok(await openedCard.evaluate(card=>document.activeElement===card));
+  assert.ok(Math.abs(await visitor.evaluate(()=>scrollY)-openedAt)<=1);
   unavailableRoute=undefined;
   await visitor.getByRole('button',{name:'一覧を更新'}).click();
   await visitor.locator('#gallery-error').waitFor({state:'hidden'});
@@ -1450,6 +1534,7 @@ try{
   const manifestReads=seen.filter(path=>path===manifestPath).length;
   const binaryReads=seen.filter(path=>path===binaryPath).length;
   await page.locator('.work-card').filter({hasText:'撮影画像だけの作品'}).click();
+  await page.getByRole('button',{name:'3Dモデル',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(seen.filter(path=>path===manifestPath).length,manifestReads);
   assert.equal(seen.filter(path=>path===binaryPath).length,binaryReads+1);

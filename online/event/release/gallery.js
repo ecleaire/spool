@@ -17,7 +17,22 @@ function initialData(result,path){
   if(result.status==="rejected")throw result.reason;
   return result.value;
 }
-async function id(works){let i=await initialData(works,"/works");return Ie.demoVersions=i.demoVersions||{},Ie.hiddenDemos=i.hiddenDemos,Ie.removedDemos=i.removedDemos||[],i.works.map(sharedWork)}
+async function id(works){
+  const result=await initialData(works,"/works");
+  Ie.demoVersions=result.demoVersions||{};
+  Ie.hiddenDemos=result.hiddenDemos;
+  Ie.removedDemos=result.removedDemos||[];
+  const previous=new Map(Un.filter(work=>work.shared).map(work=>[work.id,work]));
+  return result.works.map(record=>{
+    const work=sharedWork(record);
+    const existing=previous.get(work.id);
+    if(existing && existing.version===work.version){
+      const image=galleryThumbnails.get(existing);
+      if(image)galleryThumbnails.set(work,image);
+    }
+    return work;
+  });
+}
 function workFileURL(work, slot) {
   return `/api/files/${encodeURIComponent(work.id)}/${slot}?v=${encodeURIComponent(work.version || 1)}`;
 }
@@ -291,7 +306,7 @@ function colorThumbnailPadding(image) {
 // A filtered-out tile can return before the next gallery refresh. Keep its
 // decoded remote image for the lifetime of that work record (never a blob URL).
 const galleryThumbnails = new WeakMap();
-function workThumbnail(work, urls, {previous, index, decorative = false, retryThumbnails = false} = {}) {
+function workThumbnail(work, urls, {previous, priority = false, decorative = false, retryThumbnails = false} = {}) {
   const preferred = thumbnailSource(work);
   const other = preferred === "real" ? "model" : "real";
   const primary = photoAsset(work, preferred);
@@ -299,13 +314,15 @@ function workThumbnail(work, urls, {previous, index, decorative = false, retryTh
   const fullURL = photoURL(primary || photoAsset(work, other), urls);
   const url = work.shared && work.photoSlots?.includes("thumb") ? workFileURL(work,"thumb") : fullURL;
   let cached = previous?.get(url);
-  if (!cached && previous && !retryThumbnails) {
+  if (!cached && previous) {
     const remembered = galleryThumbnails.get(work);
-    if (remembered?.complete && remembered.naturalWidth > 0 && remembered.dataset.primaryUrl === url) cached = remembered;
+    if (remembered && !remembered.hidden && remembered.dataset.primaryUrl === url &&
+      (!remembered.complete || remembered.naturalWidth > 0) &&
+      (!retryThumbnails || remembered.getAttribute("src") === url)) cached = remembered;
   }
   const image = cached || new Image();
-  image.loading = index < 2 ? "eager" : "lazy";
-  image.fetchPriority = index === 0 ? "high" : "auto";
+  image.fetchPriority = priority ? "high" : "auto";
+  image.loading = priority ? "eager" : "lazy";
   if (previous && work.shared && url && !url.startsWith("blob:")) galleryThumbnails.set(work, image);
   if (cached) return image;
   image.decoding = "async";
@@ -336,6 +353,12 @@ function galleryCard(workId) {
 }
 function Bn({retryThumbnails = false} = {}){
   const gallery = C("#gallery");
+  const galleryTop = gallery.getBoundingClientRect().top;
+  const approaching = (galleryAnchorWatch && !galleryAnchorWatch.signal.aborted && location.hash==="#works") ||
+    (galleryTop > -innerHeight && galleryTop < innerHeight);
+  const columns = approaching
+    ? getComputedStyle(gallery).gridTemplateColumns.split(" ").filter(track=>track.endsWith("px")).length : 0;
+  const priorityCount = approaching ? Math.max(2,columns) : 0;
   const focusedWork = gallery.querySelector(".work-card:focus")?.dataset.workId;
   const thumbnails = new Map();
   for (const image of gallery.querySelectorAll("img[data-primary-url]")) {
@@ -349,7 +372,7 @@ function Bn({retryThumbnails = false} = {}){
     card.type="button";
     card.className="work-card";
     card.dataset.workId=work.id;
-    const image=workThumbnail(work,zu,{previous:thumbnails,index,retryThumbnails});
+    const image=workThumbnail(work,zu,{previous:thumbnails,priority:index<priorityCount,retryThumbnails});
     const title=document.createElement("strong");
     title.textContent=work.title+(work.visibility==="hidden"?"（非公開）":"");
     const author=document.createElement("small");
@@ -381,10 +404,16 @@ function Bn({retryThumbnails = false} = {}){
     C("#empty-gallery p").textContent="作品が公開されると、ここで写真や3Dモデルを見られます。";
   }
 }
+let hasReactionSnapshot = false;
+let galleryAnchorWatch;
 function revealGallery() {
   document.body.removeAttribute("data-gallery-loading");
   const loading=C("#event-loading");
   if (loading) loading.hidden=true;
+  if (galleryAnchorWatch && !galleryAnchorWatch.signal.aborted && location.hash==="#works") {
+    C("#works").scrollIntoView({block:"start",behavior:"instant"});
+  }
+  galleryAnchorWatch?.abort();
 }
 
 async function gb(reads){try{
@@ -397,7 +426,7 @@ async function gb(reads){try{
   }
   syncEventAdmin(Ie),rl=!0,setSubmissionVisibility(Ie.user?.role==="guest"),dr(Ie.content),Ie.environment==="production"&&(document.body.dataset.environment="production",C(".test-badge").hidden=!0,C(".test-notice").hidden=!0,C(".local-data").hidden=!0);
   if (live) {
-    document.body.setAttribute("data-reactions-loading","");
+    if (!hasReactionSnapshot) document.body.setAttribute("data-reactions-loading","");
     fs=Ie.reactions.types;
     await Oa(await reads.works);
     revealGallery();
@@ -405,6 +434,7 @@ async function gb(reads){try{
   try {
     await nu(await reads?.reactions);
     if (live) {
+      hasReactionSnapshot = true;
       if (C("#sort-by").value==="reactions") Bn();
       Zc();
       document.body.removeAttribute("data-reactions-loading");
@@ -412,11 +442,32 @@ async function gb(reads){try{
   } catch(error) {
     if (!live) throw error;
     const issue=C("#gallery-error-message");
-    const message="リアクションを読み込めませんでした。";
+    const message=hasReactionSnapshot
+      ? "リアクションの最新件数を取得できませんでした。最後に取得した件数を表示しています。"
+      : "リアクションを読み込めませんでした。";
     issue.textContent=[issue.textContent,message].filter(Boolean).join(" ");
     C("#gallery-error").hidden=false;
   }
-  C("#storage-state").textContent=Ie.mode==="shared"?Ie.environment==="production"?"\u6295\u7A3F\u3068\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3\u306F\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3055\u308C\u3001\u5229\u7528\u8005\u9593\u3067\u5171\u6709\u3055\u308C\u307E\u3059\u3002":"\u6295\u7A3F\u3068\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3\u306F\u30C6\u30B9\u30C8\u7528\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3055\u308C\u3001\u95B2\u89A7\u3067\u304D\u308B\u5229\u7528\u8005\u9593\u3067\u5171\u6709\u3055\u308C\u307E\u3059\u3002":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u7248\u3067\u3059\u3002",Ie.mode==="shared"&&(C(".test-notice span").textContent="\u30C6\u30B9\u30C8\u5C02\u7528\u306E\u5171\u6709\u4FDD\u5B58\u3067\u3059\u3002\u672C\u756A\u306E\u5728\u5EAB\u30FB\u4E88\u7D04\u306B\u306F\u63A5\u7D9A\u3057\u307E\u305B\u3093\u3002",C(".local-data p").textContent="\u65B0\u3057\u3044\u6295\u7A3F\u306F\u30C6\u30B9\u30C8\u5C02\u7528\u30B5\u30FC\u30D0\u30FC\u3078\u4FDD\u5B58\u3055\u308C\u307E\u3059\u3002\u4EE5\u524D\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u6295\u7A3F\u306F\u81EA\u52D5\u9001\u4FE1\u3057\u307E\u305B\u3093\u3002\u5FC5\u8981\u306A\u4F5C\u54C1\u306E\u307F\u8A73\u7D30\u304B\u3089\u5171\u6709\u3078\u79FB\u305B\u307E\u3059\u3002"),C("#reaction-settings-open").hidden=!Ie.canManage,C("#hidden-filter-label").hidden=!Ie.canManage; if (!live) await Oa(await reads?.works)}catch(i){rl=!1,dn("[data-open-submission]").forEach(e=>{e.hidden=e.disabled=!0}),C("#empty-gallery").hidden=!0,C("#gallery-error").hidden=!1,C("#gallery-error-message").textContent=i.message}}C("#work-search").addEventListener("input",Bn);C("#sort-by").addEventListener("change",Bn);C("#sort-direction").addEventListener("click",event=>{
+  C("#storage-state").textContent=Ie.mode==="shared"?Ie.environment==="production"?"\u6295\u7A3F\u3068\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3\u306F\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3055\u308C\u3001\u5229\u7528\u8005\u9593\u3067\u5171\u6709\u3055\u308C\u307E\u3059\u3002":"\u6295\u7A3F\u3068\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3\u306F\u30C6\u30B9\u30C8\u7528\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3055\u308C\u3001\u95B2\u89A7\u3067\u304D\u308B\u5229\u7528\u8005\u9593\u3067\u5171\u6709\u3055\u308C\u307E\u3059\u3002":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u7248\u3067\u3059\u3002",Ie.mode==="shared"&&(C(".test-notice span").textContent="\u30C6\u30B9\u30C8\u5C02\u7528\u306E\u5171\u6709\u4FDD\u5B58\u3067\u3059\u3002\u672C\u756A\u306E\u5728\u5EAB\u30FB\u4E88\u7D04\u306B\u306F\u63A5\u7D9A\u3057\u307E\u305B\u3093\u3002",C(".local-data p").textContent="\u65B0\u3057\u3044\u6295\u7A3F\u306F\u30C6\u30B9\u30C8\u5C02\u7528\u30B5\u30FC\u30D0\u30FC\u3078\u4FDD\u5B58\u3055\u308C\u307E\u3059\u3002\u4EE5\u524D\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u6295\u7A3F\u306F\u81EA\u52D5\u9001\u4FE1\u3057\u307E\u305B\u3093\u3002\u5FC5\u8981\u306A\u4F5C\u54C1\u306E\u307F\u8A73\u7D30\u304B\u3089\u5171\u6709\u3078\u79FB\u305B\u307E\u3059\u3002"),C("#reaction-settings-open").hidden=!Ie.canManage,C("#hidden-filter-label").hidden=!Ie.canManage; if (!live) await Oa(await reads?.works)}catch(i){rl=!1,dn("[data-open-submission]").forEach(e=>{e.hidden=e.disabled=!0}),C("#empty-gallery").hidden=!0,C("#gallery-error").hidden=!1,C("#gallery-error-message").textContent=i.message}}const workSearch=C("#work-search"), clearWorkSearch=C("#work-search-clear");
+function updateWorkSearch() {
+  clearWorkSearch.hidden=workSearch.value.length===0;
+  Bn();
+}
+function resetWorkSearch() {
+  workSearch.value="";
+  updateWorkSearch();
+  workSearch.focus({preventScroll:true});
+}
+workSearch.addEventListener("input",updateWorkSearch);
+workSearch.addEventListener("keydown",event=>{
+  if(event.key==="Escape" && !event.isComposing && workSearch.value){
+    event.preventDefault();
+    resetWorkSearch();
+  }
+});
+clearWorkSearch.addEventListener("click",resetWorkSearch);
+window.addEventListener("pageshow",()=>{clearWorkSearch.hidden=workSearch.value.length===0;});
+C("#sort-by").addEventListener("change",Bn);C("#sort-direction").addEventListener("click",event=>{
   gr=!gr;
   const button=event.currentTarget;
   const label=gr?"現在は昇順。降順に切り替え":"現在は降順。昇順に切り替え";
@@ -531,8 +582,10 @@ let c={...Ye,id:Ye?.id||al,title:e,comment:t,author:n,realPhoto:s,modelPhoto:r,m
 },createdAt:Ye?.createdAt||Date.now()};C("#save-progress").textContent=Ie.mode==="shared"?"\u5171\u6709\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3057\u3066\u3044\u307E\u3059\u2026":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u306B\u4FDD\u5B58\u3057\u3066\u3044\u307E\u3059\u2026",Ie.mode==="shared"&&(!Ye||Ye.shared||Ye.isDemo)?(await saveGalleryWork(c,!!Ye)):(await Gu("readwrite",h=>Ye?h.put(c):h.add(c)),Un=Un.filter(h=>h.id!==c.id),Un.unshift(c),Bn()),await hl.clear(),al=crypto.randomUUID(),Ut.reset(),Ye=null,Ku(),Wt=null,C("#preview-model-select").replaceChildren(),C("#preview-model-select-label").hidden=!0,invalidateEntryPreview(),bt?.dispose(),bt=null,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0,Object.keys(Fa).forEach(h=>gs(document.getElementById(h))),Bu(!1),qu()||(C("#works").scrollIntoView({block:"start"}),C("#works").focus({preventScroll:!0})),Xt(Ie.mode==="shared"?"\u4F5C\u54C1\u3092\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3057\u307E\u3057\u305F\u3002":"\u30C6\u30B9\u30C8\u6295\u7A3F\u3092\u4FDD\u5B58\u3057\u307E\u3057\u305F\u3002")}catch(s){ut(Ut,"error"),C("#submission-error").textContent=entrySaveError(s),C("#submission-error").hidden=!1,C("#submission-error").scrollIntoView({block:"nearest"})}finally{Bu(!1)}});const detailPhotos = new Map();
 function updateDetailPhotoState(image) {
   if (image !== C("#detail-photo-img") || !wt) return;
-  const failed=image.complete && !image.naturalWidth;
+  const finished=image.complete || !image.hasAttribute("src");
+  const failed=finished && !image.naturalWidth;
   image.hidden=failed;
+  C("#detail-photo-loading").hidden=finished;
   C("#detail-photo-error").hidden=!failed;
 }
 C("#retry-detail-photo").addEventListener("click",()=>{
@@ -541,17 +594,35 @@ C("#retry-detail-photo").addEventListener("click",()=>{
 });
 function detailPhoto(media) {
   if (!wt) return;
-  let image = detailPhotos.get(media);
-  if (!image || (image.complete && !image.naturalWidth)) {
+  let image = detailPhotos.get(media)?.image;
+  if (!image || !image.hasAttribute("src") || (image.complete && !image.naturalWidth)) {
     image = new Image();
     image.decoding = "async";
-    image.addEventListener("load",()=>updateDetailPhotoState(image));
-    image.addEventListener("error",()=>updateDetailPhotoState(image));
+    const current = image;
+    const finish = () => {
+      clearTimeout(timer);
+      updateDetailPhotoState(current);
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      if (!current.complete) current.removeAttribute("src");
+    };
+    const timer = setTimeout(() => {
+      cancel();
+      updateDetailPhotoState(current);
+    }, 45000);
+    image.addEventListener("load",finish,{once:true});
+    image.addEventListener("error",finish,{once:true});
     const url = photoURL(photoAsset(wt, media === "real" ? "real" : "model"), ol);
     if (url) image.src = url;
-    detailPhotos.set(media, image);
+    else clearTimeout(timer);
+    detailPhotos.set(media, {image,cancel});
   }
   return image;
+}
+function clearDetailPhotos() {
+  for (const {cancel} of detailPhotos.values()) cancel();
+  detailPhotos.clear();
 }
 function limitMediaDownloads() {
   const network = navigator.connection;
@@ -688,7 +759,10 @@ function showLoadingPoster(card){
   const context=canvas.getContext("2d");
   if(context){context.drawImage(image,0,0,canvas.width,canvas.height);canvas.hidden=false}
 }
-function sm(i,e){On++;detailFastRoot=null;showLoadingPoster(e);C("#viewer-help").open=false;detailPhotos.clear();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
+let detailOrigin;
+function sm(i,e){
+  if(!Fn.open)detailOrigin={trigger:e,workId:e?.dataset.workId,x:scrollX,y:scrollY};
+  On++;detailFastRoot=null;showLoadingPoster(e);C("#viewer-help").open=false;clearDetailPhotos();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
   C("#viewer").style.backgroundColor=ps(i.backgroundColor);
   if (!Fn.open) Fn.showModal();
   for (const pane of Fn.querySelectorAll(".dialog-body, .detail-information, .detail-notes")) pane.scrollTop = 0;
@@ -724,7 +798,7 @@ async function loadDetailViewer() {
     }
     const view = prepared.model.root === Ua.root ? work.modelView : null;
     const host = C("#viewer");
-    const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view);
+    const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view, {contactShadow:true});
     $n = activeViewer;
     const canvas = host.querySelector("canvas");
     canvas.addEventListener("webglcontextlost", () => {
@@ -747,7 +821,26 @@ async function loadDetailViewer() {
     retry.hidden = false;
   }
 }
-function Ba(){detailPhotos.clear();detailFastRoot=null;On++,$n?.dispose(),$n=null,wt=null,Ua=null,xr(ol),C("#detail-photo-img").removeAttribute("src"),Fn.close(),(galleryCard(ku?.dataset.workId)||ku)?.focus()}C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e=Fn.getBoundingClientRect();return i.clientX<e.left||i.clientX>e.right||i.clientY<e.top||i.clientY>e.bottom}Fn.addEventListener("pointerdown",i=>{cl=i.target===Fn&&rm(i)?i.pointerId:null});Fn.addEventListener("click",i=>{let e=cl!==null&&i.target===Fn&&rm(i);cl=null,e&&Ba()});Fn.addEventListener("pointercancel",()=>{cl=null});Fn.addEventListener("cancel",i=>{i.preventDefault(),Ba()});C("#reset-view").addEventListener("click",()=>$n?.reset());window.addEventListener("pagehide",event=>{
+function Ba(){
+  const origin=detailOrigin;
+  detailOrigin=null;
+  clearDetailPhotos();
+  detailFastRoot=null;
+  On++;
+  $n?.dispose();
+  $n=null;
+  wt=null;
+  Ua=null;
+  xr(ol);
+  C("#detail-photo-img").removeAttribute("src");
+  Fn.close();
+  const trigger=origin?.trigger?.isConnected ? origin.trigger : galleryCard(origin?.workId);
+  (trigger || C("#works")).focus({preventScroll:true});
+  if(origin && (scrollX!==origin.x || scrollY!==origin.y)){
+    window.scrollTo({left:origin.x,top:origin.y,behavior:"instant"});
+  }
+}
+C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e=Fn.getBoundingClientRect();return i.clientX<e.left||i.clientX>e.right||i.clientY<e.top||i.clientY>e.bottom}Fn.addEventListener("pointerdown",i=>{cl=i.target===Fn&&rm(i)?i.pointerId:null});Fn.addEventListener("click",i=>{let e=cl!==null&&i.target===Fn&&rm(i);cl=null,e&&Ba()});Fn.addEventListener("pointercancel",()=>{cl=null});Fn.addEventListener("cancel",i=>{i.preventDefault(),Ba()});C("#reset-view").addEventListener("click",()=>$n?.reset());window.addEventListener("pagehide",event=>{
   // A suspended history entry still owns its canvases and blob URLs.
   if(event.persisted)return;
   bt?.dispose();
@@ -793,7 +886,7 @@ function invalidateEntryPreview(){
   previewPending=false;
   syncEntrySubmit();
 }
-async function Yu(){let i=++xi;previewPending=true;syncEntrySubmit();Wt=bt?.getView()||Wt,bt?.dispose(),bt=null,C("#preview-status").textContent="\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026",C("#preview-model").disabled=!0;try{let e=await fm(C("#preview-model-select").value);if(i!==xi)return;let t=C("#preview-model-select").value;um(C("#preview-model-select"),e,ll(e).includes(t)?t:e.root),C("#preview-model-select-label").hidden=ll(e).length<2;updateEntryMetadata();let n=C("#preview-model-select").value,viewer=await loadViewer(),s=await viewer.parseModel({...e,root:n});if(i!==xi){s.dispose();return}C("#submission-viewer").hidden=!1,C("#preview-tools").hidden=!1,bt=viewer.renderModel(C("#submission-viewer"),s,nm(),Wt),renderedEntry={files:e.files,root:n,viewer:bt},C("#preview-status").textContent="モデル画像を準備中…";await showModelPhotoPreview(bt,i);if(i===xi)C("#preview-status").textContent=""}catch(e){i===xi&&(C("#preview-status").textContent=e.message,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0)}finally{if(i===xi){previewPending=false;syncEntrySubmit();C("#preview-model").disabled=false}pm.update()}}C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
+async function Yu(){let i=++xi;previewPending=true;syncEntrySubmit();Wt=bt?.getView()||Wt,bt?.dispose(),bt=null,C("#preview-status").textContent="\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026",C("#preview-model").disabled=!0;try{let e=await fm(C("#preview-model-select").value);if(i!==xi)return;let t=C("#preview-model-select").value;um(C("#preview-model-select"),e,ll(e).includes(t)?t:e.root),C("#preview-model-select-label").hidden=ll(e).length<2;updateEntryMetadata();let n=C("#preview-model-select").value,viewer=await loadViewer(),s=await viewer.parseModel({...e,root:n});if(i!==xi){s.dispose();return}C("#submission-viewer").hidden=!1,C("#preview-tools").hidden=!1,bt=viewer.renderModel(C("#submission-viewer"),s,nm(),Wt,{contactShadow:true}),renderedEntry={files:e.files,root:n,viewer:bt},C("#preview-status").textContent="モデル画像を準備中…";await showModelPhotoPreview(bt,i);if(i===xi)C("#preview-status").textContent=""}catch(e){i===xi&&(C("#preview-status").textContent=e.message,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0)}finally{if(i===xi){previewPending=false;syncEntrySubmit();C("#preview-model").disabled=false}pm.update()}}C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
   if (C("#model-files").files.length) void Yu();
 });
 C("#work-visibility").addEventListener("click",async event=>{
@@ -1035,10 +1128,14 @@ _r.addEventListener("close", () => { if (!_r.open) { entrySettings.open = false;
 var pm=ad(Ut,{editing:()=>Ye,files:dm});_r.addEventListener("toggle",()=>pm.update());async function sl(){let i=await Ge("/session");syncEventAdmin(i),Object.assign(Ie,i,{canManage:Ie.canManage}),dr(i.content),await nu(),await Oa()}
 // Keep a single set of interactive controls when switching between layouts.
 const wideDetail = matchMedia("(min-width: 1101px) and (min-height: 501px), (min-width: 961px) and (orientation: landscape) and (min-height: 501px)");
+const portraitDetail = matchMedia("(max-width: 700px) and (orientation: portrait)");
 function arrangeDetailControls() {
   const dialog = document.querySelector("#work-detail");
   const navigation = dialog.querySelector(".detail-navigation");
   const reactions = dialog.querySelector("#detail-reactions");
+  const description = dialog.querySelector(".work-description");
+  const descriptionPanel = dialog.querySelector(portraitDetail.matches ? ".detail-media" : ".detail-information");
+  if (description.parentElement !== descriptionPanel) descriptionPanel.prepend(description);
   const focused = document.activeElement;
   const restoreFocus = navigation.contains(focused) || reactions.contains(focused);
   if (wideDetail.matches) {
@@ -1051,10 +1148,17 @@ function arrangeDetailControls() {
   if (restoreFocus) focused.focus({preventScroll: true});
 }
 wideDetail.addEventListener("change", arrangeDetailControls);
+portraitDetail.addEventListener("change", arrangeDetailControls);
 arrangeDetailControls();
 Bp(Xt);
 export async function startGallery(reads) {
   Bi.disabled=true;
+  if (location.hash==="#works") {
+    galleryAnchorWatch=new AbortController();
+    for (const type of ["wheel","touchmove","pointerdown","keydown"]) {
+      window.addEventListener(type,()=>galleryAnchorWatch.abort(),{passive:true,signal:galleryAnchorWatch.signal});
+    }
+  }
   try { await gb(reads); }
   finally {
     Bi.disabled=false;
