@@ -1031,9 +1031,9 @@ try{
     context.drawImage(img,0,0,48,48);
     const pixels=context.getImageData(0,0,48,48).data;
     const visibleShape=pixels.some((value,index)=>index%4<3 && Math.abs(value-pixels[index%4])>20);
-    return {width:img.naturalWidth,url:img.src,visibleShape};
+    return {width:img.naturalWidth,url:img.src,visibleShape,corner:[...pixels.slice(0,3)],center:[...pixels.slice(4704,4707)]};
   });
-  assert.ok(thumbnail.width>=480 && thumbnail.visibleShape);
+  assert.ok(thumbnail.width>=480 && thumbnail.visibleShape,JSON.stringify(thumbnail));
   await card.click();
   await page.locator('[data-media=image]').click();
   assert.equal(await page.locator('#detail-photo-img').evaluate(async img=>{await img.decode();return img.src}),thumbnail.url);
