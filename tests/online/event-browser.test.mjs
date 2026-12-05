@@ -576,7 +576,13 @@ try{
       ctx.fillRect(2,2,canvas.width-4,canvas.height-4);
       form.set(key,await new Promise(resolve=>canvas.toBlob(resolve)),key+'.png');
     }
-    form.set('model-0',new Blob(['{"asset":{"version":"2.0"}}']),filename);
+    const vertices=new Float32Array([0,0,0,1,0,0,0,1,0]);
+    const uri='data:application/octet-stream;base64,'+btoa(String.fromCharCode(...new Uint8Array(vertices.buffer)));
+    const triangle={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+      meshes:[{primitives:[{attributes:{POSITION:0}}]}],buffers:[{byteLength:vertices.byteLength,uri}],
+      bufferViews:[{buffer:0,byteLength:vertices.byteLength}],
+      accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,0]}]};
+    form.set('model-0',new Blob([JSON.stringify(triangle)]),filename);
     const response=await new Promise((resolve,reject)=>{
       const xhr=new XMLHttpRequest();xhr.open('POST','/api/works');xhr.responseType='json';
       xhr.onload=()=>xhr.status===201?resolve(xhr.response):reject(Error('Upload '+xhr.status));xhr.onerror=()=>reject(Error('Upload failed'));xhr.send(form);
@@ -810,6 +816,7 @@ try{
   assert.deepEqual(burst,['7','6',true]);
   await page.locator('#close-detail').click();
   await page.locator('.work-card').filter({hasText:'星'}).click();
+  await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   const otherReaction=group.locator('button').first();
   assert.ok(await otherReaction.isEnabled());
   await otherReaction.click();
@@ -1197,17 +1204,19 @@ try{
     const star=visitor.locator('.work-card').filter({hasText:'星'});
     const route='/api/works/'+await star.getAttribute('data-work-id')+'/model';
     const manifestsBefore=seen.filter(path=>path===route).length;
-    const manifest=visitor.waitForResponse(response=>new URL(response.url()).pathname===route && response.ok());
+    const fileRoute='/api/files/'+await star.getAttribute('data-work-id')+'/model-0';
+    const filesBefore=seen.filter(path=>path===fileRoute).length;
     await star.hover();
     await visitor.mouse.down();
-    await manifest;
+    assert.equal(seen.filter(path=>path===fileRoute).length,filesBefore);
     assert.ok(await visitor.locator('#work-detail').isHidden());
     const modelData=visitor.waitForResponse(response=>
       /\/api\/files\/[^/]+\/model-0$/.test(new URL(response.url()).pathname) && response.ok());
     await visitor.mouse.up();
     await visitor.locator('#work-detail[open]').waitFor();
     await modelData;
-    assert.equal(seen.filter(path=>path===route).length,manifestsBefore+1);
+    assert.equal(seen.filter(path=>path===route).length,manifestsBefore);
+    assert.equal(seen.filter(path=>path===fileRoute).length,filesBefore+1);
     assert.ok(await visitor.locator('#detail-poster').isVisible());
     const neighbor=visitor.locator('.detail-navigation button:enabled');
     assert.equal(await neighbor.count(),1);
@@ -1391,7 +1400,7 @@ try{
   assert.equal(onlyResponse.status(),201);
   const {work:onlyWork}=await onlyResponse.json();
   assert.deepEqual(onlyWork.photoSlots,['image']);
-  assert.equal(onlyWork.model.singleGlb,true);
+  assert.equal(onlyWork.model.singleFile,true);
   await page.locator('#submission').waitFor({state:'hidden'});
   await page.reload();
   await galleryReady(page);

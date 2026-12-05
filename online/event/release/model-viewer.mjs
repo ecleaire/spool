@@ -38,15 +38,18 @@ function disposeScene(i) {
 }
 async function parseModel(i, preparedSource) {
   const source = preparedSource ?? await readModelBytes(i, {parsedGltf:true});
-  const t = [], n = new LoadingManager();
+  const resourceUrls = new Map();
+  const releaseUrls = () => resourceUrls.forEach(url => URL.revokeObjectURL(url));
+  const n = new LoadingManager();
   n.setURLModifier((a) => {
     if (a.startsWith("blob:")) return a;
     if (a.startsWith("data:")) {
       if (!/^data:(application\/(octet-stream|gltf-buffer)|image\/(png|jpeg|webp));base64,/i.test(a)) throw Error("対応していないデータ形式です。");
       return a;
     }
-    let o = resolveModelFile(i, a), c = URL.createObjectURL(o.blob);
-    return t.push(c), c;
+    const file=resolveModelFile(i,a);
+    if (!resourceUrls.has(file)) resourceUrls.set(file,URL.createObjectURL(file.blob));
+    return resourceUrls.get(file);
   });
   let s = new GLTFLoader(n), r;
   try {
@@ -72,10 +75,10 @@ async function parseModel(i, preparedSource) {
     let c = new Box3().setFromObject(r.scene);
     if (c.isEmpty() || ![...c.min.toArray(), ...c.max.toArray()].every(Number.isFinite)) throw Error("表示できる形状がモデルにありません。");
     return { scene: r.scene, box: c, dispose() {
-      disposeScene(r.scene), t.forEach((l) => URL.revokeObjectURL(l));
+      disposeScene(r.scene), releaseUrls();
     } };
   } catch (a) {
-    throw r && disposeScene(r.scene), t.forEach((o) => URL.revokeObjectURL(o)), Error(a.message?.includes("モデル") || a.message?.includes("選んで") ? a.message : "3Dモデルを開けません。補助ファイルや書き出し形式を確認してください。");
+    throw r && disposeScene(r.scene), releaseUrls(), Error(a.message?.includes("モデル") || a.message?.includes("選んで") ? a.message : "3Dモデルを開けません。補助ファイルや書き出し形式を確認してください。");
   }
 }
 function watchGalleryViewer(viewer, controls) {
