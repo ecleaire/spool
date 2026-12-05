@@ -4,7 +4,7 @@ import {createRememberedAuthStorage} from '../auth-storage.mjs';
 import {authStorageKey} from '../security.mjs';
 
 const parsed=document.readyState==='loading'
-  ? new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}))
+  ? new Promise(resolve=>document.addEventListener('readystatechange',resolve,{once:true}))
   : Promise.resolve();
 const config=__EVENT_CONFIG__;
 const key=authStorageKey(config.url);

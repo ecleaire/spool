@@ -38,8 +38,7 @@ function settled(read) {
   ).finally(()=>clearTimeout(timeout));
 }
 
-async function readMemberSession(){
-  const read=()=>settled(signal=>eventSession(true,signal));
+async function retryTransientRead(read){
   const first=await read();
   if(first.status==='fulfilled')return first;
   const error=first.reason;
@@ -51,7 +50,7 @@ async function readMemberSession(){
 export function startGalleryReads() {
   return {
     works:settled(signal=>eventRequest('/works',{signal})),
-    session:readMemberSession(),
+    session:retryTransientRead(()=>settled(signal=>eventSession(true,signal))),
     reactions:settled(signal=>eventRequest('/reactions',{signal}))
   };
 }
@@ -64,9 +63,11 @@ export function startGuestGalleryReads(config, token) {
     const response=await fetch(new URL(path,base),{
       headers,signal,credentials:'omit',redirect:'error',cache:'no-store'
     });
-    const data=await response.json();
-    if(!response.ok)throw Error(data.error||'イベントに接続できませんでした。');
-    return data;
+    if(!response.ok){
+      const data=await response.json().catch(()=>null);
+      throw Object.assign(Error(data?.error||'イベントに接続できませんでした。'),{status:response.status});
+    }
+    return response.json();
   });
-  return {works:get('works'),session:get('session'),reactions:get('reactions')};
+  return {works:retryTransientRead(()=>get('works')),session:retryTransientRead(()=>get('session')),reactions:get('reactions')};
 }

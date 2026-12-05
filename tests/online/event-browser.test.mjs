@@ -21,11 +21,12 @@ const bucket={
     documents.set(key,record);return record;
   }
 };
-let passwordSave, permissionSave;
+let passwordSave, permissionSave, rejectLargeSubmission=false;
+let pendingGuestReads;
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility, heldEditPhoto;
-let failMemberSessionOnce=false;
+let failMemberSessionOnce=false,failGuestWorksOnce=false;
 let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldReactionRead, demosEnabled=false;
 const heldSubmission=new Promise(resolve=>{resumeSubmission=resolve});
 const slowReaction=new Promise(resolve=>{resumeReactions=resolve});
@@ -36,7 +37,17 @@ const server=http.createServer(async(req,res)=>{
       const guest=req.headers.authorization?.startsWith('Bearer guest:');
       if(!guest)assert.equal(req.headers.authorization,'Bearer '+token);
       const route=url.pathname.replace('/functions/v1/spool-events','');seen.push(route);
+      if(guest && pendingGuestReads && ['/api/session','/api/works','/api/reactions'].includes(route)){
+        pendingGuestReads.routes.add(route);
+        if(pendingGuestReads.routes.size===3)pendingGuestReads.release();
+        await pendingGuestReads.ready;
+      }
       if(req.method==='GET' && route==='/api/reactions' && heldReactionRead)await heldReactionRead;
+      if(guest && route==='/api/works' && failGuestWorksOnce){
+        failGuestWorksOnce=false;
+        res.writeHead(503).end('Temporarily unavailable');
+        return;
+      }
       if(!guest && route==='/api/session' && failMemberSessionOnce){
         failMemberSessionOnce=false;
         res.writeHead(503).end('Temporarily unavailable');
@@ -47,7 +58,10 @@ const server=http.createServer(async(req,res)=>{
       if(failPhoto && (route.endsWith('/image') || (failPhoto==='all' && route.endsWith('/real')))){res.writeHead(503).end();return;}
       if(req.method==='PUT' && route.endsWith('/visibility') && heldVisibility)await heldVisibility;
       if(req.method==='POST' && route.endsWith('/reactions'))await slowReaction;
-      if(req.method==='POST' && route==='/api/works')await heldSubmission;
+      if(req.method==='POST' && route==='/api/works'){
+        if(rejectLargeSubmission){res.writeHead(413).end('Payload too large');return;}
+        await heldSubmission;
+      }
       if(permissionSave && route==='/api/admin/edit-access/accounts' && req.method==='PUT')await permissionSave;
       if(passwordSave && route==='/api/admin/edit-access/passwords' && req.method==='PUT')await passwordSave;
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
@@ -142,8 +156,12 @@ try{
     const touch=width<=1024;
     const device=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:dpr,hasTouch:touch});
     try{
+      let release;
+      const ready=new Promise(resolve=>{release=resolve});
+      pendingGuestReads={routes:new Set(),ready,release};
       await device.goto(origin+'/spool/event/index.html');
       await device.waitForFunction(()=>document.querySelector('#storage-state')?.textContent.includes('サーバーに保存'));
+      pendingGuestReads=undefined;
       assert.equal(await authLoads(device),0);
       const disclaimer=device.locator('.prototype-footer .event-disclaimer');
       const notes=device.locator('.prototype-footer .event-notes > summary');
@@ -347,6 +365,11 @@ try{
   assert.deepEqual(await page.locator('#entry-fields > .entry-section > h3').allTextContents(),['作品情報','3Dモデル 必須','写真・モデル画像']);
   await checkEventPanel(page,'#submission','.dialog-body','[data-close-submission]');
   assert.deepEqual(await page.locator('#entry-fields .entry-section').first().locator('input, textarea').evaluateAll(fields=>fields.map(field=>field.name)),['title','author','comment']);
+  await page.locator('#post-button').click();
+  const missing=page.locator('#entry-field-issues');
+  assert.match(await missing.innerText(),/作品名と作品への一言/);
+  assert.match(await missing.innerText(),/モデル本体/);
+  assert.match(await missing.innerText(),/実物写真かモデル画像/);
   const desktopSize=page.viewportSize();
   const settings=page.locator('#entry-settings');
   await settings.locator('summary').click();
@@ -1120,6 +1143,7 @@ try{
   heldGallery=new Promise(resolve=>{releaseGallery=resolve});
   heldEventWorker=new Promise(resolve=>{releaseEventWorker=resolve});
   heldReactionRead=new Promise(resolve=>{releaseReactionRead=resolve});
+  failGuestWorksOnce=true;
   const guestCard=visitor.locator('.work-card').filter({hasText:'STL test'});
   try{
     const worksRead=visitor.waitForResponse(r=>new URL(r.url()).pathname==='/functions/v1/spool-events/api/works' && r.ok());
@@ -1188,6 +1212,8 @@ try{
   }finally{resumeViewer();heldViewer=null}
   await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.ok(await visitor.locator('#retry-detail-model').isHidden());
+  assert.deepEqual(await visitor.evaluate(()=>performance.getEntriesByType('resource')
+    .filter(entry=>/\/(model-package|stl)\.js$/.test(new URL(entry.name).pathname)).map(entry=>entry.name)),[]);
   const modelTab=visitor.getByRole('button',{name:'3Dモデル',exact:true});
   assert.ok(await modelTab.evaluate(tab=>document.activeElement===tab),
     'Keyboard navigation must resume at the active media control of the new work');
@@ -1330,7 +1356,7 @@ try{
   await page.locator('#model-photo').setInputFiles({name:'wrong.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
   assert.match(await page.locator('#model-feedback').innerText(),/JPEG・PNG・WebP/);
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.validity.customError),true);
-  await page.locator('#entry-checklist summary').click();
+  assert.ok(await page.locator('#entry-checklist').evaluate(checklist=>checklist.open));
   await page.locator('#entry-checklist button').filter({hasText:'実物写真またはモデル画像'}).click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'model-photo');
   await page.locator('[data-clear="model-photo"]').click();
@@ -1349,6 +1375,12 @@ try{
   await page.locator('.gallery-heading-actions [data-open-submission]').click();
   await page.locator('#submission-viewer canvas').waitFor();
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.files[0].lastModified),storedImage);
+  rejectLargeSubmission=true;
+  await page.locator('#post-button').click();
+  await page.waitForFunction(()=>document.querySelector('#submission-error').textContent.includes('添付ファイルの容量'));
+  assert.ok(await page.locator('#submission-error').isVisible());
+  assert.equal(await page.locator('#model-photo').evaluate(input=>input.files[0].lastModified),storedImage);
+  rejectLargeSubmission=false;
   const modelOnly=page.waitForResponse(r=>r.url().endsWith('/api/works')&&r.request().method()==='POST');
   await page.locator('#post-button').click();
   const onlyResponse=await modelOnly;

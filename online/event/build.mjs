@@ -44,7 +44,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const css=await eventStyles();
   const styleVersion=createHash('sha256').update(css).digest('hex').slice(0,16);
   const viewer=await build({entryPoints:[fileURLToPath(new URL('model-viewer.mjs',source))],bundle:true,format:'esm',
-    external:['./model-package.js'],minify:true,write:false});
+    charset:'utf8',minify:true,write:false});
   const gallery=await build({entryPoints:[fileURLToPath(new URL('gallery.js',source))],bundle:true,format:'esm',
     external:['./viewer.js'],charset:'utf8',minify:true,write:false});
   const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});

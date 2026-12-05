@@ -70,7 +70,8 @@ export async function stlToGlb(file, name) {
   // Printing STL coordinates are Z-up. glTF defines Y as the up axis.
   const mesh = {
     asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0, rotation:[-Math.SQRT1_2,0,0,Math.SQRT1_2]}],
-    meshes:[{primitives:[{attributes:{POSITION:0}}]}],
+    materials:[{doubleSided:true}],
+    meshes:[{primitives:[{attributes:{POSITION:0},material:0}]}],
     buffers:[{byteLength:positions.byteLength}],
     bufferViews:[{buffer:0,byteLength:positions.byteLength,target:34962}],
     accessors:[{bufferView:0,componentType:5126,count:positions.length/3,type:'VEC3',min,max}]

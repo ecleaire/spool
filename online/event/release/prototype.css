@@ -1076,3 +1076,5 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 }
 
 .prototype-brand { touch-action: manipulation; }
+
+#entry-field-issues { white-space: pre-line; }
