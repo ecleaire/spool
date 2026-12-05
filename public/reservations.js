@@ -63,7 +63,7 @@ function durationLabel(minutes){const hours=Math.floor(minutes/60),rest=minutes%
 function bookingPrintTime(booking){
   if(!booking.printMinutes)return {seconds:null,label:'時間未取得'};
   const usage=booking.filamentUsage;
-  if(usage?.timeSource==='manual')return {seconds:booking.printMinutes*60,label:durationLabel(booking.printMinutes)};
+  if(usage?.timeSource==='manual')return {seconds:booking.printMinutes*60,label:durationLabel(booking.printMinutes),source:'manual'};
   const plates=usage?.plates||[];
   const awaitingFile=booking.attachments?.some(file=>
     /\.gcode\.3mf$/i.test(file.name) && !plates.some(plate=>plate.attachmentId===file.id));
@@ -72,12 +72,12 @@ function bookingPrintTime(booking){
   const plateSeconds=plates.reduce((sum,plate)=>sum+plate.seconds,0);
   if(plates.length && booking.printMinutes===Math.max(1,Math.ceil(plateSeconds/60))){
     const seconds=plates.reduce((sum,plate)=>sum+plate.seconds*(usage.fileQuantities?.find(q=>q.kind==='attachment'&&q.id===plate.attachmentId)?.quantity||1),0);
-    return {seconds,label:exactPrintDuration(seconds)};
+    return {seconds,label:exactPrintDuration(seconds),source:usage.timeSource};
   }
   return {seconds:booking.printMinutes*60,label:durationLabel(booking.printMinutes)};
 }
 function bookingTotalTimeMarkup(booking){
- const time=bookingPrintTime(booking),source=booking.filamentUsage?.timeSource;
+ const time=bookingPrintTime(booking),source=time.source;
  return time.label+(time.seconds!==null&&source==='file'?'（ファイルから取得）':time.seconds!==null&&source==='manual'?'（手入力）':'');
 }
 function summedBookingTime(bookings){
