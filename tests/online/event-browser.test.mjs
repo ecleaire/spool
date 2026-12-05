@@ -1285,8 +1285,24 @@ try{
   await page.locator('.gallery-heading-actions [data-open-submission]').click();
   await page.locator('#work-title').fill('撮影画像だけの作品');
   await page.locator('#work-comment').fill('カメラで撮影');
+  await page.evaluate(()=>{
+    const original=HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob=function(callback,type,...rest){
+      if(this.width===1024 && this.height===1024 && type==='image/png'){
+        HTMLCanvasElement.prototype.toBlob=original;
+        return original.call(this,blob=>{window.finishFirstPhoto=()=>callback(blob)},type,...rest);
+      }
+      return original.call(this,callback,type,...rest);
+    };
+  });
   await modelInput.setInputFiles(glossy);
   await preview.waitFor();
+  await page.waitForFunction(()=>typeof window.finishFirstPhoto==='function');
+  assert.ok(await page.locator('#post-button').isDisabled());
+  await page.locator('#entry-form').evaluate(form=>form.requestSubmit());
+  assert.ok(await page.locator('#entry-image-error').isHidden());
+  await page.evaluate(()=>window.finishFirstPhoto());
+  await page.waitForFunction(()=>!document.querySelector('#post-button').disabled);
   await page.waitForFunction(()=>document.querySelector('#model-photo').files[0]?.name==='model-view.png');
   assert.equal(await page.locator('#entry-checklist summary').textContent(),'投稿前チェック 3/3');
   await page.locator('[data-clear="model-photo"]').click();
