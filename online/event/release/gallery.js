@@ -47,7 +47,10 @@ function galleryModel(work) {
   const root=work.model.root;
   const manifestRead=work.model.singleFile || work.model.singleGlb
     ? Promise.resolve({root,files:[{name:root,url:"/api/files/"+encodeURIComponent(work.id)+"/model-0?v="+encodeURIComponent(work.version||1)}]})
-    : Ge("/works/"+work.id+"/model");
+    : Ge("/works/"+work.id+"/model",{signal:AbortSignal.timeout(12000)}).catch(error=>{
+      if(error.name==="TimeoutError")throw Error("3Dモデルのファイル一覧を取得できませんでした。もう一度お試しください。");
+      throw error;
+    });
   entry.read=manifestRead.then(manifest=>{
     entry.manifest={...manifest,remoteFiles:true};
     return entry.manifest;
@@ -720,7 +723,20 @@ async function loadDetailViewer() {
       return;
     }
     const view = prepared.model.root === Ua.root ? work.modelView : null;
-    $n = viewer.renderModel(C("#viewer"), parsed, work.backgroundColor, view);
+    const host = C("#viewer");
+    const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view);
+    $n = activeViewer;
+    const canvas = host.querySelector("canvas");
+    canvas.addEventListener("webglcontextlost", () => {
+      if (request !== On || $n !== activeViewer || !canvas.isConnected) return;
+      $n = null;
+      activeViewer.dispose();
+      showLoadingPoster(ku);
+      C("#reset-view").disabled = true;
+      status.textContent = "3D表示が中断されました。モデルを再読み込みできます。";
+      status.hidden = false;
+      retry.hidden = false;
+    }, {once:true});
     C("#detail-poster").hidden = true;
     C("#reset-view").disabled = false;
     status.textContent = "";

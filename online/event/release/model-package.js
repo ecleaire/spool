@@ -1,9 +1,36 @@
 import { normalizeStlFiles } from "./stl.js";
+const modelIdleTimeout = 30000;
+async function downloadGalleryFile(url) {
+  const controller = new AbortController();
+  let timer;
+  const resetTimeout = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), modelIdleTimeout);
+  };
+  resetTimeout();
+  try {
+    const response = await fetch(url, { credentials: "same-origin", signal: controller.signal });
+    if (!response.ok || !response.body) throw Error("モデルを取得できません。もう一度お試しください。");
+    // Restart the timeout as bytes arrive so large models can finish on slow connections.
+    resetTimeout();
+    const stream = response.body.pipeThrough(new TransformStream({
+      transform(chunk, sink) {
+        resetTimeout();
+        sink.enqueue(chunk);
+      }
+    }));
+    return await new Response(stream, {headers:response.headers}).blob();
+  } catch (error) {
+    if (controller.signal.aborted) throw Error("3Dモデルの受信が止まりました。通信状態を確認して、もう一度お試しください。");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function loadGalleryFile(file) {
   if (file.blob) return;
-  file.pending ??= fetch(file.url, { credentials: "same-origin" }).then(async (response) => {
-    if (!response.ok) throw Error("モデルを取得できません。もう一度お試しください。");
-    file.blob = await response.blob();
+  file.pending ??= downloadGalleryFile(file.url).then(blob => {
+    file.blob = blob;
   }).finally(() => {
     delete file.pending;
   });

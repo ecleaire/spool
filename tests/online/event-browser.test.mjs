@@ -31,6 +31,7 @@ let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility, heldEditPhoto;
 let failMemberSessionOnce=false,failGuestWorksOnce=false;
+let stalledModelRoute, stalledModelResponse;
 let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldReactionRead, demosEnabled=false;
 const heldSubmission=new Promise(resolve=>{resumeSubmission=resolve});
 const slowReaction=new Promise(resolve=>{resumeReactions=resolve});
@@ -55,6 +56,12 @@ const server=http.createServer(async(req,res)=>{
       if(!guest && route==='/api/session' && failMemberSessionOnce){
         failMemberSessionOnce=false;
         res.writeHead(503).end('Temporarily unavailable');
+        return;
+      }
+      if(route===stalledModelRoute){
+        stalledModelResponse=res;
+        res.writeHead(200,{'Content-Type':'application/octet-stream'});
+        res.write(Buffer.from([0]));
         return;
       }
       if(route===unavailableRoute){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'一時的な接続エラー'}));return;}
@@ -770,11 +777,23 @@ try{
   await page.setViewportSize(desktopSize);
   const reads=()=>seen.filter(route=>route.startsWith('/api/files/'+workId+'/model')).length;
   assert.equal(reads(),1);
-  unavailableRoute='/api/files/'+workId+'/model-1';
-  await page.locator('#detail-model-select').selectOption('second.glb');
-  await retryModel.waitFor();
+  stalledModelRoute='/api/files/'+workId+'/model-1';
+  await page.evaluate(()=>{
+    const schedule=window.setTimeout;
+    window.setTimeout=(callback,delay,...args)=>schedule(callback,delay===30000?500:delay,...args);
+    window.restoreModelTimer=()=>{window.setTimeout=schedule};
+  });
+  try{
+    await page.locator('#detail-model-select').selectOption('second.glb');
+    await retryModel.waitFor({timeout:3000});
+    assert.match(await page.locator('#viewer-status').textContent(),/受信が止まりました/);
+  }finally{
+    stalledModelRoute=undefined;
+    stalledModelResponse?.end();
+    stalledModelResponse=undefined;
+    await page.evaluate(()=>window.restoreModelTimer());
+  }
   const failedReads=reads();
-  unavailableRoute=undefined;
   await retryModel.click();
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(await page.locator('#detail-model-select').inputValue(),'second.glb');
@@ -782,6 +801,17 @@ try{
   const detailColors = await visibleSwatches(detailCanvas,await detailCanvas.screenshot());
   assert.ok(detailColors.every(count => count > 100),'Published work RGB pixel counts: '+detailColors);
   assert.equal(reads(),failedReads+1);
+  await detailCanvas.evaluate(canvas=>{
+    canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+  });
+  await retryModel.waitFor();
+  assert.match(await page.locator('#viewer-status').textContent(),/3D表示が中断/);
+  assert.ok(await page.locator('#reset-view').isDisabled());
+  await retryModel.click();
+  await detailCanvas.waitFor({state:'visible'});
+  await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
+  assert.equal(await page.locator('#detail-model-select').inputValue(),'second.glb');
+  assert.equal(reads(),failedReads+1,'Recovering the renderer should reuse the downloaded model');
   await page.locator('#detail-model-select').selectOption('star.glb');
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(reads(),failedReads+1);
