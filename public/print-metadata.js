@@ -20,7 +20,7 @@ function removePrintAttachments(usage,ids,booking){if(!usage)return usage;const 
 function hasPrintEstimate(usage){return !!usage&&(usage.grams!==null||usage.millimeters!==null||usage.plates?.length||usage.filaments?.some(f=>f.grams!==null||f.millimeters!==null))}
 function exactPrintDuration(seconds){if(seconds===null||seconds===undefined)return '時間未取得';const n=Math.round(seconds);return (Math.floor(n/3600)?Math.floor(n/3600)+'時間':'')+(Math.floor(n%3600/60)?Math.floor(n%3600/60)+'分':'')+(n%60?n%60+'秒':'')||'0分'}
 function validFileQuantities(rows){
- return Array.isArray(rows)&&rows.length<=20&&rows.every(row=>row&&['attachment','reference'].includes(row.kind)&&typeof row.id==='string'&&row.id.length>0&&row.id.length<=2048&&Number.isSafeInteger(row.quantity)&&row.quantity>0)&&new Set(rows.map(row=>row.kind+':'+row.id)).size===rows.length;
+ return Array.isArray(rows)&&rows.every(row=>row&&['attachment','reference'].includes(row.kind)&&typeof row.id==='string'&&row.id.length>0&&row.id.length<=2048&&Number.isSafeInteger(row.quantity)&&row.quantity>0)&&new Set(rows.map(row=>row.kind+':'+row.id)).size===rows.length;
 }
 function validColorProgress(rows){
  return Array.isArray(rows)&&rows.length<=84&&new Set(rows.map(row=>row?.key)).size===rows.length&&rows.every(row=>row&&typeof row.key==='string'&&row.key.length>0&&['印刷予定','印刷途中','印刷済み','未定'].includes(row.status));

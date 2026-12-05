@@ -898,7 +898,7 @@ begin
  if b ? 'tags' then if jsonb_typeof(b->'tags')<>'array' or jsonb_array_length(b->'tags')>20 then return false;end if;for entry in select value from jsonb_array_elements(b->'tags') loop if jsonb_typeof(entry)<>'string' or length(trim(entry#>>'{}')) not between 1 and 30 then return false;end if;end loop;end if;
  if b ? 'requestedFilaments' then if jsonb_typeof(b->'requestedFilaments')<>'array' or jsonb_array_length(b->'requestedFilaments')>64 then return false;end if;for entry in select value from jsonb_array_elements(b->'requestedFilaments') loop if coalesce(entry->>'color','') !~ '^#[0-9A-Fa-f]{6}$' or jsonb_typeof(entry->'type') is distinct from 'string' or length(entry->>'type')>40 then return false;end if;end loop;end if;
  if b ? 'modelColors' then
-  if jsonb_typeof(b->'modelColors')<>'array' or jsonb_array_length(b->'modelColors')>20 then return false;end if;
+  if jsonb_typeof(b->'modelColors')<>'array' then return false;end if;
   if (select count(distinct (value->>'kind')||':'||(value->>'id')) from jsonb_array_elements(b->'modelColors'))<>jsonb_array_length(b->'modelColors') then return false;end if;
   for entry in select value from jsonb_array_elements(b->'modelColors') loop
    if jsonb_typeof(entry->'kind') is distinct from 'string' or entry->>'kind' not in ('attachment','reference') or jsonb_typeof(entry->'id') is distinct from 'string' or length(entry->>'id') not between 1 and 2048 or jsonb_typeof(entry->'desiredColor') is distinct from 'string' or length(trim(entry->>'desiredColor')) not between 1 and 200 or coalesce(entry->>'color','') !~ '^#[0-9a-fA-F]{6}$' then return false;end if;
@@ -912,7 +912,9 @@ begin
   end loop;
  end if;
  if b ? 'attachments' then
-  if jsonb_typeof(b->'attachments')<>'array' or jsonb_array_length(b->'attachments')>10 or (select count(distinct value->>'id') from jsonb_array_elements(b->'attachments'))<>jsonb_array_length(b->'attachments') then return false;end if;
+  if jsonb_typeof(b->'attachments')<>'array'
+     or (select count(*) from jsonb_array_elements(b->'attachments') where value->>'name' ~* '\.stl$')>11
+     or (select count(*) from jsonb_array_elements(b->'attachments') where value->>'name' ~* '\.(obj|amf|step|stp)$')>10 or (select count(distinct value->>'id') from jsonb_array_elements(b->'attachments'))<>jsonb_array_length(b->'attachments') then return false;end if;
   for entry in select value from jsonb_array_elements(b->'attachments') loop
    if jsonb_typeof(entry->'id') is distinct from 'string' or length(entry->>'id')>120 or jsonb_typeof(entry->'name') is distinct from 'string' or length(entry->>'name') not between 1 and 240 or entry->>'name' !~* '\.(stl|obj|3mf|amf|step|stp|gcode)$' or jsonb_typeof(entry->'size') is distinct from 'number' or (entry->>'size')::numeric<=0 or floor((entry->>'size')::numeric)<>(entry->>'size')::numeric then return false;end if;
    if entry->>'kind'='online' then if (entry->>'size')::numeric>104857600 or entry ? 'data' then return false;end if;

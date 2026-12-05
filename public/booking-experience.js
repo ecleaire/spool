@@ -29,7 +29,7 @@ function bookingExperienceKey(c=bookingExperienceContext()){return c?JSON.string
 function validBookingDraftColor(value){try{const c=JSON.parse(value);return !!c&&typeof c.name==='string'&&c.name.length>0&&c.name.length<=200&&/^#[0-9a-f]{6}$/i.test(c.color)&&(c.preference===undefined||['specified','none','random'].includes(c.preference))&&(c.translucent===undefined||typeof c.translucent==='boolean')&&(c.filaments===undefined||Array.isArray(c.filaments)&&c.filaments.length<=64&&c.filaments.every(f=>f&&/^#[0-9a-f]{6}$/i.test(f.color)&&typeof f.type==='string'&&f.type.length<=40))}catch{return false}}
 // File contents are never cached. Stable metadata keeps color assignments attached to re-added files.
 let bookingDraftPendingInfo=[];
-function normalizeBookingDraftFiles(value){return Array.isArray(value)?value.filter(f=>f&&typeof f.name==='string'&&f.name.length>0&&f.name.length<=240).slice(0,10).map(f=>({id:typeof f.id==='string'&&/^[0-9a-f-]{36}$/i.test(f.id)?f.id:crypto.randomUUID(),name:f.name,size:Number.isInteger(f.size)&&f.size>0&&f.size<=104857600?f.size:null,lastModified:Number.isFinite(f.lastModified)?f.lastModified:null})):[]}
+function normalizeBookingDraftFiles(value){return Array.isArray(value)?value.filter(f=>f&&typeof f.name==='string'&&f.name.length>0&&f.name.length<=240).map(f=>({id:typeof f.id==='string'&&/^[0-9a-f-]{36}$/i.test(f.id)?f.id:crypto.randomUUID(),name:f.name,size:Number.isInteger(f.size)&&f.size>0&&f.size<=104857600?f.size:null,lastModified:Number.isFinite(f.lastModified)?f.lastModified:null})):[]}
 const bookingPendingIdBeforeRecovery=bookingPendingId;
 bookingPendingId=function(file){
  if(!bookingPendingIds.has(file)){
@@ -104,7 +104,7 @@ $('#bookingDialog').addEventListener('cancel',event=>{if(!event.defaultPrevented
 $('#bookingDraftRestore').onclick=()=>{
  const c=bookingExperienceContext(),draft=bookingDraftStore.list(c).find(x=>x.slot===$('#bookingDraftPicker').value);if(!draft){updateBookingDraftBanner();toast('下書きは期限切れ、または削除済みです。');return}
  if($('#bookingDialog').open&&JSON.stringify(bookingDraftForm())!==bookingDraftBaseline&&!confirm('現在の入力を下書きで置き換えますか？'))return;
- const raw=draft.data,data={...raw,bookingId:typeof raw.bookingId==='string'&&raw.bookingId.length<=120?raw.bookingId:null,pendingNames:Array.isArray(raw.pendingNames)?raw.pendingNames.filter(x=>typeof x==='string'&&x.length<=240).slice(0,10):[],attachmentIds:Array.isArray(raw.attachmentIds)?raw.attachmentIds.filter(x=>typeof x==='string'&&x.length<=120).slice(0,10):[]},original=reservations.find(x=>x.id===data.bookingId);
+ const raw=draft.data,data={...raw,bookingId:typeof raw.bookingId==='string'&&raw.bookingId.length<=120?raw.bookingId:null,pendingNames:Array.isArray(raw.pendingNames)?raw.pendingNames.filter(x=>typeof x==='string'&&x.length<=240):[],attachmentIds:Array.isArray(raw.attachmentIds)?raw.attachmentIds.filter(x=>typeof x==='string'&&x.length<=120):[]},original=reservations.find(x=>x.id===data.bookingId);
  if(!data.wasNew&&!original&&!confirm('元の予約が見つかりません。新規予約として復元しますか？'))return;
  if(original&&data.baseSignature&&bookingDraftSignature(original)!==data.baseSignature&&!confirm('元の予約が更新されています。下書きを復元して内容を確認しますか？ 保存するまで原本は変更されません。'))return;
  openBooking(original?.id);if(!$('#bookingDialog').open||bookingExperienceKey(c)!==bookingExperienceKey())return;
