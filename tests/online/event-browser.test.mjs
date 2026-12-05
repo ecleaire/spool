@@ -1158,11 +1158,20 @@ try{
   let resumeViewer;
   heldViewer=new Promise(resolve=>{resumeViewer=resolve});
   try{
+    const star=visitor.locator('.work-card').filter({hasText:'星'});
+    const route='/api/works/'+await star.getAttribute('data-work-id')+'/model';
+    const manifestsBefore=seen.filter(path=>path===route).length;
+    const manifest=visitor.waitForResponse(response=>new URL(response.url()).pathname===route && response.ok());
+    await star.hover();
+    await visitor.mouse.down();
+    await manifest;
+    assert.ok(await visitor.locator('#work-detail').isHidden());
     const modelData=visitor.waitForResponse(response=>
       /\/api\/files\/[^/]+\/model-0$/.test(new URL(response.url()).pathname) && response.ok());
-    await visitor.locator('.work-card').filter({hasText:'星'}).click();
+    await visitor.mouse.up();
     await visitor.locator('#work-detail[open]').waitFor();
     await modelData;
+    assert.equal(seen.filter(path=>path===route).length,manifestsBefore+1);
     assert.ok(await visitor.locator('#detail-poster').isVisible());
     const neighbor=visitor.locator('.detail-navigation button:enabled');
     assert.equal(await neighbor.count(),1);

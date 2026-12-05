@@ -303,6 +303,17 @@ function Bn({retryThumbnails = false} = {}){
     placeholder.className="work-image-placeholder";
     placeholder.textContent="画像を表示できません";
     card.append(image,placeholder,title,author,jc(work.id,Xt,true));
+    if(work.shared && !work.model.files?.length){
+      // Start the small file manifest during activation; keep touch scrolling free of model requests.
+      const warmManifest=event=>{
+        if(!limitMediaDownloads() && event.isPrimary && event.button===0 &&
+           (event.type==="pointerdown" ? event.pointerType==="mouse" : event.pointerType!=="mouse")){
+          galleryModel(work).catch(()=>{});
+        }
+      };
+      card.addEventListener("pointerdown",warmManifest);
+      card.addEventListener("pointerup",warmManifest);
+    }
     card.addEventListener("click",()=>sm(work,card));
     return card;
   });
@@ -503,7 +514,7 @@ function im(i){dn("[data-media]").forEach(e=>e.setAttribute("aria-pressed",Strin
   const root = C("#detail-model-select").value || Ua.root;
   const model = {...Ua, root};
   C("#detail-model-name").textContent = Ie.canManage ? root : "";
-  return {model, bytes: await readModelBytes(model)};
+  return {model, source: await readModelBytes(model, {parsedGltf:true})};
 }
 async function renderModelImage(viewer,parsed,background,view){
   const host=document.createElement("div");
@@ -612,7 +623,7 @@ async function loadDetailViewer() {
   try {
     const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request), loadViewer()]);
     if (request !== On) return;
-    const parsed = await viewer.parseModel(prepared.model, prepared.bytes);
+    const parsed = await viewer.parseModel(prepared.model, prepared.source);
     if (request !== On) {
       parsed.dispose();
       return;

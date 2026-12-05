@@ -36,8 +36,8 @@ function disposeScene(i) {
   for (let s of t) s.dispose();
   for (let s of n) s.dispose();
 }
-async function parseModel(i, preparedBytes) {
-  const bytes = preparedBytes ?? await readModelBytes(i);
+async function parseModel(i, preparedSource) {
+  const source = preparedSource ?? await readModelBytes(i, {parsedGltf:true});
   const t = [], n = new LoadingManager();
   n.setURLModifier((a) => {
     if (a.startsWith("blob:")) return a;
@@ -50,7 +50,7 @@ async function parseModel(i, preparedBytes) {
   });
   let s = new GLTFLoader(n), r;
   try {
-    r = await s.parseAsync(bytes, "");
+    r = await s.parseAsync(source, "");
     let a = 0, o = /* @__PURE__ */ new Set();
     if (r.scene.traverse((l) => {
       for (const material of Array.isArray(l.material) ? l.material : l.material ? [l.material] : []) {

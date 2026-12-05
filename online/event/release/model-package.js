@@ -9,18 +9,19 @@ async function loadGalleryFile(file) {
   });
   await file.pending;
 }
-async function readModelBytes(model) {
+async function readModelBytes(model, {parsedGltf = false} = {}) {
   const root = model.files.find(file => file.name === model.root);
   if (!root) throw Error("3Dモデル本体が見つかりません。");
   if (model.remoteFiles) await loadGalleryFile(root);
-  const metadata = await inspectModel(model);
+  const binary = /\.glb$/i.test(root.name) ? await root.blob.arrayBuffer() : null;
+  const metadata = await inspectModel(model, binary);
   if (model.remoteFiles) {
     const resources = [...(metadata.buffers || []), ...(metadata.images || [])];
     await Promise.all(resources
       .filter(resource => resource.uri && !resource.uri.startsWith("data:"))
       .map(resource => loadGalleryFile(resolveModelFile(model, resource.uri))));
   }
-  return root.blob.arrayBuffer();
+  return binary ?? (parsedGltf ? metadata : root.blob.arrayBuffer());
 }
 var mb = /\.(gltf|glb|bin|png|jpe?g|webp)$/i;
 function safeModelPath(i, e = false) {
@@ -66,17 +67,19 @@ async function packageModelFiles(i, e) {
   for (let a of r.roots) await inspectModel({ ...r, root: a });
   return r;
 }
-async function inspectModel(i) {
+async function inspectModel(i, binary = null) {
   let e = i.files.find((c) => c.name === i.root);
   if (!e) throw Error("3Dモデル本体が見つかりません。");
   let t;
   try {
     if (/\.glb$/i.test(i.root)) {
-      let c = await e.blob.slice(0, 20).arrayBuffer(), l = new DataView(c);
-      if (c.byteLength < 20 || l.getUint32(0, true) !== 1179937895 || l.getUint32(4, true) !== 2 || l.getUint32(8, true) !== e.blob.size || l.getUint32(16, true) !== 1313821514) throw Error();
+      const header = binary ?? await e.blob.slice(0, 20).arrayBuffer();
+      const l = new DataView(header);
+      if (header.byteLength < 20 || l.getUint32(0, true) !== 1179937895 || l.getUint32(4, true) !== 2 || l.getUint32(8, true) !== e.blob.size || l.getUint32(16, true) !== 1313821514) throw Error();
       let h = l.getUint32(12, true);
       if (h > e.blob.size - 20) throw Error();
-      t = JSON.parse(await e.blob.slice(20, 20 + h).text());
+      const json = binary ? new TextDecoder().decode(new Uint8Array(binary, 20, h)) : await e.blob.slice(20, 20 + h).text();
+      t = JSON.parse(json);
     } else t = JSON.parse(await e.blob.text());
   } catch {
     throw Error("3Dモデルの内容を読み取れません。GLTF 2.0／GLB 2.0のファイルを選んでください。");
