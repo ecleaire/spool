@@ -1,3 +1,28 @@
+// Shared by the event gallery and announcement pages.
+const brand=document.querySelector(".prototype-brand");
+let reloadTimer=null;
+function cancelLogoReload(){
+  clearTimeout(reloadTimer);
+  reloadTimer=null;
+}
+brand.addEventListener("click",event=>{
+  if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey){
+    cancelLogoReload();
+    return;
+  }
+  event.preventDefault();
+  if(reloadTimer!==null){
+    cancelLogoReload();
+    location.assign(brand.href);
+    return;
+  }
+  reloadTimer=setTimeout(()=>{
+    reloadTimer=null;
+    location.reload();
+  },400);
+});
+window.addEventListener("pagehide",cancelLogoReload);
+
 const button=document.querySelector("#event-install");
 const guide=document.querySelector("#event-install-guide");
 const display=matchMedia("(display-mode: standalone)");

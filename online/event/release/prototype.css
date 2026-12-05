@@ -1074,3 +1074,5 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
   outline: 3px solid #2b674d;
   outline-offset: 2px;
 }
+
+.prototype-brand { touch-action: manipulation; }

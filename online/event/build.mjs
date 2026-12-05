@@ -55,7 +55,6 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     .replace('<link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/studio.css">','')
     .replace('href="prototype.css"','href="prototype.css?v='+styleVersion+'"')
     .replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'">')
-    .replace('href="#" class="prototype-brand" aria-label="イベントトップ"','href="../" class="prototype-brand" aria-label="SPOOLに戻る"')
     .replace(/class="(test-badge|test-notice|local-data)"/g,'hidden class="$1"')
     .replace(/<footer class="prototype-footer">.*?<\/span>/,'<footer class="prototype-footer">SPOOL EVENT <span>v'+version+'</span>')
     .replace('src="app.js"','src="bootstrap.js"');

@@ -1362,5 +1362,26 @@ try{
   assert.ok(await page.locator('[data-media=real]').isHidden());
   assert.ok(await page.locator('[data-media=image]').isVisible());
   assert.deepEqual(errors,[]);
+  for(const touch of [false,true]){
+    const logoPage=await browser.newPage({hasTouch:touch,viewport:{width:touch?390:1280,height:820}});
+    try{
+      const eventUrl=origin+'/spool/event/index.html?source=logo#works';
+      await logoPage.goto(eventUrl);
+      await galleryReady(logoPage);
+      const logo=logoPage.locator('.prototype-brand');
+      const navigations=[];
+      logoPage.on('framenavigated',frame=>{
+        if(frame===logoPage.mainFrame())navigations.push(frame.url());
+      });
+      await Promise.all([logoPage.waitForNavigation(),touch?logo.tap():logo.click()]);
+      assert.equal(logoPage.url(),eventUrl);
+      assert.equal(await logoPage.evaluate(()=>performance.getEntriesByType('navigation')[0].type),'reload');
+      await galleryReady(logoPage);
+      await Promise.all([logoPage.waitForURL(origin+'/spool/'),touch?(async()=>{
+        await logo.tap();await logo.tap();
+      })():logo.dblclick()]);
+      assert.deepEqual(navigations,[eventUrl,origin+'/spool/']);
+    }finally{await logoPage.close()}
+  }
   console.log('PASS: direct guest visits, member-only entry from SPOOL, scoped API forwarding, gallery, submission dialog, multipart form, image and model reads under /spool/.');
 }finally{await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));await rm(output,{recursive:true,force:true})}
