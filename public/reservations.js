@@ -8,7 +8,18 @@ function todayJST(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo
 function bookingDefaultDeadline(date){if(!validBookingDate(date))return '';const day=new Date(date+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+7);return day.toISOString().slice(0,10)}
 function bookingTags(booking){return [...new Set([...(booking.tags||[]),booking.className].filter(Boolean))]}
 function bookingQualityLabel(value){return ({speed:'速さ優先',standard:'標準',fine:'きれいさ優先'})[value]||'標準'}
-function bookingColorSwatches(x){return (x.requestedFilaments?.length?x.requestedFilaments:[{color:x.color}]).map(f=>'<i class="booking-color-chip '+(x.colorPreference==='none'?'swatch-no-preference':swatchClass({translucent:f.translucent??x.colorTranslucent,name:f.name||x.desiredColor}))+'" style="'+swatchStyle(x,f.color)+'" aria-hidden="true"></i>').join('')}
+function sortedBookingColors(colors){
+ if(colors.length<2)return colors;
+ const compare=filamentSortCollator.compare;
+ return colors.map(entry=>{
+  const name=bookingFilamentName(entry).split(' / ')[0];
+  const family=filamentColorFamilyTags({colorName:name,color:entry.color}).join('・');
+  return {entry,name,family};
+ }).sort((a,b)=>compare(a.family,b.family)||compare(a.name,b.name)||
+   compare(a.entry.color,b.entry.color)||compare(a.entry.name||'',b.entry.name||''))
+   .map(row=>row.entry);
+}
+function bookingColorSwatches(x){return sortedBookingColors(x.requestedFilaments?.length?x.requestedFilaments:[{color:x.color}]).map(f=>'<i class="booking-color-chip '+(x.colorPreference==='none'?'swatch-no-preference':swatchClass({translucent:f.translucent??x.colorTranslucent,name:f.name||x.desiredColor}))+'" style="'+swatchStyle(x,f.color)+'" aria-hidden="true"></i>').join('')}
 function bookingFilamentName(filament){
  const name=displayColorName(filament.name).trim(),hex=normalizeHex(filament.color);
  if(!hex)return name;
@@ -22,7 +33,7 @@ function bookingColorSummary(name,color,filaments){
  if(!filaments?.length)return bookingFilamentName({name,color});
  const first=filaments[0];
  if(filaments.length===1)return bookingFilamentName({...first,name:first.name||name});
- const labels=filaments.slice(0,4).map(f=>bookingFilamentName(f).split(' / ')[0]);
+ const labels=sortedBookingColors(filaments).slice(0,4).map(f=>bookingFilamentName(f).split(' / ')[0]);
  return labels.join('・')+(filaments.length>4?' ほか'+(filaments.length-4)+'色':'');
 }
 function bookingProgressColors(booking){
@@ -39,7 +50,7 @@ function bookingProgressColors(booking){
    ?bookingColorSummary(booking.desiredColor,color,booking.requestedFilaments):bookingFilamentName(entry);
   colors.set(key,{key,name:label,color,translucent:entry.translucent});
  }
- return [...colors.values()];
+ return sortedBookingColors([...colors.values()]);
 }
 function bookingColorStatusOverrides(booking){
  const rows=bookingStatus(booking)==='印刷済み'?[]:(booking.filamentUsage?.colorProgress||[]);
@@ -170,12 +181,12 @@ function renderBookings(){fillFacetFilter('#bookingTagFilter',reservations.flatM
   const bookingDetails=bookingDetailsMarkup;
   const colorLabel=bookingRequestedColorMarkup;
   window.spoolFilteredBookings?.(shown);
-  $('#bookingRows').innerHTML=shown.map(x=>'<tr data-booking-id="'+esc(x.id)+'" class="booking-row '+(bookingStatus(x)==='印刷済み'?'is-printed':'')+'"><td class="work-cell"><strong class="work-title">'+esc(x.title)+'</strong><div class="booking-work-meta">'+tagsMarkup(bookingTags(x),true)+colorLabel(x)+'</div>'+(typeof bookingFilamentUsageMarkup==='function'?bookingFilamentUsageMarkup(x):'')+'</td><td>'+bookingWeekdayMarkup(x,'booking-weekday')+'</td><td>'+statusMarkup(x)+'</td><td class="booking-duration">'+(bookingTotalTimeMarkup(x))+'<small class="booking-quality-label">'+bookingQualityLabel(x.quality)+'</small></td><td>'+deadlineMarkup(x)+'</td><td class="booking-registered">'+bookingRegisteredMarkup(x)+'</td><td>'+editButton(x)+'</td></tr>'+(bookingDetails(x)?'<tr class="booking-details-row" data-booking-details-for="'+esc(x.id)+'"><td colspan="7">'+bookingDetails(x)+'</td></tr>':'')).join('');
+  $('#bookingRows').innerHTML=shown.map(x=>'<tr data-booking-id="'+esc(x.id)+'" class="booking-row '+(bookingStatus(x)==='印刷済み'?'is-printed':'')+'"><td class="work-cell"><strong class="work-title">'+esc(x.title)+'</strong><div class="booking-work-meta">'+colorLabel(x)+tagsMarkup(bookingTags(x),true)+'</div>'+(typeof bookingFilamentUsageMarkup==='function'?bookingFilamentUsageMarkup(x):'')+'</td><td>'+bookingWeekdayMarkup(x,'booking-weekday')+'</td><td>'+statusMarkup(x)+'</td><td class="booking-duration">'+(bookingTotalTimeMarkup(x))+'<small class="booking-quality-label">'+bookingQualityLabel(x.quality)+'</small></td><td>'+deadlineMarkup(x)+'</td><td class="booking-registered">'+bookingRegisteredMarkup(x)+'</td><td>'+editButton(x)+'</td></tr>'+(bookingDetails(x)?'<tr class="booking-details-row" data-booking-details-for="'+esc(x.id)+'"><td colspan="7">'+bookingDetails(x)+'</td></tr>':'')).join('');
   $('#bookingCards').innerHTML=shown.map(x=>{
     const time=bookingTotalTimeMarkup(x);
     return '<article data-booking-id="'+esc(x.id)+'" class="booking-card '+bookingDue(x).tone+'">'+
       '<h3>'+esc(x.title)+'</h3><div class="booking-card-top">'+bookingWeekdayMarkup(x,'booking-card-weekday')+statusMarkup(x)+'</div>'+
-      '<div class="booking-work-meta">'+tagsMarkup(bookingTags(x),true)+colorLabel(x)+'</div>'+
+      '<div class="booking-work-meta">'+colorLabel(x)+tagsMarkup(bookingTags(x),true)+'</div>'+
       (typeof bookingFilamentUsageMarkup==='function'?bookingFilamentUsageMarkup(x):'')+
       '<div class="booking-card-metrics"><div><span>期限</span>'+deadlineMarkup(x)+'</div>'+
       '<div><span>印刷時間</span><strong>'+esc(time)+'</strong><small class="booking-quality-label">'+bookingQualityLabel(x.quality)+'</small></div></div>'+
@@ -316,7 +327,7 @@ function renderBookingColors(current=reservations.find(x=>x.id===bookingEditId))
 function renderSelectedBookingColors(chosen,preference){
  const summary=$('#bookingSelectedColor');
  if(chosen && preference!=='none'){
-  const colors=bookingSelectedColors(chosen);
+  const colors=sortedBookingColors(bookingSelectedColors(chosen));
   summary.innerHTML='<strong>'+(preference==='random'?'ランダムで選択':'選択中')+'</strong><small>色名を押して解除</small>'+colors.map((color,index)=>{
    const name=bookingFilamentName(color);
    return '<button type="button" class="selected-booking-color" data-remove-booking-color="'+index+'" aria-label="'+esc(name+'を外す')+'"><i class="'+swatchClass(color)+'" style="'+swatchStyle(color,color.color)+'" aria-hidden="true"></i><span>'+esc(name)+'</span></button>';

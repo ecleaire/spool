@@ -33,7 +33,7 @@ function compactBookingFileList(rows,label){if(rows.length<3)return rows.join(''
 function bookingFileColorMarkup(booking,kind,id,showColors){
  if(!showColors||(booking.attachments||[]).length+(booking.files||[]).filter(validBookingFile).length<2)return '';
  const override=(booking.modelColors||[]).find(x=>x.kind===kind&&x.id===id),color=override||booking;
- return '<span class="model-file-color">'+bookingColorSwatches(color)+'<span>希望色：'+esc(displayColorName(color.desiredColor))+(override?'':'（共通）')+'</span></span>';
+ return '<span class="model-file-color">'+bookingColorSwatches(color)+'<span>希望色：'+esc(bookingColorSummary(color.desiredColor,color.color,color.requestedFilaments))+(override?'':'（共通）')+'</span></span>';
 }
 function bookingFilePlateMarkup(booking,id){const plates=(booking.filamentUsage?.plates||[]).filter(p=>p.attachmentId===id);return plates.length?'<small class="model-file-plates">対象：'+esc(plates.map(p=>p.plate?'プレート '+p.plate:'単一ジョブ').join('・'))+'</small>':''}
 function bookingFileMarkup(booking,showColors=true){const rows=(booking.files||[]).map(file=>{

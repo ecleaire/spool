@@ -1733,7 +1733,7 @@ body.simple-workspace #bookingView[data-booking-view=compact] .booking-expand::a
 }
 body.simple-workspace #bookingView[data-booking-view=compact] .booking-expand[aria-expanded=true]::after { transform:rotate(225deg); }
 body.simple-workspace #bookingView[data-booking-view=compact] .booking-card:not(.is-expanded) :is(.booking-row-details,.booking-card-footer,.booking-plates-summary,.booking-progress-summary,.booking-usage-summary){display:none!important}
-body.simple-workspace #bookingView[data-booking-view=compact] .booking-card:not(.is-expanded) .booking-work-meta .tag-list,body.simple-workspace #bookingView[data-booking-view=compact] .booking-card:not(.is-expanded) .booking-color-pill strong,body.simple-workspace #bookingView[data-booking-view=compact] .booking-card:not(.is-expanded) .booking-random-label{display:none!important}
+body.simple-workspace #bookingView[data-booking-view=compact] .booking-card:not(.is-expanded) .booking-color-pill strong,body.simple-workspace #bookingView[data-booking-view=compact] .booking-card:not(.is-expanded) .booking-random-label{display:none!important}
 body.simple-workspace #bookingView[data-booking-view=compact] .booking-card .booking-work-meta{margin:4px 0}
 @media(min-width:900px) {
   #bookingView[data-booking-view=compact] .booking-card {

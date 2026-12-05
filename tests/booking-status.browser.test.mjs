@@ -60,7 +60,7 @@ async function checkColorProgress(page,base,navigate){
  const colors=[{name:'赤',color:'#FF0000',type:'PLA'},{name:'白',color:'#FFFFFF',type:'PLA'}];
  const modelColors=[{kind:'reference',id:files[0],desiredColor:'赤',color:'#ff0000'},{kind:'reference',id:files[1],desiredColor:'青',color:'#0011FF'}];
  const usage={grams:7,millimeters:null,filaments:[],fileQuantities:[{kind:'reference',id:files[0],quantity:3}]};
- await page.evaluate(b=>{saveBookings([b]);resetBookingFilters()}, {...base,files,desiredColor:'赤・白',color:'#FF0000',colorPreference:'specified',requestedFilaments:colors,modelColors,filamentUsage:usage});
+ await page.evaluate(b=>{saveBookings([b]);resetBookingFilters()}, {...base,files,tags:['試作'],desiredColor:'赤・白',color:'#FF0000',colorPreference:'specified',requestedFilaments:colors,modelColors,filamentUsage:usage});
  await page.locator('[data-quick-booking-status]:visible').click();
  await page.locator('#bookingStatusColors').click();
  const section=page.locator('#bookingReviewColors');
@@ -73,7 +73,8 @@ async function checkColorProgress(page,base,navigate){
  const listColors=page.locator('.booking-color-samples:visible .booking-color-pill');
  assert.deepEqual(await listColors.evaluateAll(pills=>pills.map(p=>[
   p.querySelector('strong').textContent,p.querySelector('.booking-color-status').textContent
- ])),[['赤','印刷済み'],['白','印刷途中'],['青','印刷予定']]);
+ ])),[['青','印刷予定'],['赤','印刷済み'],['白','印刷途中']]);
+ assert.equal(await page.locator('.booking-work-meta:visible .booking-color-label + .tag-list').first().getByText('#試作',{exact:true}).count(),1);
  assert.equal(await listColors.evaluateAll(pills=>new Set(pills.map(p=>getComputedStyle(p.querySelector('.booking-color-status')).backgroundColor)).size),3);
  await page.locator('#bookingWeekMode').click();
  await page.locator('.week-undated summary').click();await page.locator('[data-week-booking]').click();
