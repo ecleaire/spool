@@ -25,6 +25,7 @@ let passwordSave, permissionSave;
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility, heldEditPhoto;
+let failMemberSessionOnce=false;
 let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldReactionRead, demosEnabled=false;
 const heldSubmission=new Promise(resolve=>{resumeSubmission=resolve});
 const slowReaction=new Promise(resolve=>{resumeReactions=resolve});
@@ -36,6 +37,11 @@ const server=http.createServer(async(req,res)=>{
       if(!guest)assert.equal(req.headers.authorization,'Bearer '+token);
       const route=url.pathname.replace('/functions/v1/spool-events','');seen.push(route);
       if(req.method==='GET' && route==='/api/reactions' && heldReactionRead)await heldReactionRead;
+      if(!guest && route==='/api/session' && failMemberSessionOnce){
+        failMemberSessionOnce=false;
+        res.writeHead(503).end('Temporarily unavailable');
+        return;
+      }
       if(route===unavailableRoute){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'一時的な接続エラー'}));return;}
       if(heldEditPhoto && route.endsWith('/real') && req.method==='GET'){await heldEditPhoto;heldEditPhoto=null;res.writeHead(503).end();return}
       if(failPhoto && (route.endsWith('/image') || (failPhoto==='all' && route.endsWith('/real')))){res.writeHead(503).end();return;}
@@ -286,10 +292,12 @@ try{
   assert.equal(await page.locator('#submission[open]').count(),0);
   await page.evaluate(token=>sessionStorage.setItem('spool-auth-127',JSON.stringify({access_token:token,refresh_token:'mock',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'mock-user'}})),token);
   const works=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/works');
+  failMemberSessionOnce=true;
   unavailableRoute='/api/reactions';
   await page.goto(origin+'/spool/');
   await page.getByRole('button',{name:'イベント'}).click();
   await page.locator('#gallery-error').waitFor();
+  assert.equal(failMemberSessionOnce,false);
   assert.ok(await page.locator('#event-loading').isHidden(), 'Signed-in visitors finish loading works even when the reaction read fails');
   assert.ok(await page.locator('[data-open-submission]:visible').count()>0, 'A reaction outage does not remove posting permission');
   unavailableRoute=undefined;
@@ -472,6 +480,16 @@ try{
   }
   const photoDecodes=await page.evaluate(()=>window.postPhotoDecodes);
   assert.ok(photoDecodes>0,'Selected photo is prepared before posting');
+  // A waking tab can miss the first authorization request. Retry only that read.
+  await page.evaluate(()=>{
+    navigator.serviceWorker.addEventListener('message',function missFirst(event){
+      if(event.data!=='event-authorization')return;
+      event.stopImmediatePropagation();
+      window.missedAuthorization=true;
+      navigator.serviceWorker.removeEventListener('message',missFirst,true);
+    },true);
+  });
+  const postsBefore=seen.filter(route=>route==='/api/works').length;
   const submitted=page.waitForResponse(r=>r.url().endsWith('/api/works')&&r.request().method()==='POST');
   await page.locator('#post-button').click();
   assert.ok(await page.locator('#work-title').isDisabled());
@@ -482,6 +500,8 @@ try{
   resumeSubmission();
   const response=await submitted;
   assert.equal(response.status(),201);
+  assert.equal(await page.evaluate(()=>window.missedAuthorization),true);
+  assert.equal(seen.filter(route=>route==='/api/works').length,postsBefore+1);
   assert.equal(await page.evaluate(()=>window.postPhotoDecodes),photoDecodes,'Saving reuses the prepared photo');
   assert.equal((await response.json()).work.model.root,'star.glb');
   assert.equal((await response.json()).work.modelView.thumbnailSource,'real');

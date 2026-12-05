@@ -50,7 +50,8 @@ async function prepareAuthorization(member, directGuestToken){
 
 async function controlWorker(workerURL){
   if(navigator.serviceWorker.controller?.scriptURL!==workerURL){
-    await navigator.serviceWorker.register(workerURL,{scope:'./'});
+    const registration=await navigator.serviceWorker.register(workerURL,{scope:'./'});
+    registration.active?.postMessage('event-claim');
     await new Promise((resolve,reject)=>{
       const finish=()=>{
         if(navigator.serviceWorker.controller?.scriptURL!==workerURL)return;

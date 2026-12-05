@@ -19,8 +19,11 @@ export async function eventSession(production, signal) {
     if (production) throw Error('共有APIに接続できません。管理者に連絡してください。');
     return null;
   }
+  if(!response.ok){
+    const data=await response.json().catch(()=>({}));
+    throw Object.assign(Error(data.error || '共有保存に接続できません。'),{status:response.status});
+  }
   const data = await response.json();
-  if (!response.ok) throw Error(data.error || '共有保存に接続できません。');
   return data;
 }
 
@@ -31,14 +34,24 @@ function settled(read) {
   return read(controller.signal).then(
     value => ({status:'fulfilled', value}),
     reason => ({status:'rejected', reason:controller.signal.aborted
-      ? Error('読み込みに時間がかかっています。もう一度お試しください。') : reason})
+      ? Object.assign(Error('読み込みに時間がかかっています。もう一度お試しください。'),{name:'TimeoutError'}) : reason})
   ).finally(()=>clearTimeout(timeout));
+}
+
+async function readMemberSession(){
+  const read=()=>settled(signal=>eventSession(true,signal));
+  const first=await read();
+  if(first.status==='fulfilled')return first;
+  const error=first.reason;
+  if(!(error instanceof TypeError || error.name==='TimeoutError' || [408,502,503,504].includes(error.status)))return first;
+  await new Promise(resolve=>setTimeout(resolve,400));
+  return read();
 }
 
 export function startGalleryReads() {
   return {
     works:settled(signal=>eventRequest('/works',{signal})),
-    session:settled(signal=>eventSession(true,signal)),
+    session:readMemberSession(),
     reactions:settled(signal=>eventRequest('/reactions',{signal}))
   };
 }
