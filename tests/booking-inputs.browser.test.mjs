@@ -10,6 +10,7 @@ try{for(const width of [1440,390,320]){
  assert.ok(layout.height>=320,JSON.stringify(layout));assert.equal(layout.columns,width<761?1:3);assert.ok(layout.rows>=3);assert.ok(layout.font>=17);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  if(shots)await page.screenshot({path:shots+'/booking-materials-'+width+'.png'});
  if(!await page.locator('#bookingColorSearchDetails').evaluate(x=>x.open))await page.locator('#bookingColorSearchDetails>summary').click();await page.locator('#bookingColorSearch').fill('カラー 29');assert.equal(await page.locator('[data-booking-color]').count(),1);await page.locator('#bookingColorSearch').press('Enter');
+ await page.locator('#bookingColorSearchDetails').dispatchEvent('toggle');
  assert.ok(await page.locator('[data-booking-color]').evaluate(button=>button===document.activeElement));
  await page.keyboard.press('Enter');
  assert.ok(await page.locator('[data-booking-color]').evaluate(button=>button===document.activeElement));

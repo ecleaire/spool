@@ -194,5 +194,8 @@ $('#bookingColorSearch').addEventListener('keydown',event=>{
  event.preventDefault();
  $('#bookingColorChoices [data-booking-color]')?.focus();
 });
-$('#bookingColorSearchDetails').addEventListener('toggle',()=>{if($('#bookingColorSearchDetails').open)$('#bookingColorSearch').focus()});
+$('#bookingColorSearchDetails').addEventListener('toggle',event=>{
+ const details=event.currentTarget,active=document.activeElement;
+ if(details.open&&(active===details.querySelector('summary')||active===document.body))$('#bookingColorSearch').focus();
+});
 $('#bookingForm').elements.namedItem('files').addEventListener('input',updateBookingFileFeedback);
