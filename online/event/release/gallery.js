@@ -41,7 +41,11 @@ function galleryModel(work) {
     return returning.read;
   }
   const entry={work};
-  entry.read=Ge("/works/"+work.id+"/model").then(manifest=>{
+  const root=work.model.root;
+  const manifestRead=work.model.singleGlb
+    ? Promise.resolve({root,files:[{name:root,url:"/api/files/"+encodeURIComponent(work.id)+"/model-0?v="+encodeURIComponent(work.version||1)}]})
+    : Ge("/works/"+work.id+"/model");
+  entry.read=manifestRead.then(manifest=>{
     entry.manifest={...manifest,remoteFiles:true};
     return entry.manifest;
   });

@@ -1391,10 +1391,18 @@ try{
   assert.equal(onlyResponse.status(),201);
   const {work:onlyWork}=await onlyResponse.json();
   assert.deepEqual(onlyWork.photoSlots,['image']);
+  assert.equal(onlyWork.model.singleGlb,true);
   await page.locator('#submission').waitFor({state:'hidden'});
   await page.reload();
   await galleryReady(page);
+  const manifestPath='/api/works/'+onlyWork.id+'/model';
+  const binaryPath='/api/files/'+onlyWork.id+'/model-0';
+  const manifestReads=seen.filter(path=>path===manifestPath).length;
+  const binaryReads=seen.filter(path=>path===binaryPath).length;
   await page.locator('.work-card').filter({hasText:'撮影画像だけの作品'}).click();
+  await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
+  assert.equal(seen.filter(path=>path===manifestPath).length,manifestReads);
+  assert.equal(seen.filter(path=>path===binaryPath).length,binaryReads+1);
   assert.ok(await page.locator('[data-media=real]').isHidden());
   assert.ok(await page.locator('[data-media=image]').isVisible());
   assert.deepEqual(errors,[]);
