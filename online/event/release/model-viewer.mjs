@@ -245,54 +245,24 @@ function renderModel(i, e, t, n) {
     }
   }
   function captureModelPhoto() {
-    // Measure the visible silhouette separately from its color and the chosen background.
+    // Automatic thumbnails use a square camera even while the form is resizing.
     const size = 1024;
-    const sample = 160;
     const original = s.getSize(new Vector2());
     const ratio = s.getPixelRatio();
     const camera = d.clone();
+    camera.clearViewOffset();
+    camera.aspect = 1;
+    camera.position.copy(direction).multiplyScalar(frameDistance(direction, 1));
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = size;
-    const context = canvas.getContext("2d");
-    const background = s.getClearColor(new Color());
-    const mask = document.createElement("canvas");
-    const scale = sample / Math.max(original.x, original.y, 1);
-    mask.width = Math.max(1, Math.round(original.x * scale));
-    mask.height = Math.max(1, Math.round(original.y * scale));
-    const maskContext = mask.getContext("2d", { willReadFrequently: true });
     try {
       s.setPixelRatio(1);
-      s.setSize(mask.width, mask.height, false);
-      // Render twice against different backgrounds so even matching material colors count.
-      const samplePixels = color => {
-        s.setClearColor(color);
-        s.render(r, camera);
-        maskContext.drawImage(s.domElement, 0, 0);
-        return maskContext.getImageData(0, 0, mask.width, mask.height).data;
-      };
-      const dark = samplePixels(0x000000), light = samplePixels(0xffffff);
-      let left = mask.width, right = -1, top = mask.height, bottom = -1;
-      for (let y = 0; y < mask.height; y++) for (let x = 0; x < mask.width; x++) {
-        const idx = 4 * (y * mask.width + x);
-        if (light[idx] - dark[idx] > 248) continue;
-        left = Math.min(left, x); right = Math.max(right, x);
-        top = Math.min(top, y); bottom = Math.max(bottom, y);
-      }
-      const width = original.x, height = original.y;
-      if (right >= left) {
-        const side = 1.1 * Math.max((right-left+1)*width/mask.width, (bottom-top+1)*height/mask.height);
-        const cx = (left+right+1)*width/(2*mask.width), cy = (top+bottom+1)*height/(2*mask.height);
-        camera.setViewOffset(width, height, cx-side/2, cy-side/2, side, side);
-      } else {
-        const side = Math.max(width,height);
-        camera.setViewOffset(width,height,(width-side)/2,(height-side)/2,side,side);
-      }
-      s.setClearColor(background);
       s.setSize(size, size, false);
       s.render(r, camera);
-      context.drawImage(s.domElement, 0, 0);
+      canvas.getContext("2d").drawImage(s.domElement, 0, 0);
     } finally {
-      s.setClearColor(background);
       s.setPixelRatio(ratio);
       s.setSize(original.x, original.y, false);
       s.render(r, d);

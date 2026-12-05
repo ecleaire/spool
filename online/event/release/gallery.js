@@ -453,12 +453,13 @@ function entrySaveError(error){
     401:"ログインの有効期限やアカウントの状態を確認してください。",
     403:"投稿受付と、このアカウントの操作権限を確認してください。",
     409:"最新の作品情報を確認してから編集してください。",
-    413:"添付ファイルの容量を小さくして、もう一度選んでください。",
+    413:"投稿データがサーバーの容量上限を超えました。添付ファイルの容量を小さくして、もう一度選んでください。",
     429:"少し待ってからもう一度お試しください。"
   };
   const reason=error.message || "保存処理の詳細を取得できませんでした。";
   if(error instanceof TypeError && /fetch|network|load failed/i.test(reason))return "通信が途切れ、保存結果を確認できませんでした。接続が戻ったら作品一覧で投稿結果を確認してください。";
   const guide=advice[error.status] || (error.status>=500?"サーバーの応答を確認できません。時間をおいて再度お試しください。":"");
+  if(guide && reason==="サーバーの応答を確認できません。")return guide;
   return [reason,guide].filter(Boolean).join(" ");
 }
 function entryPhoto(file, storedPhoto, available) {

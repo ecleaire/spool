@@ -1377,7 +1377,7 @@ try{
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.files[0].lastModified),storedImage);
   rejectLargeSubmission=true;
   await page.locator('#post-button').click();
-  await page.waitForFunction(()=>document.querySelector('#submission-error').textContent.includes('添付ファイルの容量'));
+  await page.waitForFunction(()=>document.querySelector('#submission-error').textContent.includes('サーバーの容量上限を超えました'));
   assert.ok(await page.locator('#submission-error').isVisible());
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.files[0].lastModified),storedImage);
   rejectLargeSubmission=false;
