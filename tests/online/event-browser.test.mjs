@@ -369,15 +369,20 @@ try{
   await backgroundHex.fill('#ecf1e7');
   await settingsToggle.click();
   assert.ok(await backgroundHex.isHidden());
-  await page.evaluate(()=>{
+  await page.evaluate(photoSize=>{
     const decode=window.createImageBitmap.bind(window);
     window.postPhotoDecodes=0;
     window.createImageBitmap=(file,...args)=>{
-      if(file.name==='photo.png')window.postPhotoDecodes++;
+      if(file.size===photoSize && file.type==='image/png'){
+        window.postPhotoDecodes++;
+        return Promise.reject(new Error('Bitmap decoder unavailable'));
+      }
       return decode(file,...args);
     };
-  });
-  await page.locator('#real-photo').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  },Buffer.from(png,'base64').length);
+  await page.locator('#real-photo').setInputFiles({name:'broken.png',mimeType:'image/png',buffer:Buffer.from('invalid photo')});
+  await page.waitForFunction(()=>document.querySelector('#real-photo').validity.customError);
+  await page.locator('#real-photo').setInputFiles({name:'photo.png',mimeType:'application/octet-stream',buffer:Buffer.from(png,'base64')});
   await page.locator('#work-title').fill('STL test');
   await page.locator('#work-comment').fill('triangle');
   const modelInput=page.locator('#model-files');
@@ -445,6 +450,13 @@ try{
     prompts.push(dialog.message());
     if(choices.shift())await dialog.accept();else await dialog.dismiss();
   });
+  await page.context().setOffline(true);
+  try{
+    await page.locator('#post-button').click();
+    assert.match(await page.locator('#submission-error').innerText(),/オフライン/);
+    assert.equal(await modelInput.evaluate(input=>input.files.length),3);
+    assert.equal(prompts.length,0);
+  }finally{await page.context().setOffline(false)}
   for(const count of [1,3]){
     await page.locator('#post-button').click();
     assert.equal(prompts.length,count);

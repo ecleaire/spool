@@ -1,3 +1,4 @@
+import {validEntryPhotoFile,prepareEntryPhoto} from './entry-photo.js';
 import {editOperations} from './operations.js';
 import {renderWorkReport} from './work-report.js';
 import {unlockEditing,loadEditAccounts} from './edit-access.js';
@@ -81,7 +82,7 @@ function update() {
     const checks=[
       {text:"作品名・作品への一言",ok:!!title&&!!i.elements.comment.value.trim(),target:title?"work-comment":"work-title"},
       {text:"3Dモデルの選択・容量",ok:modelReady,target:"model-files"},
-      {text:"実物写真またはモデル画像",ok:!!(real||image)&&(!real||validEntryPhotoFile(real))&&(!image||validEntryPhotoFile(image)),
+      {text:"実物写真またはモデル画像",ok:C("#real-photo").validity.valid&&C("#model-photo").validity.valid&&!!(real||image)&&(!real||validEntryPhotoFile(real))&&(!image||validEntryPhotoFile(image)),
         target:real&&validEntryPhotoFile(real)?"model-photo":"real-photo"}
     ];
     const ready=checks.filter(check=>check.ok).length;
@@ -355,11 +356,10 @@ function gs(i){if(i.id==="model-files")forgetModelSnapshot();i.id==="model-files
 if(!e&&t[0]&&!validEntryPhotoFile(t[0])){
   const message="JPEG・PNG・WebPの画像を10MB以内で選んでください。";
   s.textContent=message;i.setCustomValidity(message);
-}}Object.keys(Fa).forEach(i=>{let e=document.getElementById(i),t=e.closest(".file-drop");e.addEventListener("change",()=>gs(e)),t.addEventListener("dragover",n=>{n.preventDefault(),xs||t.classList.add("is-over")}),t.addEventListener("dragleave",()=>t.classList.remove("is-over")),t.addEventListener("drop",n=>{if(n.preventDefault(),t.classList.remove("is-over"),xs)return;let s=[...n.dataTransfer.files];if(!s.length)return;if(!e.multiple&&s.length>1){Xt("\u5199\u771F\u306F1\u679A\u305A\u3064\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002");return}let r=new DataTransfer;s.forEach(a=>r.items.add(a)),e.files=r.files,e.dispatchEvent(new Event("change",{bubbles:!0}))})});dn("[data-clear]").forEach(i=>i.addEventListener("click",()=>{let e=document.getElementById(i.dataset.clear);e.value="",e.dispatchEvent(new Event("change",{bubbles:!0}))}));function validEntryPhotoFile(file){return !!file&&/^image\/(png|jpeg|webp)$/.test(file.type)&&file.size>0&&file.size<=10*1024*1024}
-async function il(i,e){if(!validEntryPhotoFile(i))throw Error(e+"\u306FJPEG\u30FBPNG\u30FBWebP\u306710MB\u4EE5\u5185\u306E\u753B\u50CF\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002");let t;try{if(t=await createImageBitmap(i),t.width*t.height>4e7)throw Error()}catch{throw t?.close(),Error(e+"\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3002\u5225\u306E\u753B\u50CF\u3067\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002")}let n=Math.min(1,2048/Math.max(t.width,t.height)),s=document.createElement("canvas");return s.width=Math.max(1,Math.round(t.width*n)),s.height=Math.max(1,Math.round(t.height*n)),s.getContext("2d").drawImage(t,0,0,s.width,s.height),t.close(),new Promise((r,a)=>s.toBlob(o=>o?r(o):a(Error("\u753B\u50CF\u3092\u5909\u63DB\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002")),"image/webp",.9))}const preparedPhotos=new WeakMap();
+}}Object.keys(Fa).forEach(i=>{let e=document.getElementById(i),t=e.closest(".file-drop");e.addEventListener("change",()=>gs(e)),t.addEventListener("dragover",n=>{n.preventDefault(),xs||t.classList.add("is-over")}),t.addEventListener("dragleave",()=>t.classList.remove("is-over")),t.addEventListener("drop",n=>{if(n.preventDefault(),t.classList.remove("is-over"),xs)return;let s=[...n.dataTransfer.files];if(!s.length)return;if(!e.multiple&&s.length>1){Xt("\u5199\u771F\u306F1\u679A\u305A\u3064\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002");return}let r=new DataTransfer;s.forEach(a=>r.items.add(a)),e.files=r.files,e.dispatchEvent(new Event("change",{bubbles:!0}))})});dn("[data-clear]").forEach(i=>i.addEventListener("click",()=>{let e=document.getElementById(i.dataset.clear);e.value="",e.dispatchEvent(new Event("change",{bubbles:!0}))}));const preparedPhotos=new WeakMap();
 function preparePhoto(file,label){
   if(!preparedPhotos.has(file)){
-    const conversion=il(file,label);
+    const conversion=prepareEntryPhoto(file,label);
     preparedPhotos.set(file,conversion);
     conversion.catch(()=>preparedPhotos.delete(file));
   }
@@ -367,7 +367,17 @@ function preparePhoto(file,label){
 }
 for(const [id,label] of [["#real-photo","実物写真"],["#model-photo","モデル画像"]]){
   const input=C(id);
-  input.addEventListener("change",()=>{if(input.files[0])preparePhoto(input.files[0],label)});
+  input.addEventListener("change",()=>{
+    const file=input.files[0];
+    if(!file||!validEntryPhotoFile(file))return;
+    preparePhoto(file,label).catch(error=>{
+      if(input.files[0]!==file)return;
+      const message=error.message||label+"を読み込めません。画像を選び直してください。";
+      input.setCustomValidity(message);
+      document.getElementById(Fa[input.id].feedback).textContent=message;
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+  });
 }
 _r.addEventListener("close",()=>{if(!_r.open){entryPackage=null;renderedEntry=null}});
 function Bu(i){
@@ -380,7 +390,14 @@ const entryImageError=C("#entry-image-error");
 function clearEntryImageError(){entryImageError.hidden=true;entryImageError.textContent="";}
 for(const id of ["real-photo","model-photo"]) C("#"+id).addEventListener("change",clearEntryImageError);
 Ut.addEventListener("reset",clearEntryImageError);
-Ut.addEventListener("submit",async i=>{if(i.preventDefault(),xs||editAssetLoad)return;if(!confirmStl([...C("#model-files").files]))return;if(!rl){C("#submission-error").hidden=!1,C("#submission-error").textContent="\u30ED\u30B0\u30A4\u30F3\u72B6\u614B\u3084\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3057\u3001\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002";return}let e=Ut.elements.title.value.trim(),t=Ut.elements.comment.value.trim(),n=Ut.elements.author.value.trim();if(C("#submission-error").hidden=!0,!e||!t){C("#submission-error").textContent="\u4F5C\u54C1\u540D\u3068\u4F5C\u54C1\u3078\u306E\u4E00\u8A00\u306B\u306F\u3001\u7A7A\u767D\u4EE5\u5916\u306E\u6587\u5B57\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",C("#submission-error").hidden=!1,C(e?"#work-comment":"#work-title").focus();return}
+Ut.addEventListener("submit",async i=>{if(i.preventDefault(),xs||editAssetLoad)return;if(Ie.mode==="shared"&&navigator.onLine===false){
+  const error=C("#submission-error");
+  error.textContent="オフラインです。入力内容はそのままで、接続が戻ったらもう一度保存してください。";
+  error.hidden=false;
+  error.scrollIntoView({block:"nearest"});
+  return;
+}
+if(!confirmStl([...C("#model-files").files]))return;if(!rl){C("#submission-error").hidden=!1,C("#submission-error").textContent="\u30ED\u30B0\u30A4\u30F3\u72B6\u614B\u3084\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3057\u3001\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002";return}let e=Ut.elements.title.value.trim(),t=Ut.elements.comment.value.trim(),n=Ut.elements.author.value.trim();if(C("#submission-error").hidden=!0,!e||!t){C("#submission-error").textContent="\u4F5C\u54C1\u540D\u3068\u4F5C\u54C1\u3078\u306E\u4E00\u8A00\u306B\u306F\u3001\u7A7A\u767D\u4EE5\u5916\u306E\u6587\u5B57\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",C("#submission-error").hidden=!1,C(e?"#work-comment":"#work-title").focus();return}
 const realFile=C("#real-photo").files[0],modelFile=C("#model-photo").files[0];
 const realPhoto=entryPhoto(realFile,Ye?.realPhoto,Ye?.modelView?.hasRealImage);
 const modelPhoto=entryPhoto(modelFile,Ye?.modelPhoto,Ye?.modelView?.hasModelImage);
@@ -401,7 +418,7 @@ for(const root of ll(a)){
     try {
       r=await renderModelImage(viewer,parsed,nm(),bt?.getView()||Wt);
     } catch(error) {
-      if(!s || C("#entry-thumbnail").value!=="real")throw Error("モデル画像を作成できません。画像を選ぶか、サムネイルに実物写真を指定してください。",{cause:error});
+      if(!s)throw Error("モデル画像を作成できません。画像を選ぶか、サムネイルに実物写真を指定してください。",{cause:error});
       r=null;
     }
   }else parsed.dispose();
