@@ -102,6 +102,9 @@ try{
   });
   unavailableRoute='/api/session';
   await page.goto(origin+'/spool/event/index.html');
+  const appSession=await page.context().newCDPSession(page);
+  assert.equal((await appSession.send('Page.getAppId')).appId,origin+'/spool/event/index.html');
+  await appSession.detach();
   const install=page.getByRole('button',{name:'イベントをアプリとして追加'});
   await install.click();
   await page.locator('#event-install-guide').waitFor();

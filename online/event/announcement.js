@@ -1,3 +1,7 @@
+// The public announcement is also an entry point for the installed event app.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./event-worker.js',{scope:'./'}).catch(()=>{});
+}
 // Until submissions open, visitors can inspect the same form without entering personal data.
 const submission=document.querySelector('#submission');
 document.querySelector('#entry-fields').disabled=true;

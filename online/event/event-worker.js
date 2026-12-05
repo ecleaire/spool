@@ -37,7 +37,19 @@ async function forward(event,url){
       ...(result.headers.has('Content-Disposition')?{'Content-Disposition':result.headers.get('Content-Disposition')}:{})}});
   }catch{return failure('イベントに接続できませんでした。通信状態を確認してください。',503)}
 }
+// Serve a small built-in screen if the installed app is launched without a connection.
+function offlineEventPage(){
+  return new Response(`<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173f32">
+<title>SPOOL イベント</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f7ef;color:#173f32;font:1rem/1.6 system-ui}main{padding:1.5rem;max-width:30rem}h1{font-size:1.5rem}a{display:inline-block;padding:.65rem 1.1rem;background:#173f32;color:white;border-radius:.5rem}</style>
+<main><h1>SPOOL イベント</h1><p>イベントに接続できません。通信状態を確認して、もう一度開いてください。</p><a href="">再読み込み</a></main></html>`,
+    {status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'"}});
+}
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
+  if(event.request.method==='GET' && event.request.mode==='navigate' && url.href.startsWith(self.registration.scope)){
+    event.respondWith(fetch(event.request,{cache:'no-store'}).catch(offlineEventPage));
+    return;
+  }
   if(url.origin===self.location.origin && url.pathname.startsWith('/api/'))event.respondWith(forward(event,url));
 });
