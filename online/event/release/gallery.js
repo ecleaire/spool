@@ -19,14 +19,35 @@ function initialData(result,path){
 }
 async function id(works){let i=await initialData(works,"/works");return Ie.demoVersions=i.demoVersions||{},Ie.hiddenDemos=i.hiddenDemos,Ie.removedDemos=i.removedDemos||[],i.works.map(sharedWork)}
 function sharedWork(e){return {...e,shared:!0,realPhoto:new Blob([]),modelPhoto:new Blob([]),realPhotoURL:"/api/files/"+e.id+"/real?v="+(e.version||1),modelPhotoURL:"/api/files/"+e.id+"/image?v="+(e.version||1)}}
-let lastGalleryModel;
+let lastGalleryModel, previousGalleryModel;
+const previousModelByteLimit=32*1024*1024;
+function rememberGalleryModel(entry){
+  if(!entry?.manifest)return null;
+  const manifest=entry.manifest;
+  const bytes=manifest.files.reduce((sum,file)=>sum+(file.blob?.size||0),0);
+  if(bytes>previousModelByteLimit)return null;
+  // Snapshot finished reads only. Late downloads must not grow the inactive cache.
+  const files=manifest.files.map(({name,url,blob})=>({name,url,blob}));
+  const snapshot={...manifest,files};
+  return {work:entry.work,manifest:snapshot,read:Promise.resolve(snapshot)};
+}
 function galleryModel(work) {
   if (work.model.files?.length) return work.model;
   if (lastGalleryModel?.work===work) return lastGalleryModel.read;
-  const read=Ge("/works/"+work.id+"/model").then(manifest=>({...manifest,remoteFiles:true}));
-  lastGalleryModel={work,read};
-  read.catch(()=>{if(lastGalleryModel?.read===read)lastGalleryModel=null});
-  return read;
+  const returning=previousGalleryModel?.work===work ? previousGalleryModel : null;
+  previousGalleryModel=rememberGalleryModel(lastGalleryModel);
+  if(returning){
+    lastGalleryModel=returning;
+    return returning.read;
+  }
+  const entry={work};
+  entry.read=Ge("/works/"+work.id+"/model").then(manifest=>{
+    entry.manifest={...manifest,remoteFiles:true};
+    return entry.manifest;
+  });
+  lastGalleryModel=entry;
+  entry.read.catch(()=>{if(lastGalleryModel===entry)lastGalleryModel=null});
+  return entry.read;
 }
 async function pl(i,signal){if(i.model.files?.length)return i.model;let e=await (lastGalleryModel?.work===i?lastGalleryModel.read:Ge("/works/"+i.id+"/model",{signal})),t=await Promise.all(e.files.map(async n=>{let s=await fetch(n.url,{credentials:"same-origin",signal});if(!s.ok)throw Error("\u30E2\u30C7\u30EB\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3002");return{name:n.name,blob:await s.blob()}}));return{root:e.root,files:t,total:t.reduce((n,s)=>n+s.blob.size,0)}}var Va=null;function sd(){Va?.abort()}function Sm(i,e,t,n){return new Promise((s,r)=>{let a=new XMLHttpRequest;a.open(e,"/api"+i),a.withCredentials=!0,a.upload.onprogress=l=>{l.lengthComputable&&(window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(l.loaded/l.total*100)})),l.loaded===l.total&&window.dispatchEvent(new Event("uploadcommitting")))};let o=()=>a.abort();n.addEventListener("abort",o,{once:!0});let c=()=>n.removeEventListener("abort",o);if(a.onload=()=>{c();let l;try{l=JSON.parse(a.responseText)}catch{r(Error("\u30B5\u30FC\u30D0\u30FC\u306E\u5FDC\u7B54\u3092\u78BA\u8A8D\u3067\u304D\u307E\u305B\u3093\u3002"));return}if(a.status>=200&&a.status<300)s(l);else{let h=Error(l.error||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002");h.status=a.status,r(h)}},a.onerror=()=>{c(),r(Error("\u901A\u4FE1\u304C\u9014\u5207\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u518D\u8A66\u884C\u3067\u304D\u307E\u3059\u3002"))},a.onabort=()=>{c(),r(new DOMException("\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002","AbortError"))},n.aborted){c(),r(new DOMException("\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002","AbortError"));return}a.send(t)})}async function saveGalleryWork(work,editing){
   if(editing && !Ie.canManage && !editingPassword){

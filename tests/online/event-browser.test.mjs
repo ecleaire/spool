@@ -935,9 +935,14 @@ try{
   assert.equal(await page.locator('#detail-model-name').innerText(),'star.glb');
   const neighborButton=page.locator('.detail-navigation button:enabled').first();
   const reverseButton=(await neighborButton.getAttribute('id'))==='previous-work'?'#next-work':'#previous-work';
+  await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
+  const modelRequests=()=>seen.filter(path=>path==='/api/works/'+workId+'/model' || path.startsWith('/api/files/'+workId+'/model-')).length;
+  const readsBeforeRoundTrip=modelRequests();
   await neighborButton.click();
   assert.ok(await managementToggle.isVisible() && await metadata.isHidden());
   await page.locator(reverseButton).click();
+  await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
+  assert.equal(modelRequests(),readsBeforeRoundTrip,'Returning to the previous work reuses the manifest and model files');
   assert.equal(await page.locator('#detail-title').innerText(),'STL test');
   await managementToggle.press('Enter');
   const visibility=page.locator('#work-visibility');
