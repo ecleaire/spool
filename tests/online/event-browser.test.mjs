@@ -436,11 +436,14 @@ try{
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.required),false);
   const settingsToggle=page.locator('#entry-settings > summary');
   const thumbnailSource=page.getByLabel('作品一覧のサムネイル',{exact:true});
+  const shadowInput=page.getByLabel('3Dプレビューの影',{exact:true});
   const backgroundHex=page.getByLabel('16進数',{exact:true});
   assert.equal(await settingsToggle.textContent(),'詳細設定');
   assert.ok(await thumbnailSource.isHidden() && await backgroundHex.isHidden());
   await settingsToggle.click();
   assert.equal(await thumbnailSource.inputValue(),'real');
+  assert.equal(await shadowInput.inputValue(),'soft');
+  await shadowInput.selectOption('strong');
   await backgroundHex.fill('#ecf1e7');
   await settingsToggle.click();
   assert.ok(await backgroundHex.isHidden());
@@ -574,6 +577,7 @@ try{
   assert.equal(await page.evaluate(()=>window.postPhotoDecodes),photoDecodes,'Saving reuses the prepared photo');
   assert.equal((await response.json()).work.model.root,'star.glb');
   assert.equal((await response.json()).work.modelView.thumbnailSource,'real');
+  assert.equal((await response.json()).work.modelView.shadowStrength,'strong');
   assert.equal((await response.json()).work.backgroundColor.toLowerCase(),'#ecf1e7');
   assert.equal(prompts.length,5);
   assert.match(prompts[0],/glTF.*GLB/);
@@ -1125,6 +1129,8 @@ try{
   assert.equal(await page.locator('#entry-created-at').innerText(),createdAt);
   assert.equal(await page.locator('#entry-model-name').innerText(),'star.glb');
   assert.equal((await backgroundHex.inputValue()).toLowerCase(),'#ecf1e7');
+  assert.equal(await shadowInput.inputValue(),'strong');
+  await shadowInput.selectOption('off');
   await thumbnailSource.selectOption('model');
   await backgroundHex.fill('#365143');
   await settingsToggle.click();
@@ -1163,6 +1169,7 @@ try{
   assert.equal(edited.status(),200);
   assert.equal((await edited.json()).work.model.root,'updated.glb');
   assert.equal((await edited.json()).work.modelView.thumbnailSource,'model');
+  assert.equal((await edited.json()).work.modelView.shadowStrength,'off');
   assert.equal((await edited.json()).work.backgroundColor.toLowerCase(),'#365143');
   await page.locator('#submission').waitFor({state:'hidden'});
   const thumbnail=await card.locator('img').evaluate(async img=>{

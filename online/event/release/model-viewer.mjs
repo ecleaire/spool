@@ -152,13 +152,15 @@ function createReflectionMap() {
   return texture;
 }
 
+const shadowLevels={off:0,soft:0.45,medium:0.7,strong:1};
+
 function makeContactShadow(size, scale) {
   const canvas=document.createElement("canvas");
   canvas.width=canvas.height=64;
   const context=canvas.getContext("2d");
   const fade=context.createRadialGradient(32,32,0,32,32,32);
-  fade.addColorStop(0,"rgba(0,0,0,0.18)");
-  fade.addColorStop(0.45,"rgba(0,0,0,0.10)");
+  fade.addColorStop(0,"rgba(0,0,0,0.4)");
+  fade.addColorStop(0.45,"rgba(0,0,0,0.22)");
   fade.addColorStop(1,"rgba(0,0,0,0)");
   context.fillStyle=fade;
   context.fillRect(0,0,64,64);
@@ -171,7 +173,7 @@ function makeContactShadow(size, scale) {
   return shadow;
 }
 
-function renderModel(i, e, t, n, {contactShadow=false}={}) {
+function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft"}={}) {
   let s;
   try {
     s = new WebGLRenderer({ antialias: true, alpha: false });
@@ -196,12 +198,25 @@ function renderModel(i, e, t, n, {contactShadow=false}={}) {
   a.add(e.scene);
   let o = e.box.getCenter(new Vector3()), c = e.box.getSize(new Vector3()), l = 2 / Math.max(c.x, c.y, c.z, 1e-4);
   a.scale.setScalar(l), a.position.copy(o.multiplyScalar(-l)), r.add(a);
-  const shadow=contactShadow ? makeContactShadow(c,l) : null;
-  if(shadow)r.add(shadow);
+  let shadow;
+  function setShadow(strength){
+    if(!contactShadow)return;
+    const opacity=typeof strength==="string" && Object.hasOwn(shadowLevels,strength) ? shadowLevels[strength] : shadowLevels.soft;
+    if(!shadow && opacity>0){
+      shadow=makeContactShadow(c,l);
+      r.add(shadow);
+    }
+    if(shadow){
+      shadow.visible=opacity>0;
+      shadow.material.opacity=opacity;
+    }
+    needsRender=true;
+  }
   function renderSnapshot(camera){
+    const shadowWasVisible=shadow?.visible;
     if(shadow)shadow.visible=false;
     try{s.render(r,camera)}finally{
-      if(shadow){shadow.visible=true;needsRender=true}
+      if(shadow){shadow.visible=shadowWasVisible;needsRender=true}
     }
   }
   // Respect lights supplied by the artist. For unlit scenes keep the diffuse
@@ -247,6 +262,7 @@ function renderModel(i, e, t, n, {contactShadow=false}={}) {
   const saved = n && [n.position, n.target].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) && new Vector3().fromArray(n.position).distanceTo(new Vector3().fromArray(n.target)) > 1e-3;
   let initial = true;
   let needsRender = true;
+  setShadow(shadowStrength);
   f.addEventListener("change", () => { needsRender = true; });
   const g = () => fitModel();
   function x() {
@@ -319,7 +335,7 @@ function renderModel(i, e, t, n, {contactShadow=false}={}) {
     s.render(r, d);
     previousFrame = now;
     needsRender = moving;
-  }), { reset: g, snapshot({ photo = false, framed = false } = {}) {
+  }), { reset: g, setShadow, snapshot({ photo = false, framed = false } = {}) {
     if (framed) {
       const original=s.getSize(new Vector2());
       const ratio=s.getPixelRatio();

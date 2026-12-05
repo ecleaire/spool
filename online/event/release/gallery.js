@@ -578,7 +578,8 @@ for(const root of ll(a)){
 }
 let c={...Ye,id:Ye?.id||al,title:e,comment:t,author:n,realPhoto:s,modelPhoto:r,model:a,backgroundColor:nm(),modelView:{
   ...(bt?.getView()||Wt||{position:[0,0,0],target:[0,0,0]}),
-  thumbnailSource:s&&r?C("#entry-thumbnail").value:s?"real":"model",hasModelImage:!!r,hasRealImage:!!s
+  thumbnailSource:s&&r?C("#entry-thumbnail").value:s?"real":"model",hasModelImage:!!r,hasRealImage:!!s,
+  shadowStrength:C("#entry-shadow").value
 },createdAt:Ye?.createdAt||Date.now()};C("#save-progress").textContent=Ie.mode==="shared"?"\u5171\u6709\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3057\u3066\u3044\u307E\u3059\u2026":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u306B\u4FDD\u5B58\u3057\u3066\u3044\u307E\u3059\u2026",Ie.mode==="shared"&&(!Ye||Ye.shared||Ye.isDemo)?(await saveGalleryWork(c,!!Ye)):(await Gu("readwrite",h=>Ye?h.put(c):h.add(c)),Un=Un.filter(h=>h.id!==c.id),Un.unshift(c),Bn()),await hl.clear(),al=crypto.randomUUID(),Ut.reset(),Ye=null,Ku(),Wt=null,C("#preview-model-select").replaceChildren(),C("#preview-model-select-label").hidden=!0,invalidateEntryPreview(),bt?.dispose(),bt=null,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0,Object.keys(Fa).forEach(h=>gs(document.getElementById(h))),Bu(!1),qu()||(C("#works").scrollIntoView({block:"start"}),C("#works").focus({preventScroll:!0})),Xt(Ie.mode==="shared"?"\u4F5C\u54C1\u3092\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3057\u307E\u3057\u305F\u3002":"\u30C6\u30B9\u30C8\u6295\u7A3F\u3092\u4FDD\u5B58\u3057\u307E\u3057\u305F\u3002")}catch(s){ut(Ut,"error"),C("#submission-error").textContent=entrySaveError(s),C("#submission-error").hidden=!1,C("#submission-error").scrollIntoView({block:"nearest"})}finally{Bu(!1)}});const detailPhotos = new Map();
 function updateDetailPhotoState(image) {
   if (image !== C("#detail-photo-img") || !wt) return;
@@ -798,7 +799,9 @@ async function loadDetailViewer() {
     }
     const view = prepared.model.root === Ua.root ? work.modelView : null;
     const host = C("#viewer");
-    const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view, {contactShadow:true});
+    const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view, {
+      contactShadow:true,shadowStrength:work.modelView?.shadowStrength
+    });
     $n = activeViewer;
     const canvas = host.querySelector("canvas");
     canvas.addEventListener("webglcontextlost", () => {
@@ -886,7 +889,7 @@ function invalidateEntryPreview(){
   previewPending=false;
   syncEntrySubmit();
 }
-async function Yu(){let i=++xi;previewPending=true;syncEntrySubmit();Wt=bt?.getView()||Wt,bt?.dispose(),bt=null,C("#preview-status").textContent="\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026",C("#preview-model").disabled=!0;try{let e=await fm(C("#preview-model-select").value);if(i!==xi)return;let t=C("#preview-model-select").value;um(C("#preview-model-select"),e,ll(e).includes(t)?t:e.root),C("#preview-model-select-label").hidden=ll(e).length<2;updateEntryMetadata();let n=C("#preview-model-select").value,viewer=await loadViewer(),s=await viewer.parseModel({...e,root:n});if(i!==xi){s.dispose();return}C("#submission-viewer").hidden=!1,C("#preview-tools").hidden=!1,bt=viewer.renderModel(C("#submission-viewer"),s,nm(),Wt,{contactShadow:true}),renderedEntry={files:e.files,root:n,viewer:bt},C("#preview-status").textContent="モデル画像を準備中…";await showModelPhotoPreview(bt,i);if(i===xi)C("#preview-status").textContent=""}catch(e){i===xi&&(C("#preview-status").textContent=e.message,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0)}finally{if(i===xi){previewPending=false;syncEntrySubmit();C("#preview-model").disabled=false}pm.update()}}C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
+async function Yu(){let i=++xi;previewPending=true;syncEntrySubmit();Wt=bt?.getView()||Wt,bt?.dispose(),bt=null,C("#preview-status").textContent="\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026",C("#preview-model").disabled=!0;try{let e=await fm(C("#preview-model-select").value);if(i!==xi)return;let t=C("#preview-model-select").value;um(C("#preview-model-select"),e,ll(e).includes(t)?t:e.root),C("#preview-model-select-label").hidden=ll(e).length<2;updateEntryMetadata();let n=C("#preview-model-select").value,viewer=await loadViewer(),s=await viewer.parseModel({...e,root:n});if(i!==xi){s.dispose();return}C("#submission-viewer").hidden=!1,C("#preview-tools").hidden=!1,bt=viewer.renderModel(C("#submission-viewer"),s,nm(),Wt,{contactShadow:true,shadowStrength:C("#entry-shadow").value}),renderedEntry={files:e.files,root:n,viewer:bt},C("#preview-status").textContent="モデル画像を準備中…";await showModelPhotoPreview(bt,i);if(i===xi)C("#preview-status").textContent=""}catch(e){i===xi&&(C("#preview-status").textContent=e.message,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0)}finally{if(i===xi){previewPending=false;syncEntrySubmit();C("#preview-model").disabled=false}pm.update()}}C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
   if (C("#model-files").files.length) void Yu();
 });
 C("#work-visibility").addEventListener("click",async event=>{
@@ -996,6 +999,9 @@ async function lm(work){
     for(const id of Object.keys(Fa))gs(document.getElementById(id));
     Wt=work.modelView||null;
     C("#entry-thumbnail").value=thumbnailSource(work);
+    const shadowInput=C("#entry-shadow");
+    shadowInput.value=work.modelView?.shadowStrength ?? "soft";
+    if(!shadowInput.value)shadowInput.value="soft";
     Ut.elements.title.value=work.title;
     Ut.elements.comment.value=work.comment;
     Ut.elements.author.value=work.author||"";
@@ -1123,6 +1129,10 @@ async function fm(preferred){
     !preferred && entry.replacementIndex>=0?model.files[entry.replacementIndex].name:model.root;
   return {...model,root};
 }function ul(){if(C("#existing-assets").hidden=!Ye,!Ye)return;let i=new Map([...C("#model-files").files].map(t=>[t.webkitRelativePath||t.name,t])),e=new Map(Ye.model.files.map(t=>[t.name,{blob:t.blob,added:!1}]));for(let[t,n]of i)e.set(t,{blob:n,added:!0});C("#existing-model-files").replaceChildren(...[...e].map(([t,n])=>{let s=document.createElement("li"),r=document.createElement("span");r.textContent=t+" \xB7 "+(n.blob.size/1024/1024).toFixed(2)+"MB"+(n.added?"\uFF08\u8FFD\u52A0\u30FB\u5DEE\u3057\u66FF\u3048\uFF09":"");let a=document.createElement("button");return a.type="button",a.className="text-button",a.textContent="\u524A\u9664",a.setAttribute("aria-label",t+"\u3092\u524A\u9664"),a.addEventListener("click",()=>{Ye.model={...Ye.model,files:Ye.model.files.filter(c=>c.name!==t)};let o=new DataTransfer;for(let c of C("#model-files").files)(c.webkitRelativePath||c.name)!==t&&o.items.add(c);C("#model-files").files=o.files,gs(C("#model-files")),Ut.dispatchEvent(new Event("draftchange"))}),s.append(r,a),s}))}C("#upload-cancel").addEventListener("click",()=>{sd(),C("#upload-cancel").disabled=!0,C("#upload-cancel").textContent="\u4E2D\u65AD\u4E2D\u2026"});window.addEventListener("uploadcommitting",()=>{C("#upload-cancel").disabled=!0,C("#save-progress").textContent="\u4FDD\u5B58\u3092\u78BA\u5B9A\u3057\u3066\u3044\u307E\u3059\u2026"});window.addEventListener("uploadretry",i=>{C("#save-progress").textContent="\u901A\u4FE1\u3092\u518D\u8A66\u884C\u3057\u3066\u3044\u307E\u3059\u2026 "+i.detail+"/2"});C("#admin-search").addEventListener("input",_i);C("#admin-sort").addEventListener("change",_i);C("#admin-work-kind").addEventListener("change",_i);Ip(sl);window.addEventListener("uploadstart",()=>{C("#upload-cancel").hidden=!1});Ut.addEventListener("draftrestored",()=>{C("#background-hex").dispatchEvent(new Event("input",{bubbles:!0})),Ye&&ul()});const entrySettings = C("#entry-settings");
+const entryShadow=C("#entry-shadow");
+const updateEntryShadow=()=>bt?.setShadow?.(entryShadow.value);
+entryShadow.addEventListener("change",updateEntryShadow);
+Ut.addEventListener("draftrestored",updateEntryShadow);
 entrySettings.addEventListener("invalid", () => { entrySettings.open = true; }, true);
 _r.addEventListener("close", () => { if (!_r.open) { entrySettings.open = false;clearEntryImageError();editingPassword=null; } });
 var pm=ad(Ut,{editing:()=>Ye,files:dm});_r.addEventListener("toggle",()=>pm.update());async function sl(){let i=await Ge("/session");syncEventAdmin(i),Object.assign(Ie,i,{canManage:Ie.canManage}),dr(i.content),await nu(),await Oa()}
