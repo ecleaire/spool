@@ -390,6 +390,13 @@ try{
   assert.match(await missing.innerText(),/作品名と作品への一言/);
   assert.match(await missing.innerText(),/モデル本体/);
   assert.match(await missing.innerText(),/実物写真かモデル画像/);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'work-title');
+  await page.locator('#work-title').fill('入力案内の確認');
+  await page.locator('#work-comment').fill('3Dモデルが未選択');
+  await page.locator('#post-button').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'model-files');
+  await page.locator('#work-title').fill('');
+  await page.locator('#work-comment').fill('');
   const desktopSize=page.viewportSize();
   const settings=page.locator('#entry-settings');
   await settings.locator('summary').click();
@@ -726,11 +733,23 @@ try{
   assert.match(await page.locator('#sort-direction').getAttribute('aria-label'),/^現在は昇順/);
 
   const retryModel=page.getByRole('button',{name:'3Dモデルを再読み込み'});
+  await realCover.evaluate(image=>image.decode());
+  const modelReadsBeforeOpen=seen.filter(path=>path.startsWith('/api/files/'+workId+'/model-') || path==='/api/works/'+workId+'/model').length;
+  let releaseDetailPhoto;
+  heldCover={path:'/api/files/'+workId+'/real',promise:new Promise(resolve=>{releaseDetailPhoto=resolve})};
+  try{
+    await page.locator('.work-card').filter({hasText:'STL test'}).click();
+    await page.locator('#detail-photo-poster').waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-media=real]').getAttribute('aria-pressed'),'true');
+    assert.equal(seen.filter(path=>path.startsWith('/api/files/'+workId+'/model-') || path==='/api/works/'+workId+'/model').length,modelReadsBeforeOpen);
+  }finally{releaseDetailPhoto();heldCover=undefined}
+  await page.locator('#detail-photo-img').evaluate(image=>image.decode());
+  assert.ok(await page.locator('#detail-photo-poster').isHidden());
   unavailableRoute='/api/works/'+workId+'/model';
   const initialModel=page.waitForResponse(response=>
     new URL(response.url()).pathname==='/api/files/'+workId+'/model-0' && response.ok());
   initialModel.catch(()=>{});
-  await page.locator('.work-card').filter({hasText:'STL test'}).click();
+  await page.locator('[data-media=model]').click();
   await retryModel.waitFor({timeout:5000});
   await initialModel; // The initial model download does not wait for a successful manifest.
   await page.locator('[data-media=real]').click();
@@ -925,8 +944,8 @@ try{
   assert.deepEqual(burst,['7','6',true]);
   await page.locator('#close-detail').click();
   await page.locator('.work-card').filter({hasText:'星'}).click();
-  await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   const otherReaction=group.locator('button').first();
+  await otherReaction.waitFor();
   assert.ok(await otherReaction.isEnabled());
   await otherReaction.click();
   assert.equal(await otherReaction.locator('.reaction-count').textContent(),'1');
@@ -1060,6 +1079,7 @@ try{
   await page.locator('#admin-close').click();
   const card=page.locator('.work-card').filter({hasText:'STL test'});
   await card.click();
+  await page.locator('[data-media=model]').click();
   const management=page.locator('#detail-actions');
   const managementToggle=management.locator('summary');
   const metadata=management.locator('#work-metadata');
@@ -1204,6 +1224,7 @@ try{
   await page.waitForFunction(()=>document.querySelector('#admin-panel')?.inert&&!document.querySelector('#admin-panel')?.open);
   assert.equal(await manage.count(),0);
   await page.locator('.work-card').filter({hasText:'STL test'}).click();
+  await page.locator('[data-media=model]').click();
   await page.locator('#viewer canvas').waitFor({state:'visible'});
   await managementToggle.click();
   assert.ok(await page.locator('#work-visibility').isHidden());
@@ -1221,6 +1242,7 @@ try{
   assert.equal(collaborativeWork.ownerId,prior.ownerId);
   assert.equal(collaborativeWork.comment,'共同編集の確認');
   await card.click();
+  await page.locator('[data-media=model]').click();
   await page.locator('#viewer canvas').waitFor({state:'visible'});
   assert.equal(await page.locator('#detail-model-name').textContent(),'');
   assert.equal(await page.locator('#detail-date').textContent(),'');
@@ -1303,6 +1325,7 @@ try{
     assert.equal(await visitor.locator('#detail-date').textContent(),'');
     await visitor.locator('#work-detail[open]').waitFor();
     assert.ok(await visitor.locator('#detail-reactions button').first().isHidden());
+    await visitor.locator('[data-media=model]').click();
     await visitor.getByRole('button',{name:'3Dモデルを再読み込み'}).click();
     await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
     await visitor.keyboard.press('Escape');
@@ -1350,6 +1373,9 @@ try{
       /\/api\/files\/[^/]+\/model-0$/.test(new URL(response.url()).pathname) && response.ok());
     await visitor.mouse.up();
     await visitor.locator('#work-detail[open]').waitFor();
+    assert.equal(seen.filter(path=>path===fileRoute).length,filesBefore);
+    assert.equal(await viewerLoads(),0);
+    await visitor.locator('[data-media=model]').click();
     await modelData;
     assert.equal(seen.filter(path=>path===route).length,manifestsBefore);
     assert.equal(seen.filter(path=>path===fileRoute).length,filesBefore+1);
@@ -1382,6 +1408,7 @@ try{
   await visitor.locator('#work-detail').waitFor({state:'hidden'});
   assert.ok(await guestCard.evaluate(card=>document.activeElement===card));
   await visitor.keyboard.press('Enter');
+  await visitor.locator('[data-media=model]').click();
   await visitor.locator('#viewer canvas').waitFor();
   await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(await viewerLoads(),1);
@@ -1397,6 +1424,14 @@ try{
     await visitor.locator('[data-media='+media+']').click();
     await visitor.locator('#detail-photo-img').evaluate(img=>img.decode());
   }
+  const nextPhoto=visitor.locator('.detail-navigation button:enabled').first();
+  const returnPhoto=(await nextPhoto.getAttribute('id'))==='previous-work'?'#next-work':'#previous-work';
+  const modelReadsWhileViewingPhotos=seen.filter(path=>/\/model(?:-\d+)?$/.test(path)).length;
+  await nextPhoto.click();
+  assert.equal(await visitor.locator('[data-media=image]').getAttribute('aria-pressed'),'true');
+  await visitor.locator(returnPhoto).click();
+  assert.equal(await visitor.locator('[data-media=image]').getAttribute('aria-pressed'),'true');
+  assert.equal(seen.filter(path=>/\/model(?:-\d+)?$/.test(path)).length,modelReadsWhileViewingPhotos);
   const like=visitor.locator('#detail-reactions button').first();
   const before=Number(await like.locator('.reaction-count').innerText());
   const visits=seen.filter(route=>route==='/api/works/'+workId+'/reactions').length;
@@ -1419,6 +1454,7 @@ try{
   await demo.waitFor();
   assert.equal(await viewerLoads(),0);
   await demo.click();
+  await modelTab.click();
   await visitor.locator('#viewer canvas').waitFor();
   assert.equal(await viewerLoads(),1);
   await visitor.setViewportSize({width:390,height:844});

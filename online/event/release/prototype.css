@@ -494,10 +494,14 @@ body[data-environment=production] .test-badge,body[data-environment=production] 
 }
 
 .prototype :is(#detail-photo-loading, #detail-photo-error) {
-  position: absolute; inset: 0; display: grid; place-content: center;
+  position: absolute; inset: 0; z-index: 2; display: grid; place-content: center;
   justify-items: center; gap: 8px; padding: 12px; text-align: center;
 }
 .prototype #detail-photo-loading, .prototype #detail-photo-error p { margin: 0; }
+.prototype #detail-photo-loading { align-content: end; }
+.prototype #detail-photo-loading span {
+  padding: 5px 10px; border-radius: 8px; background: #173c32ed; color: #fff;
+}
 
 /* Reuse the original poster lettering and ornaments at separate responsive scales. */
 .ornament-poster, .ornament-guest { display: none; }
@@ -723,7 +727,7 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
   .prototype #work-detail #detail-reactions .reaction-count { font-size: 15px; }
 }
 
-#detail-poster {
+#detail-poster, #detail-photo-poster {
   position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%;
   object-fit: contain; background: #f7f8f4; pointer-events: none;
 }
