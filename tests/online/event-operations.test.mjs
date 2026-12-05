@@ -3,7 +3,7 @@ import release from '../../supabase/functions/spool-events/release.mjs';
 const records=new Map();
 const bucket={
  async get(key){return records.get(key)},
- async list({prefix}){return {objects:[...records.keys()].filter(key=>key.startsWith(prefix)).map(key=>({key})),truncated:false}},
+ async list({prefix}){return {objects:[...records.keys()].filter(key=>key.startsWith(prefix)).sort().map(key=>({key})),truncated:false}},
  async put(key,value,{onlyIf}={}){
    const old=records.get(key);
    if(onlyIf?.etagMatches && onlyIf.etagMatches!==old?.etag || onlyIf?.etagDoesNotMatch && old)return null;
@@ -43,6 +43,31 @@ for(const slots of [[],['real'],['image'],['real','image']]){
 }
 const key='works/entry.json';
 await bucket.put(key,JSON.stringify({id:'entry',title:'作品',visibility:'public',assets:['model.glb']}));
+// Exercise the production list projection across page boundaries.
+await bucket.put('works/hidden.json',JSON.stringify({id:'hidden',visibility:'hidden',assets:[]}));
+const listWorks=async admin=>(await (await request('/works','GET',undefined,admin)).json());
+const expectedPublic=await listWorks(false),expectedAdmin=await listWorks(true);
+assert.ok(expectedPublic.works.some(work=>work.id==='entry'));
+assert.ok(!expectedPublic.works.some(work=>work.id==='hidden'));
+assert.ok(expectedAdmin.works.some(work=>work.id==='hidden'));
+const originalList=bucket.list,originalGet=bucket.get;
+let pages=0,individualReads=0;
+bucket.list=async options=>{
+ if(options.prefix!=='works/')return originalList(options);
+ assert.equal(options.includeValue,true);
+ const keys=[...records.keys()].filter(key=>key.startsWith('works/') && (!options.cursor || key>options.cursor)).sort();
+ const batch=keys.slice(0,2);
+ pages++;
+ return {objects:await Promise.all(batch.map(async key=>({key,value:await records.get(key).json()}))),
+   truncated:keys.length>batch.length,cursor:batch.at(-1)};
+};
+bucket.get=key=>{if(key.startsWith('works/'))individualReads++;return originalGet(key)};
+assert.deepEqual(await listWorks(false),expectedPublic);
+assert.deepEqual(await listWorks(true),expectedAdmin);
+assert.ok(pages>2);
+assert.equal(individualReads,0);
+bucket.get=originalGet;
+bucket.list=originalList;
 const rules=(await session()).operations;
 assert.equal((await request('/admin/operations','PUT',{...rules,winners:{award:'entry'}})).status,200);
 for(let batch=1;batch<=2;batch++){

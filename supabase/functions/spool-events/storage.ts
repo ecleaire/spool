@@ -45,9 +45,9 @@ export function eventStorage(url: string, serviceKey: string, region: string, ac
   }
   return {
     get:(key:string)=>read(key,false), head:(key:string)=>read(key,true),
-    async list({prefix,cursor,limit}:{prefix:string,cursor?:string,limit:number}) {
+    async list({prefix,cursor,limit,includeValue=false}:{prefix:string,cursor?:string,limit:number,includeValue?:boolean}) {
       // All list operations in the event API enumerate metadata namespaces.
-      let query = records().select('key').like('key',prefix+'%').order('key').limit(limit);
+      let query = records().select(includeValue ? 'key,value' : 'key').like('key',prefix+'%').order('key').limit(limit);
       if (cursor) query=query.gt('key',cursor);
       const {data,error}=await query;
       if(error) throw error;

@@ -14,7 +14,11 @@ const output=await mkdtemp(path.join(os.tmpdir(),'spool-event-browser-'));
 const token='mock.access.token', seen=[], documents=new Map();
 const bucket={
   get:async key=>documents.get(key),
-  list:async({prefix})=>({objects:[...documents.keys()].filter(key=>key.startsWith(prefix)).map(key=>({key})),truncated:false}),
+  async list({prefix,includeValue}){
+    const keys=[...documents.keys()].filter(key=>key.startsWith(prefix)).sort();
+    const objects=await Promise.all(keys.map(async key=>includeValue?{key,value:await documents.get(key).json()}:{key}));
+    return {objects,truncated:false};
+  },
   async put(key,value,options){
     const record=key.endsWith('.json')?{etag:crypto.randomUUID(),json:async()=>JSON.parse(value)}:
       {body:await new Response(value).blob(),httpMetadata:options.httpMetadata};
