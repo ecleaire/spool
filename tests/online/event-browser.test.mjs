@@ -739,6 +739,11 @@ try{
   unavailableRoute=undefined;
   await retryModel.click();
   await page.locator('#viewer canvas').waitFor({state:'visible'});
+  const desktopHint=page.locator('#viewer .model-gesture-hint');
+  assert.ok(await desktopHint.locator('.model-gesture-mouse').isVisible());
+  assert.equal(await desktopHint.evaluate(node=>getComputedStyle(node).pointerEvents),'none');
+  await page.locator('#viewer').dispatchEvent('pointerdown',{pointerType:'mouse'});
+  assert.equal(await desktopHint.count(),0);
   assert.ok(await retryModel.isHidden());
   assert.ok(await page.locator('#work-metadata').isHidden());
   assert.deepEqual(await page.locator('#detail-model-select option').allTextContents(),['モデル 1','モデル 2','モデル 3']);
@@ -1376,6 +1381,11 @@ try{
   await visitor.locator('#viewer canvas').waitFor();
   await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(await viewerLoads(),1);
+  const touchHint=visitor.locator('#viewer .model-gesture-hint .model-gesture-touch');
+  assert.ok(await touchHint.isVisible());
+  const hintBounds=await touchHint.boundingBox();
+  await visitor.touchscreen.tap(hintBounds.x+hintBounds.width/2,hintBounds.y+hintBounds.height/2);
+  assert.equal(await touchHint.count(),0);
   for(const selector of ['#edit-work','#work-visibility','#share-local-work']){
     assert.equal(await visitor.locator(selector).isVisible(),false,selector);
   }

@@ -1014,6 +1014,19 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 #work-report-download { max-width: 100%; white-space: normal; }
 
 .capture-stage { position: relative; }
+.prototype #submission-viewer { position: relative; }
+.model-gesture-hint {
+  position: absolute; inset-inline-start: 10px; inset-block-end: 10px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border-radius: 8px; background: #173c32ef; color: #fff;
+  font-size: 14px; font-weight: 700; line-height: 1.35; pointer-events: none;
+}
+.model-gesture-hint > span:first-child { font-size: 17px; }
+.model-gesture-touch { display: none; }
+@media (pointer: coarse) {
+  .model-gesture-touch { display: inline; }
+  .model-gesture-mouse { display: none; }
+}
 .capture-stage #use-model-thumbnail { position: absolute; right: .65rem; bottom: .65rem; display: inline-flex; align-items: center; gap: .35em; min-height: 44px; background: white; }
 .capture-stage #submission-viewer[hidden] + button { display: none; }
 #operations-form fieldset, #operations-form .winner-fields { display:grid; gap:.7rem; min-width:0; }

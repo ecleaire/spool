@@ -173,7 +173,29 @@ function makeContactShadow(size, scale) {
   return shadow;
 }
 
-function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft"}={}) {
+function showGestureHint(host){
+  const hint=document.createElement("div");
+  hint.className="model-gesture-hint";
+  const icon=document.createElement("span");
+  icon.setAttribute("aria-hidden","true");
+  icon.textContent="👆";
+  const touch=document.createElement("span");
+  touch.className="model-gesture-touch";
+  touch.textContent="なぞって回転";
+  const mouse=document.createElement("span");
+  mouse.className="model-gesture-mouse";
+  mouse.textContent="ドラッグで回転";
+  hint.append(icon,touch,mouse);
+  host.append(hint);
+  const interaction=new AbortController();
+  const dismiss=()=>{hint.remove();interaction.abort()};
+  for(const type of ["pointerdown","wheel"]){
+    host.addEventListener(type,dismiss,{passive:true,signal:interaction.signal});
+  }
+  return dismiss;
+}
+
+function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gestureHint=false}={}) {
   let s;
   try {
     s = new WebGLRenderer({ antialias: true, alpha: false });
@@ -184,6 +206,7 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft"}={})
     (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2);
   const reducedResolution = modestGPU && i.closest("#work-detail");
   s.setPixelRatio(Math.min(window.devicePixelRatio || 1, reducedResolution ? 1 : 2)), s.setClearColor(normalizeBackground(t)), s.outputColorSpace = SRGBColorSpace, i.replaceChildren(s.domElement);
+  const dismissGestureHint=gestureHint ? showGestureHint(i) : null;
   let r = new Scene(), a = new Group();
   let reflections, hasAuthoredLight=false;
   e.scene.traverse(object => {
@@ -362,6 +385,7 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft"}={})
     s.setClearColor(normalizeBackground(p));
     needsRender = true;
   }, dispose() {
+    dismissGestureHint?.();
     if(shadow){
       shadow.geometry.dispose();
       shadow.material.map.dispose();
