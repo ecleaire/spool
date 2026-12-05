@@ -1872,3 +1872,15 @@ body.simple-workspace #bookingDialog .booking-options-section > details:last-chi
 #bookingDialog .selected-booking-color span { min-width:0; overflow-wrap:anywhere; }
 
 #bookingDialog .duration-presets > small { grid-column:1 / -1; align-self:center; }
+
+/* List view reads down three colors before continuing in the next column. */
+body.simple-workspace #bookingView[data-booking-view=list] .booking-work-meta .booking-color-samples {
+  display:grid;
+  grid-auto-flow:row dense;
+  grid-auto-columns:minmax(0,1fr);
+  justify-items:start;
+  align-items:start;
+}
+#bookingView[data-booking-view=list] .booking-color-samples > .booking-color-pill { grid-column:1; flex-wrap:wrap; min-width:0; }
+#bookingView[data-booking-view=list] .booking-color-samples > :is(:nth-child(6n+4),:nth-child(6n+5),:nth-child(6n+6)) { grid-column:2; }
+#bookingView[data-booking-view=list] .booking-color-pill strong { min-width:0; overflow-wrap:anywhere; white-space:normal; }

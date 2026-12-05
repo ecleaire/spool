@@ -7,7 +7,7 @@ import {PurgeCSS} from 'purgecss';
 import postcss from 'postcss';
 
 const source=new URL('./release/',import.meta.url);
-const assets=['three-LICENSE.txt','app.js','model-package.js','stl.js','reaction-queue.js','prototype.css','assets/style.css','assets/studio.css','assets/event-christmas-2026.png','assets/event-christmas-2026.webp','assets/event-christmas-2026-720.webp','assets/event-christmas-2026-1200.webp','assets/ornament-tree.webp','assets/ornament-tree-hd.webp','assets/ornament-title.webp','assets/ornament-title-hd.webp','assets/ornament-title-hd.avif','assets/ornament-tree-hd.avif'];
+const assets=['manifest.webmanifest','install.js','three-LICENSE.txt','app.js','model-package.js','stl.js','reaction-queue.js','prototype.css','assets/style.css','assets/studio.css','assets/event-christmas-2026.png','assets/event-christmas-2026.webp','assets/event-christmas-2026-720.webp','assets/event-christmas-2026-1200.webp','assets/ornament-tree.webp','assets/ornament-tree-hd.webp','assets/ornament-title.webp','assets/ornament-title-hd.webp','assets/ornament-title-hd.avif','assets/ornament-tree-hd.avif'];
 function checkDirectory(dir,allowed){
   if(!existsSync(dir))return;
   if(!lstatSync(dir).isDirectory())throw Error('Unexpected event output '+dir);
@@ -50,7 +50,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});
   const boot=await build({entryPoints:[fileURLToPath(new URL('./bootstrap.mjs',import.meta.url))],external:['./gallery.js','./auth-client.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config)}});
   const worker=readFileSync(new URL('./event-worker.js',import.meta.url),'utf8').replace('__EVENT_CONFIG__',JSON.stringify(config));
-  const policy="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' "+config.url+" blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'";
+  const policy="default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' "+config.url+" blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'";
   const html=readFileSync(new URL('index.html',source),'utf8')
     .replace('<link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/studio.css">','')
     .replace('href="prototype.css"','href="prototype.css?v='+styleVersion+'"')

@@ -34,18 +34,35 @@ function safeModelPath(i, e = false) {
   if (!n || n.startsWith("/") || n.split("/").includes("..") || /^[a-z]+:/i.test(n) || /[\x00-\x1f]/.test(n)) throw Error("モデルに外部URLや安全に扱えないファイル名が含まれています。");
   return n;
 }
+// Check the same filename and byte limits that the upload API enforces.
+export function checkModelSelection(files){
+  if(!files.length)throw Error("モデルを選択してください。");
+  if(files.length>20)throw Error("ファイル数が上限の20件を超えています。");
+  const names=new Set();
+  let total=0,hasModel=false;
+  for(const file of files){
+    const name=safeModelPath(file.webkitRelativePath||file.name);
+    if(name.length>250||name.includes(".."))throw Error("「"+name+"」の名前を変更してください。パスを含めて250文字以内で、連続するピリオドは使えません。");
+    if(!mb.test(name)&&!/\.stl$/i.test(name))throw Error("「"+name+"」は非対応です。モデル本体・BIN・PNG・JPEG・WebPを選んでください。");
+    if(!file.size)throw Error("「"+name+"」は空です。元のファイルを確認して選び直してください。");
+    if(names.has(name))throw Error("「"+name+"」が重複しています。ファイルを選び直してください。");
+    names.add(name);
+    total+=file.size;
+    if(/\.(gltf|glb|stl)$/i.test(name))hasModel=true;
+  }
+  if(total>500*1024*1024)throw Error("モデル本体と関連ファイルを合わせて500MB以内にしてください。");
+  if(!hasModel)throw Error("モデル本体（GLB・glTF・STL）も一緒に選んでください。");
+  return total;
+}
 async function packageModelFiles(i, e) {
-  if (!i.length) throw Error("モデルを選択してください。");
-  if (i.length > 20) throw Error("ファイル数が上限の20件を超えています。");
-  let t = i.reduce((a, o) => a + o.size, 0);
-  if (t > 500 * 1024 * 1024 || !t) throw Error("モデル本体と関連ファイルを合わせて500MB以内にしてください。");
-  i = await normalizeStlFiles(i);
-  let n = i.map((a) => ({ name: safeModelPath(a.webkitRelativePath || a.name), blob: a }));
-  if (n.some((a) => !mb.test(a.name))) throw Error("モデル本体・BIN・PNG・JPEG・WebPだけを選んでください。");
-  if (new Set(n.map((a) => a.name)).size !== n.length) throw Error("同じ名前のファイルが含まれています。");
-  let s = n.filter((a) => /\.(gltf|glb)$/i.test(a.name));
-  if (!s.length) throw Error("GLTFまたはGLBのモデル本体を選んでください。");
-  let r = { root: s.some((a) => a.name === e) ? e : s[0].name, roots: s.map((a) => a.name), files: n, total: t };
+  let total=checkModelSelection(i);
+  if(i.some(file=>/\.stl$/i.test(file.name))){
+    i=await normalizeStlFiles(i);
+    total=checkModelSelection(i);
+  }
+  const n=i.map(file=>({name:safeModelPath(file.webkitRelativePath||file.name),blob:file}));
+  const s=n.filter(file=>/\.(gltf|glb)$/i.test(file.name));
+  const r={root:s.some(file=>file.name===e)?e:s[0].name,roots:s.map(file=>file.name),files:n,total};
   for (let a of r.roots) await inspectModel({ ...r, root: a });
   return r;
 }

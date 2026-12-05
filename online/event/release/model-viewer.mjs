@@ -158,8 +158,9 @@ function renderModel(i, e, t, n) {
   const reducedResolution = modestGPU && i.closest("#work-detail");
   s.setPixelRatio(Math.min(window.devicePixelRatio || 1, reducedResolution ? 1 : 2)), s.setClearColor(normalizeBackground(t)), s.outputColorSpace = SRGBColorSpace, i.replaceChildren(s.domElement);
   let r = new Scene(), a = new Group();
-  let reflections;
+  let reflections, hasAuthoredLight=false;
   e.scene.traverse(object => {
+    if(object.isLight && object.intensity>0)hasAuthoredLight=true;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) {
       if (material?.metalness > 0 && !material.envMap) {
@@ -170,13 +171,16 @@ function renderModel(i, e, t, n) {
   a.add(e.scene);
   let o = e.box.getCenter(new Vector3()), c = e.box.getSize(new Vector3()), l = 2 / Math.max(c.x, c.y, c.z, 1e-4);
   a.scale.setScalar(l), a.position.copy(o.multiplyScalar(-l)), r.add(a);
-  // A neutral fill preserves grays. Keep the combined direct and sky lighting
-  // near PI on upward-facing matte surfaces so light base colors stay distinct.
-  r.add(new HemisphereLight(0xffffff, 0x999999, 2.05));
-  let h = new DirectionalLight(0xffffff, 1.1);
-  h.position.set(3, 7, 2), r.add(h);
-  let u = new DirectionalLight(0xffffff, 0.5);
-  u.position.set(-3, 1, -3), r.add(u);
+  // Respect lights supplied by the artist. For unlit scenes keep the diffuse
+  // key near unit exposure and reflections neutral, without a white hotspot.
+  if(!hasAuthoredLight){
+    r.add(new HemisphereLight(0xffffff,0xbcbcbc,2.29));
+    const key=new DirectionalLight(0xffffff,.72);
+    key.position.set(3,7,2);
+    const fill=new DirectionalLight(0xffffff,.27);
+    fill.position.set(-3,1,-3);
+    r.add(key,fill);
+  }
   let d = new PerspectiveCamera(38, 1, 0.01, 100), f = new OrbitControls(d, s.domElement);
   f.enableDamping = true, f.minDistance = 1.2, f.maxDistance = 12;
   const axes = ["x", "y", "z"].sort((a2, b) => c[a2] - c[b]);
@@ -311,7 +315,25 @@ function renderModel(i, e, t, n) {
     s.render(r, d);
     previousFrame = now;
     needsRender = moving;
-  }), { reset: g, snapshot({ photo = false } = {}) {
+  }), { reset: g, snapshot({ photo = false, framed = false } = {}) {
+    if (framed) {
+      const original=s.getSize(new Vector2());
+      const ratio=s.getPixelRatio();
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=1024;
+      try {
+        f.update();
+        s.setPixelRatio(1);
+        s.setSize(1024,1024,false);
+        s.render(r,d);
+        canvas.getContext("2d").drawImage(s.domElement,0,0);
+      } finally {
+        s.setPixelRatio(ratio);
+        s.setSize(original.x,original.y,false);
+        s.render(r,d);
+      }
+      return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("モデル画像を作成できません。")),"image/png"));
+    }
     if (photo) return captureModelPhoto();
     return f.update(), s.render(r, d), new Promise((p, M) => s.domElement.toBlob((v) => v ? p(v) : M(Error("モデル画像を作成できません。")), "image/png"));
   }, getView() {

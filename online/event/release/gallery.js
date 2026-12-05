@@ -6,7 +6,7 @@ let editingPassword=null;
 import {eventRequest as Ge, eventSession, startGalleryReads} from './gallery-requests.js';
 import {createReactionQueue} from './reaction-queue.js';
 import {confirmStl} from './stl.js';
-import {defaultBackground as ru, normalizeBackground as ps, packageModelFiles, readModelBytes} from './model-package.js';
+import {defaultBackground as ru, normalizeBackground as ps, checkModelSelection, packageModelFiles, readModelBytes} from './model-package.js';
 var Ie={mode:"local",canManage:!1,reactions:null};async function nd(){
   if (!location.pathname.endsWith("/preview.html"))
     Ie = await eventSession(document.body.dataset.environment === "production") || Ie;
@@ -71,11 +71,18 @@ function update() {
   queueMicrotask(()=>{
     queued=false;
     const work=editing();
-    let selected=[];
-    try{selected=files()}catch{/* Validation elsewhere reports malformed model packages. */}
-    const total=selected.reduce((bytes,file)=>bytes+(file.blob||file).size,0);
-    const modelReady=selected.some(file=>/\.(gltf|glb|stl)$/i.test(file.name)) &&
-      total>0 && selected.length<=20 && total<=500*1024*1024;
+    const modelInput=C("#model-files"),modelError=C("#entry-model-error");
+    let modelReady=false,message="";
+    try{
+      const selected=editAssetLoad ? [] : files();
+      if(!editAssetLoad && (selected.length || work)){
+        checkModelSelection(selected);
+        modelReady=true;
+      }
+    }catch(error){message=error.message}
+    modelInput.setCustomValidity(message);
+    if(modelError.textContent!==message)modelError.textContent=message;
+    modelError.hidden=!message;
     const real=entryPhoto(C("#real-photo").files[0],work?.realPhoto,work?.modelView?.hasRealImage);
     const image=entryPhoto(C("#model-photo").files[0],work?.modelPhoto,work?.modelView?.hasModelImage);
     const title=i.elements.title.value.trim();
@@ -86,6 +93,7 @@ function update() {
         target:real&&validEntryPhotoFile(real)?"model-photo":"real-photo"}
     ];
     const ready=checks.filter(check=>check.ok).length;
+    s.dataset.complete=String(ready===checks.length);
     r.textContent="投稿前チェック "+ready+"/"+checks.length;
     a.replaceChildren(...checks.map(check=>{
       const item=document.createElement("li"),button=document.createElement("button");
@@ -635,17 +643,24 @@ function om(direction) {
   sm(neighbor, galleryCard(neighbor.id));
   C('[data-media][aria-pressed="true"]').focus({preventScroll:true});
 }
-C("#previous-work").addEventListener("click",()=>om(-1));C("#next-work").addEventListener("click",()=>om(1));async function showModelPhotoPreview(viewer,revision){
-  if(!C("#model-files").files.length || C("#model-photo").files.length)return;
+C("#previous-work").addEventListener("click",()=>om(-1));C("#next-work").addEventListener("click",()=>om(1));function setCapturedPhoto(blob){
+  const input=C("#model-photo"),transfer=new DataTransfer();
+  transfer.items.add(new File([blob],"model-view.png",{type:"image/png"}));
+  input.files=transfer.files;
+  capturedModelPhoto=input.files[0];
+  input.dispatchEvent(new Event("change",{bubbles:true}));
+}
+async function showModelPhotoPreview(viewer,revision){
+  const input=C("#model-photo");
+  if(!C("#model-files").files.length || input.files.length)return;
   try{
-    const blob=await viewer.snapshot();
-    if(revision!==xi || C("#model-photo").files.length)return;
-    const input=C("#model-photo"),drop=input.closest(".file-drop"),img=drop.querySelector("img");
-    if(Da.has(input.id))URL.revokeObjectURL(Da.get(input.id));
-    const url=URL.createObjectURL(blob);
-    Da.set(input.id,url);img.src=url;img.hidden=false;drop.classList.add("has-preview");
-    C("#model-feedback").textContent=Ye||C("#real-photo").files.length?"新しい3Dモデルから作成した画像を保存します。":"この向きをモデル画像にするには、プレビューの「撮影」を押してください。";
-  }catch{/* The save operation can render the preview again. */}
+    const blob=await viewer.snapshot({photo:true});
+    if(revision!==xi || input.files.length || !_r.open)return;
+    setCapturedPhoto(blob);
+    C("#model-feedback").textContent="モデル画像を自動撮影しました。";
+  }catch{
+    if(revision===xi)C("#model-feedback").textContent="自動撮影できませんでした。モデル画像を選ぶか、撮影をお試しください。";
+  }
 }
 async function Yu(){let i=++xi;Wt=bt?.getView()||Wt,bt?.dispose(),bt=null,C("#preview-status").textContent="\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026",C("#preview-model").disabled=!0;try{let e=await fm(C("#preview-model-select").value);if(i!==xi)return;let t=C("#preview-model-select").value;um(C("#preview-model-select"),e,ll(e).includes(t)?t:e.root),C("#preview-model-select-label").hidden=ll(e).length<2;updateEntryMetadata();let n=C("#preview-model-select").value,viewer=await loadViewer(),s=await viewer.parseModel({...e,root:n});if(i!==xi){s.dispose();return}C("#submission-viewer").hidden=!1,C("#preview-tools").hidden=!1,bt=viewer.renderModel(C("#submission-viewer"),s,nm(),Wt),renderedEntry={files:e.files,root:n,viewer:bt},void showModelPhotoPreview(bt,i),C("#preview-status").textContent=""}catch(e){i===xi&&(C("#preview-status").textContent=e.message,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0)}finally{i===xi&&(C("#preview-model").disabled=!1),pm.update()}}C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
   if (C("#model-files").files.length) void Yu();
@@ -728,6 +743,7 @@ async function loadEditAssets(work){
     C("#model-feedback").textContent=modelPhoto?"登録済みのモデル画像を使用します。":"モデル画像を省略すると、3Dモデルから作成します。";
     C("#model-files-feedback").textContent="現在のモデル："+model.root;
     setEditAssetLoad(null);
+    pm.update();
     await Yu();
   }catch(error){
     if(!active())return;
@@ -770,7 +786,50 @@ async function lm(work){
   }catch(error){Na=null;Xt(error.message)}
   finally{edit.disabled=false}
 }
-C("#edit-work").addEventListener("click",()=>lm(wt));C("#use-model-thumbnail").addEventListener("click",async()=>{if(!bt)return;let i=C("#use-model-thumbnail");i.disabled=!0,C("#post-button").disabled=!0;try{const revision=xi;let e=await bt.snapshot({photo:true});if(revision!==xi)return;let t=new File([e],"model-view.png",{type:"image/png"}),n=new DataTransfer;n.items.add(t),C("#model-photo").files=n.files,capturedModelPhoto=C("#model-photo").files[0],C("#model-photo").dispatchEvent(new Event("change",{bubbles:!0})),C("#model-feedback").textContent="3D\u30D7\u30EC\u30D3\u30E5\u30FC\u304B\u3089\u30E2\u30C7\u30EB\u753B\u50CF\u3092\u4F5C\u6210\u3057\u307E\u3057\u305F\u3002",Xt("\u73FE\u5728\u306E\u8868\u793A\u3092\u30E2\u30C7\u30EB\u753B\u50CF\u306B\u3057\u307E\u3057\u305F\u3002")}catch(e){Xt(e.message)}finally{i.disabled=!1,C("#post-button").disabled=xs}});var ki=document.createElement("button");ki.type="button";ki.className="secondary";ki.textContent="\u7BA1\u7406\u753B\u9762";let submissionSchedule;
+C("#edit-work").addEventListener("click",()=>lm(wt));
+const cameraDialog=C("#entry-camera");
+const previewViewer=C("#submission-viewer");
+const cameraHome=previewViewer.parentElement;
+const shootButton=C("#entry-camera-shoot");
+let cameraOpener=null,formScroll=0;
+function openEntryCamera(event){
+  if(!bt || xs || cameraDialog.open)return;
+  cameraOpener=event.currentTarget;
+  formScroll=_r.querySelector(".dialog-body").scrollTop;
+  C("#entry-camera-error").hidden=true;
+  cameraDialog.showModal();
+  C("#entry-camera-stage").append(previewViewer);
+  shootButton.focus({preventScroll:true});
+}
+C("#expand-entry-preview").addEventListener("click",openEntryCamera);
+C("#use-model-thumbnail").addEventListener("click",openEntryCamera);
+C("#entry-camera-close").addEventListener("click",()=>cameraDialog.close());
+cameraDialog.addEventListener("cancel",event=>{if(shootButton.disabled)event.preventDefault()});
+cameraDialog.addEventListener("close",()=>{
+  cameraHome.prepend(previewViewer);
+  cameraOpener?.focus({preventScroll:true});
+  _r.querySelector(".dialog-body").scrollTop=formScroll;
+});
+shootButton.addEventListener("click",async()=>{
+  if(!bt || shootButton.disabled)return;
+  shootButton.disabled=true;
+  C("#entry-camera-close").disabled=true;
+  try{
+    const blob=await bt.snapshot({framed:true});
+    setCapturedPhoto(blob);
+    C("#model-feedback").textContent="3Dプレビューからモデル画像を設定しました。";
+    cameraDialog.close();
+    Xt("モデル画像を設定しました。");
+  }catch(error){
+    const issue=C("#entry-camera-error");
+    issue.textContent=error.message;
+    issue.hidden=false;
+  }finally{
+    shootButton.disabled=false;
+    C("#entry-camera-close").disabled=false;
+  }
+});
+var ki=document.createElement("button");ki.type="button";ki.className="secondary";ki.textContent="\u7BA1\u7406\u753B\u9762";let submissionSchedule;
 function syncEventAdmin(session){
  clearTimeout(submissionSchedule);
  const now=Date.now();

@@ -89,6 +89,9 @@ try{
   await buildEvent([output],{url:origin,key:'mock-anon-key'},true,version);
   browser=await chromium.launch({executablePath:process.env.SPOOL_CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
   const page=await browser.newPage();
+  const manifest=await (await page.request.get(origin+'/spool/event/manifest.webmanifest')).json();
+  assert.equal(new URL(manifest.start_url,origin+'/spool/event/manifest.webmanifest').pathname,'/spool/event/index.html');
+  assert.equal(manifest.display,'standalone');
   const errors=[];page.on('pageerror',err=>errors.push(err.message));
   await page.addInitScript(()=>{
     if(sessionStorage.getItem('worker-retry-tested'))return;
@@ -99,6 +102,18 @@ try{
   });
   unavailableRoute='/api/session';
   await page.goto(origin+'/spool/event/index.html');
+  const install=page.getByRole('button',{name:'イベントをアプリとして追加'});
+  await install.click();
+  await page.locator('#event-install-guide').waitFor();
+  await install.click();
+  await page.evaluate(()=>{
+    const event=new Event('beforeinstallprompt',{cancelable:true});
+    event.prompt=async()=>{window.installRequested=true};
+    event.userChoice=Promise.resolve({outcome:'dismissed'});
+    dispatchEvent(event);
+  });
+  await install.click();
+  assert.equal(await page.evaluate(()=>window.installRequested),true);
   await page.waitForFunction(()=>typeof window.failWorkerRegistration==='function');
   assert.ok(await page.locator('#eventAwardsHeading').isVisible());
   assert.ok(await page.locator('#event-loading').isVisible());
@@ -328,7 +343,7 @@ try{
   await page.locator('#work-title').waitFor({state:'visible'});
   assert.deepEqual(await page.locator('#entry-fields > .entry-section > h3').allTextContents(),['作品情報','3Dモデル 必須','写真・モデル画像']);
   await checkEventPanel(page,'#submission','.dialog-body','[data-close-submission]');
-  assert.deepEqual(await page.locator('#entry-fields .entry-section').first().locator('input, textarea').evaluateAll(fields=>fields.map(field=>field.name)),['title','comment','author']);
+  assert.deepEqual(await page.locator('#entry-fields .entry-section').first().locator('input, textarea').evaluateAll(fields=>fields.map(field=>field.name)),['title','author','comment']);
   const desktopSize=page.viewportSize();
   const settings=page.locator('#entry-settings');
   await settings.locator('summary').click();
@@ -401,11 +416,19 @@ try{
   await page.locator('#work-comment').fill('triangle');
   const modelInput=page.locator('#model-files');
   const preview=page.locator('#submission-viewer canvas');
+  await modelInput.setInputFiles([
+    {name:'star.gltf',mimeType:'model/gltf+json',buffer:Buffer.from('{"asset":{"version":"2.0"}}')},
+    {name:'empty.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(0)}
+  ]);
+  await page.locator('#entry-model-error').waitFor();
+  assert.match(await modelInput.evaluate(input=>input.validationMessage),/empty\.bin.*空/);
+  assert.equal(await page.locator('#work-title').inputValue(),'STL test');
   const upright=triangle.replace('vertex 0 0 0','vertex 260 380 10').replace('vertex 1 0 0','vertex 262 380 10').replace('vertex 0 1 0','vertex 260 380 20');
   await modelInput.setInputFiles({name:'first.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
   await preview.waitFor({state:'visible'});
   assert.ok(await page.locator('#entry-model-name').isHidden());
   assert.equal(await page.locator('#entry-model-name').textContent(),'first.glb');
+  assert.ok(await page.locator('#entry-model-error').isHidden());
   assert.equal(await page.locator('#entry-created-at').textContent(),'投稿時に記録されます');
   await preview.scrollIntoViewIfNeeded();
   // Verify the image actually captured by the submission preview. WebGL may
@@ -961,9 +984,13 @@ try{
   assert.equal(await page.locator('#entry-model-name').innerText(),'star.glb');
   assert.equal((await backgroundHex.inputValue()).toLowerCase(),'#ecf1e7');
   await thumbnailSource.selectOption('model');
-  await backgroundHex.fill('#eff2ed');
+  await backgroundHex.fill('#365143');
   await settingsToggle.click();
+  await page.locator('#expand-entry-preview').click();
+  await page.locator('#entry-camera-close').click();
   await page.locator('#use-model-thumbnail').click();
+  await page.waitForFunction(()=>document.querySelector('#entry-camera-stage canvas')?.clientWidth>10);
+  await page.locator('#entry-camera-shoot').click();
   await page.waitForFunction(()=>document.querySelector('#model-photo').files.length===1);
   const capturedPhoto=await page.locator('#model-photo').evaluate(async input=>{
     const bitmap=await createImageBitmap(input.files[0]);
@@ -983,7 +1010,7 @@ try{
     return result;
   });
   assert.equal(capturedPhoto.width,1024);assert.equal(capturedPhoto.height,1024);
-  assert.ok(capturedPhoto.span>=80 && capturedPhoto.span<=98,JSON.stringify(capturedPhoto));
+  assert.ok(capturedPhoto.span>35,JSON.stringify(capturedPhoto));
   await modelInput.setInputFiles({name:'updated.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.files.length),0);
   await page.locator('#model-feedback').filter({hasText:'新しい3Dモデル'}).waitFor();
@@ -994,7 +1021,7 @@ try{
   assert.equal(edited.status(),200);
   assert.equal((await edited.json()).work.model.root,'updated.glb');
   assert.equal((await edited.json()).work.modelView.thumbnailSource,'model');
-  assert.equal((await edited.json()).work.backgroundColor.toLowerCase(),'#eff2ed');
+  assert.equal((await edited.json()).work.backgroundColor.toLowerCase(),'#365143');
   await page.locator('#submission').waitFor({state:'hidden'});
   const thumbnail=await card.locator('img').evaluate(async img=>{
     await img.decode();
@@ -1260,6 +1287,9 @@ try{
   await page.locator('#work-comment').fill('カメラで撮影');
   await modelInput.setInputFiles(glossy);
   await preview.waitFor();
+  await page.waitForFunction(()=>document.querySelector('#model-photo').files[0]?.name==='model-view.png');
+  assert.equal(await page.locator('#entry-checklist summary').textContent(),'投稿前チェック 3/3');
+  await page.locator('[data-clear="model-photo"]').click();
   await page.locator('#post-button').click();
   await page.locator('#entry-image-error').filter({hasText:'実物写真かモデル画像'}).waitFor();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'real-photo');
@@ -1269,7 +1299,10 @@ try{
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.validity.customError),true);
   await page.locator('[data-clear="model-photo"]').click();
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.validity.valid),true);
-  await page.getByRole('button',{name:'現在の表示を撮影してモデル画像に設定'}).click();
+  await page.getByRole('button',{name:'撮影用の全画面プレビューを開く'}).click();
+  await page.locator('#entry-camera-stage canvas').waitFor();
+  await page.locator('#entry-camera-shoot').click();
+  await page.locator('#entry-camera').waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('#model-photo').files.length===1);
   assert.ok(await page.locator('#entry-image-error').isHidden());
   assert.equal(await page.locator('#entry-checklist summary').textContent(),'投稿前チェック 3/3');

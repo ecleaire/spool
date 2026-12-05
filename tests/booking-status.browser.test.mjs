@@ -18,6 +18,19 @@ try{
   const trigger=()=>page.locator('[data-quick-booking-status]:visible');
   await navigate();assert.equal(await page.locator('#bookingStatusFilter').inputValue(),'unfinished');await page.locator('[data-booking-status=""]').click();const registered=page.locator(width>=1200?'#bookingRows .booking-registered':'#bookingCards .booking-card-registration');assert.equal(await registered.isVisible(),true);assert.ok((await registered.innerText()).includes('2026/11/06'));assert.ok(!(await registered.innerText()).includes('14:35'));
   assert.ok(Number(await registered.locator('time').evaluate(x=>parseFloat(getComputedStyle(x).fontSize)))>=17);
+  const positions=await page.locator('.booking-color-samples:visible').first().evaluate(samples=>{
+    const copies=Array.from({length:5},()=>samples.firstElementChild.cloneNode(true));
+    samples.append(...copies);
+    const positions=Array.from(samples.children,pill=>{
+      const {x,y,right}=pill.getBoundingClientRect();
+      return {x,y,right};
+    });
+    copies.forEach(pill=>pill.remove());
+    return positions;
+  });
+  assert.equal(positions[0].y,positions[3].y);
+  assert.equal(positions[1].y,positions[4].y);
+  assert.ok(positions[3].x>positions[0].x && positions.every(pill=>pill.right<=width));
   if(process.env.SPOOL_SCREENSHOT_DIR){mkdirSync(process.env.SPOOL_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:process.env.SPOOL_SCREENSHOT_DIR+'/booking-list-'+width+'.png',fullPage:true});}
   await trigger().click();
   const dialog=page.locator('#bookingStatusDialog');await dialog.waitFor({state:'visible'});
