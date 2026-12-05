@@ -42,32 +42,41 @@ async function retryTransientRead(read){
   const first=await read();
   if(first.status==='fulfilled')return first;
   const error=first.reason;
-  if(!(error instanceof TypeError || error.name==='TimeoutError' || [408,502,503,504].includes(error.status)))return first;
-  await new Promise(resolve=>setTimeout(resolve,400));
+  if(!(error instanceof TypeError || error.name==='TimeoutError' || [408,500,502,503,504].includes(error.status)))return first;
+  await new Promise(resolve=>setTimeout(resolve,250));
   return read();
 }
 
 export function startGalleryReads() {
   return {
-    works:settled(signal=>eventRequest('/works',{signal})),
+    works:retryTransientRead(()=>settled(signal=>eventRequest('/works',{signal}))),
     session:retryTransientRead(()=>settled(signal=>eventSession(true,signal))),
-    reactions:settled(signal=>eventRequest('/reactions',{signal}))
+    reactions:retryTransientRead(()=>settled(signal=>eventRequest('/reactions',{signal})))
   };
 }
 
-// These reads use the same guest identity as later media and reaction requests.
-export function startGuestGalleryReads(config, token) {
+// These reads use the same identity as later media and reaction requests.
+export function startDirectGalleryReads(config, token, workerReady) {
   const base=new URL('/functions/v1/spool-events/api/',config.url);
   const headers={apikey:config.key,Authorization:'Bearer '+token};
-  const get=path=>settled(async signal=>{
-    const response=await fetch(new URL(path,base),{
-      headers,signal,credentials:'omit',redirect:'error',cache:'no-store'
-    });
+  const get=path=>retryTransientRead(()=>settled(async signal=>{
+    let response;
+    try {
+      response=await fetch(new URL(path,base),{
+        headers,signal,credentials:'omit',redirect:'error',cache:'no-store'
+      });
+    } catch(error) {
+      if (!(error instanceof TypeError)) throw error;
+      // A failed direct connection can still use the already authenticated worker.
+      await workerReady;
+      signal.throwIfAborted();
+      return path==='session' ? eventSession(true,signal) : eventRequest('/'+path,{signal});
+    }
     if(!response.ok){
       const data=await response.json().catch(()=>null);
       throw Object.assign(Error(data?.error||'イベントに接続できませんでした。'),{status:response.status});
     }
     return response.json();
-  });
-  return {works:retryTransientRead(()=>get('works')),session:retryTransientRead(()=>get('session')),reactions:get('reactions')};
+  }));
+  return {works:get('works'),session:get('session'),reactions:get('reactions')};
 }

@@ -27,18 +27,20 @@ for(const changes of [{open:false},{open:true,startsAt:Date.now()+60000},{starts
 }
 assert.equal((await request('/admin/operations','PUT',operations)).status,409);
 assert.equal((await request('/admin/operations','PUT',operations,false)).status,403);
-for(const slots of [[],['real'],['image'],['real','image']]){
+for(const slots of [[],['thumb'],['real'],['image'],['real','image'],['image','thumb']]){
  const form=new FormData();
  form.set('metadata',JSON.stringify({title:'写真の確認',comment:'作品',author:'',root:'model.glb',files:['model.glb']}));
  form.set('model-0',new Blob(['model']),'model.glb');
  for(const slot of slots)form.set(slot,new Blob(['photo'],{type:'image/png'}),slot+'.png');
  const response=await release.fetch(new Request('https://site.test/api/works',{method:'POST',headers:{Authorization:'Bearer token'},body:form}),
    {BUCKET:bucket,EVENT_IDENTITY:{fetch:async()=>Response.json({allowed:true,id:'member',email:'member@test.example'})}});
- assert.equal(response.status,slots.length?201:400);
- if(slots.length){
+ const hasPhoto=slots.includes('real')||slots.includes('image');
+ assert.equal(response.status,hasPhoto?201:400);
+ if(hasPhoto){
    const {work}=await response.json();
    assert.deepEqual(work.photoSlots,slots);
-   for(const slot of ['real','image'])assert.equal(records.has('files/'+work.id+'/'+work.assetRevision+'/'+slot),slots.includes(slot));
+   for(const slot of ['real','image','thumb'])assert.equal(records.has('files/'+work.id+'/'+work.assetRevision+'/'+slot),slots.includes(slot));
+   if(slots.includes('thumb'))assert.equal((await request('/files/'+work.id+'/thumb','GET',undefined,false)).status,200);
  }
 }
 const key='works/entry.json';

@@ -59,7 +59,7 @@ const server=http.createServer(async(req,res)=>{
       }
       if(route===unavailableRoute){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'一時的な接続エラー'}));return;}
       if(heldEditPhoto && route.endsWith('/real') && req.method==='GET'){await heldEditPhoto;heldEditPhoto=null;res.writeHead(503).end();return}
-      if(failPhoto && (route.endsWith('/image') || (failPhoto==='all' && route.endsWith('/real')))){res.writeHead(503).end();return;}
+      if(failPhoto && (route.endsWith('/image') || (failPhoto==='all' && /\/(real|thumb)$/.test(route)))){res.writeHead(503).end();return;}
       if(req.method==='PUT' && route.endsWith('/visibility') && heldVisibility)await heldVisibility;
       if(req.method==='POST' && route.endsWith('/reactions'))await slowReaction;
       if(req.method==='POST' && route==='/api/works'){
@@ -656,7 +656,9 @@ try{
   },uploaded.id);
   assert.equal(await starThumbnail.getAttribute('alt'),'星のモデル画像');
   assert.equal(await starThumbnail.evaluate(img=>getComputedStyle(img).backgroundColor),'rgb(60, 87, 134)');
-  assert.match(await page.locator('.work-card').filter({hasText:'STL test'}).locator('img').getAttribute('src'),/\/real(?:\?|$)/);
+  const realCover=page.locator('.work-card').filter({hasText:'STL test'}).locator('img');
+  assert.match(await realCover.getAttribute('src'),/\/thumb(?:\?|$)/);
+  assert.equal(await realCover.getAttribute('alt'),'STL testの実物写真');
   const search=page.getByRole('searchbox',{name:'作品検索'});
   assert.equal(await search.getAttribute('placeholder'),'作品を検索');
   await search.fill('no-matching-work');
@@ -673,8 +675,11 @@ try{
 
   const retryModel=page.getByRole('button',{name:'3Dモデルを再読み込み'});
   unavailableRoute='/api/works/'+workId+'/model';
+  const initialModel=page.waitForResponse(response=>
+    new URL(response.url()).pathname==='/api/files/'+workId+'/model-0' && response.ok());
   await page.locator('.work-card').filter({hasText:'STL test'}).click();
   await retryModel.waitFor({timeout:5000});
+  await initialModel; // The initial model download does not wait for a successful manifest.
   await page.locator('[data-media=real]').click();
   assert.ok(await retryModel.isHidden());
   await page.locator('[data-media=model]').click();
@@ -1051,7 +1056,7 @@ try{
     bitmap.close();
     return result;
   });
-  assert.equal(capturedPhoto.width,1024);assert.equal(capturedPhoto.height,1024);
+  assert.equal(capturedPhoto.width,2048);assert.equal(capturedPhoto.height,2048);
   assert.ok(capturedPhoto.span>35,JSON.stringify(capturedPhoto));
   await modelInput.setInputFiles({name:'updated.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.files.length),0);
@@ -1075,10 +1080,16 @@ try{
     const visibleShape=pixels.some((value,index)=>index%4<3 && Math.abs(value-pixels[index%4])>20);
     return {width:img.naturalWidth,url:img.src,visibleShape,corner:[...pixels.slice(0,3)],center:[...pixels.slice(4704,4707)]};
   });
-  assert.ok(thumbnail.width>=480 && thumbnail.visibleShape,JSON.stringify(thumbnail));
+  assert.ok(thumbnail.width===512 && thumbnail.visibleShape,JSON.stringify(thumbnail));
+  assert.match(new URL(thumbnail.url).pathname,/\/thumb$/);
   await card.click();
   await page.locator('[data-media=image]').click();
-  assert.equal(await page.locator('#detail-photo-img').evaluate(async img=>{await img.decode();return img.src}),thumbnail.url);
+  const detailPhoto=await page.locator('#detail-photo-img').evaluate(async img=>{
+    await img.decode();
+    return {width:img.naturalWidth,url:img.src};
+  });
+  assert.equal(detailPhoto.width,2048);
+  assert.match(new URL(detailPhoto.url).pathname,/\/image$/);
   await page.locator('#close-detail').click();
   currentAccount="another-member";
   administrator=false;
@@ -1344,7 +1355,7 @@ try{
   await page.evaluate(()=>{
     const original=HTMLCanvasElement.prototype.toBlob;
     HTMLCanvasElement.prototype.toBlob=function(callback,type,...rest){
-      if(this.width===1024 && this.height===1024 && type==='image/png'){
+      if(this.width===2048 && this.height===2048 && type==='image/png'){
         HTMLCanvasElement.prototype.toBlob=original;
         return original.call(this,blob=>{window.finishFirstPhoto=()=>callback(blob)},type,...rest);
       }
@@ -1399,7 +1410,7 @@ try{
   const onlyResponse=await modelOnly;
   assert.equal(onlyResponse.status(),201);
   const {work:onlyWork}=await onlyResponse.json();
-  assert.deepEqual(onlyWork.photoSlots,['image']);
+  assert.deepEqual(onlyWork.photoSlots,['image','thumb']);
   assert.equal(onlyWork.model.singleFile,true);
   await page.locator('#submission').waitFor({state:'hidden'});
   await page.reload();

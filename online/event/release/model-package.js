@@ -120,6 +120,7 @@ function normalizeBackground(i) {
 }
 export {
   defaultBackground,
+  loadGalleryFile,
   readModelBytes,
   normalizeBackground,
   packageModelFiles,

@@ -1,4 +1,4 @@
-import {validEntryPhotoFile,prepareEntryPhoto} from './entry-photo.js';
+import {validEntryPhotoFile,prepareEntryPhoto,prepareGalleryThumbnail} from './entry-photo.js';
 import {editOperations} from './operations.js';
 import {renderWorkReport} from './work-report.js';
 import {unlockEditing,loadEditAccounts} from './edit-access.js';
@@ -6,7 +6,7 @@ let editingPassword=null;
 import {eventRequest as Ge, eventSession, startGalleryReads} from './gallery-requests.js';
 import {createReactionQueue} from './reaction-queue.js';
 import {confirmStl} from './stl.js';
-import {defaultBackground as ru, normalizeBackground as ps, checkModelSelection, packageModelFiles, readModelBytes} from './model-package.js';
+import {defaultBackground as ru, normalizeBackground as ps, checkModelSelection, packageModelFiles, loadGalleryFile, readModelBytes} from './model-package.js';
 var Ie={mode:"local",canManage:!1,reactions:null};async function nd(){
   if (!location.pathname.endsWith("/preview.html"))
     Ie = await eventSession(document.body.dataset.environment === "production") || Ie;
@@ -18,7 +18,10 @@ function initialData(result,path){
   return result.value;
 }
 async function id(works){let i=await initialData(works,"/works");return Ie.demoVersions=i.demoVersions||{},Ie.hiddenDemos=i.hiddenDemos,Ie.removedDemos=i.removedDemos||[],i.works.map(sharedWork)}
-function sharedWork(e){return {...e,shared:!0,realPhoto:new Blob([]),modelPhoto:new Blob([]),realPhotoURL:"/api/files/"+e.id+"/real?v="+(e.version||1),modelPhotoURL:"/api/files/"+e.id+"/image?v="+(e.version||1)}}
+function workFileURL(work, slot) {
+  return `/api/files/${encodeURIComponent(work.id)}/${slot}?v=${encodeURIComponent(work.version || 1)}`;
+}
+function sharedWork(e){return {...e,shared:!0,realPhoto:new Blob([]),modelPhoto:new Blob([]),realPhotoURL:workFileURL(e,"real"),modelPhotoURL:workFileURL(e,"image")}}
 let lastGalleryModel, previousGalleryModel;
 const previousModelByteLimit=32*1024*1024;
 function rememberGalleryModel(entry){
@@ -69,7 +72,9 @@ async function ml(i,e=!1){let t=new AbortController;Va=t,window.dispatchEvent(ne
   const legacy=Ie.mode==="shared" && !Ie.operations;
   const real=i.realPhoto || (legacy?i.modelPhoto:null);
   const image=i.modelPhoto || (legacy?i.realPhoto:null);
-  let n={...(e&&editingPassword?{editPassword:editingPassword}:{}),id:i.id,version:i.version,title:i.title,comment:i.comment,author:i.author,backgroundColor:i.backgroundColor,modelView:i.modelView,root:i.model.root,files:i.model.files.map(o=>o.name)},s=[{key:"real",blob:real},{key:"image",blob:image},...i.model.files.map((o,c)=>({key:"model-"+c,blob:o.blob}))].filter(part=>part.blob),r=e?"/works/"+i.id:"/works";if(s.reduce((o,c)=>o+c.blob.size,0)<=8*1024*1024){let o=new FormData;o.set("metadata",JSON.stringify(n));for(let c of s)o.set(c.key,c.blob,c.key);return Sm(r,e?"PUT":"POST",o,t)}let a=await Ge("/uploads",{method:"POST",signal:t,body:JSON.stringify({files:s.map(o=>({key:o.key,size:o.blob.size,type:o.blob.type||"application/octet-stream"}))})});try{let o={},c=0,l=s.reduce((h,u)=>h+u.blob.size,0);for(let h of s){o[h.key]=[];for(let u=0,d=1;u<h.blob.size;u+=a.partSize,d++){let f=h.blob.slice(u,u+a.partSize),g;for(let x=0;x<3;x++)try{g=await Ge("/uploads/"+a.id+"/parts/"+h.key+"/"+d,{method:"PUT",signal:t,body:f,headers:{"Content-Type":"application/octet-stream"}});break}catch(m){if(m.name==="AbortError"||m.status&&m.status<500||x===2)throw m;window.dispatchEvent(new CustomEvent("uploadretry",{detail:x+1})),await new Promise(p=>setTimeout(p,300*(x+1)))}o[h.key].push(g),c+=f.size,window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(c/l*100)}))}}return t.throwIfAborted(),await Ge("/uploads/"+a.id+"/finish",{method:"POST",signal:t,body:JSON.stringify({parts:o})}),window.dispatchEvent(new Event("uploadcommitting")),await Ge(r,{method:e?"PUT":"POST",body:JSON.stringify({metadata:n,uploadId:a.id})})}catch(o){throw await Ge("/uploads/"+a.id,{method:"DELETE"}).catch(()=>{}),o}}var wm={clean:"\u5909\u66F4\u306A\u3057",editing:"\u7DE8\u96C6\u4E2D\u30FB\u672A\u53CD\u6620",draft:"\u4E0B\u66F8\u304D\u4FDD\u5B58\u6E08\u307F\u30FB\u672A\u53CD\u6620",saving:"\u4FDD\u5B58\u4E2D\u2026",applied:"\u53CD\u6620\u6E08\u307F",error:"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F"};function ut(i,e,t){i.dataset.editPhase=e;for(let n of document.querySelectorAll('[data-edit-state-for="'+i.id+'"]'))n.dataset.phase=e,n.textContent=t||wm[e]||e;i.dispatchEvent(new CustomEvent("editstate",{detail:{phase:e}}))}var Ha=i=>i.map(({id:e,icon:t,label:n,enabled:s})=>({id:e,icon:t.trim(),label:n.trim(),enabled:!!s})),Ga=(i,e)=>JSON.stringify(i)===JSON.stringify(e);function rd({form:i,rows:e,renderRow:t,onSaved:n}){let s="",r=[],a=null,o=!1,c,l=null,h=!1,u=!1,d=!1,f=!1,g=!1,x=0,m=i.querySelector("#reaction-settings-error"),p=document.querySelector("#reaction-undo"),M=document.querySelector("#reaction-retry"),v=document.querySelector("#reaction-reload"),w=()=>Ha([...e.children].map(L=>({id:L.dataset.id,icon:L.querySelector(".config-icon").value,label:L.querySelector(".config-name").value,enabled:L.querySelector(".config-enabled").checked}))),I=()=>{for(let L of i.querySelectorAll(".config-icon,.config-name"))L.setCustomValidity(L.value.trim()?"":"\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002");return i.checkValidity()&&w().every(L=>L.icon&&L.label)};function E(){p.disabled=u||!h||!a||o||!!l,M.hidden=!o||!m.textContent,M.disabled=u||!!l||d,v.hidden=h&&!d,v.disabled=u||!!l}function P(){if(h){if(o=d||f||!Ga(w(),r),clearTimeout(c),x=Date.now()+1e3,!o){l||ut(i,"applied"),E();return}if(ut(i,"editing"),d){ut(i,"error","\u4ED6\u306E\u753B\u9762\u3067\u5909\u66F4\u3055\u308C\u3066\u3044\u307E\u3059"),E();return}if(!I()){m.textContent="\u30A2\u30A4\u30B3\u30F3\u3068\u8868\u793A\u540D\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",E();return}d||(m.textContent="",g||(c=setTimeout(()=>S(),1e3))),E()}}function O(L,k,z,G){s=L.revision,r=Ha(L.types),a=G?null:structuredClone(z),d=!1,f=!1,n(L),o=!Ga(w(),r),o?ut(i,"editing"):(m.textContent="",ut(i,"applied"))}async function S(L=!1){if(clearTimeout(c),l)return l;if(!h)return!o;if(!o)return!0;if(g)return!1;if(!I())return m.textContent="\u30A2\u30A4\u30B3\u30F3\u3068\u8868\u793A\u540D\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",ut(i,"editing"),E(),!1;if(d)return!1;let k=w(),z=structuredClone(r);return ut(i,"saving"),m.textContent="",l=(async()=>{try{let G=await Ge("/settings/reactions",{method:"PUT",body:JSON.stringify({types:k,revision:s}),keepalive:!0});return O(G,k,z,L),!0}catch(G){if(G.status===409){try{let X=(await Ge("/session")).reactions;if(Ga(Ha(X.types),k))return O(X,k,z,L),!0}catch{}d=!0,m.textContent="\u5225\u306E\u753B\u9762\u3067\u8A2D\u5B9A\u304C\u5909\u66F4\u3055\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u306F\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u300C\u6700\u65B0\u306E\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u3080\u300D\u3067\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"}else f=!0,m.textContent=G.message||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u518D\u8A66\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002";return o=!0,ut(i,"error"),!1}finally{l=null,E(),o&&!m.textContent&&!g&&(c=setTimeout(()=>S(),Math.max(0,x-Date.now())))}})(),E(),l}async function y(){for(clearTimeout(c);l||o;){if(l){if(!await l)return!1;continue}if(!I())return m.textContent="\u30A2\u30A4\u30B3\u30F3\u3068\u8868\u793A\u540D\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",i.reportValidity(),E(),!1;if(!await S())return!1}return!0}i.addEventListener("input",P),i.addEventListener("change",P),i.addEventListener("compositionstart",()=>{g=!0,clearTimeout(c)}),i.addEventListener("compositionend",()=>{g=!1,P()}),i.addEventListener("submit",L=>{L.preventDefault(),y()}),M.addEventListener("click",()=>S()),p.addEventListener("click",async()=>{if(!a||o||l)return;let L=structuredClone(a);e.replaceChildren(...L.map(t)),o=!Ga(L,r),x=Date.now(),await S(!0)}),v.addEventListener("click",async()=>{if(!(o&&!confirm("\u5165\u529B\u4E2D\u306E\u5909\u66F4\u3092\u7F6E\u304D\u63DB\u3048\u3066\u3001\u6700\u65B0\u306E\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u307F\u307E\u3059\u304B\uFF1F"))){v.disabled=!0,u=!0,i.inert=!0;try{let L=(await Ge("/session")).reactions;R(L),n(L)}catch(L){h=!1,m.textContent=L.message,ut(i,"error")}finally{u=!1,E()}}}),window.addEventListener("beforeunload",L=>{(o||l)&&(L.preventDefault(),L.returnValue="")}),document.addEventListener("visibilitychange",()=>{document.hidden&&o&&!d&&!g&&S()});function R(L){i.inert=!1,clearTimeout(c),s=L.revision,r=Ha(L.types),e.replaceChildren(...r.map(t)),o=!1,a=null,d=!1,f=!1,h=!0,m.textContent="",ut(i,"clean"),E()}return{load:R,flush:y,beginLoad(){u=!0,ut(i,"saving","\u8AAD\u307F\u8FBC\u307F\u4E2D\u2026"),E()},endLoad(L=!0){u=!1,L||(h=!1,i.inert=!0,m.textContent="\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u300C\u6700\u65B0\u306E\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u3080\u300D\u3067\u518D\u8A66\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002",ut(i,"error")),E()},get pending(){return o||!!l}}}function ad(i,{editing,files}){let s=document.createElement("details");s.id="entry-checklist",s.className="entry-checklist",s.open=!1;let r=document.createElement("summary"),a=document.createElement("ul");r.textContent="\u6295\u7A3F\u524D\u30C1\u30A7\u30C3\u30AF",s.append(r,a),i.querySelector(".dialog-footer").prepend(s);
+  const cover=thumbnailSource(i)==="real" ? real || image : image || real;
+  const thumb=Ie.galleryThumbnails && cover ? await thumbnailFor(cover) : null;
+  let n={...(e&&editingPassword?{editPassword:editingPassword}:{}),id:i.id,version:i.version,title:i.title,comment:i.comment,author:i.author,backgroundColor:i.backgroundColor,modelView:i.modelView,root:i.model.root,files:i.model.files.map(o=>o.name)},s=[{key:"real",blob:real},{key:"image",blob:image},{key:"thumb",blob:thumb},...i.model.files.map((o,c)=>({key:"model-"+c,blob:o.blob}))].filter(part=>part.blob),r=e?"/works/"+i.id:"/works";if(s.reduce((o,c)=>o+c.blob.size,0)<=8*1024*1024){let o=new FormData;o.set("metadata",JSON.stringify(n));for(let c of s)o.set(c.key,c.blob,c.key);return Sm(r,e?"PUT":"POST",o,t)}let a=await Ge("/uploads",{method:"POST",signal:t,body:JSON.stringify({files:s.map(o=>({key:o.key,size:o.blob.size,type:o.blob.type||"application/octet-stream"}))})});try{let o={},c=0,l=s.reduce((h,u)=>h+u.blob.size,0);for(let h of s){o[h.key]=[];for(let u=0,d=1;u<h.blob.size;u+=a.partSize,d++){let f=h.blob.slice(u,u+a.partSize),g;for(let x=0;x<3;x++)try{g=await Ge("/uploads/"+a.id+"/parts/"+h.key+"/"+d,{method:"PUT",signal:t,body:f,headers:{"Content-Type":"application/octet-stream"}});break}catch(m){if(m.name==="AbortError"||m.status&&m.status<500||x===2)throw m;window.dispatchEvent(new CustomEvent("uploadretry",{detail:x+1})),await new Promise(p=>setTimeout(p,300*(x+1)))}o[h.key].push(g),c+=f.size,window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(c/l*100)}))}}return t.throwIfAborted(),await Ge("/uploads/"+a.id+"/finish",{method:"POST",signal:t,body:JSON.stringify({parts:o})}),window.dispatchEvent(new Event("uploadcommitting")),await Ge(r,{method:e?"PUT":"POST",body:JSON.stringify({metadata:n,uploadId:a.id})})}catch(o){throw await Ge("/uploads/"+a.id,{method:"DELETE"}).catch(()=>{}),o}}var wm={clean:"\u5909\u66F4\u306A\u3057",editing:"\u7DE8\u96C6\u4E2D\u30FB\u672A\u53CD\u6620",draft:"\u4E0B\u66F8\u304D\u4FDD\u5B58\u6E08\u307F\u30FB\u672A\u53CD\u6620",saving:"\u4FDD\u5B58\u4E2D\u2026",applied:"\u53CD\u6620\u6E08\u307F",error:"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F"};function ut(i,e,t){i.dataset.editPhase=e;for(let n of document.querySelectorAll('[data-edit-state-for="'+i.id+'"]'))n.dataset.phase=e,n.textContent=t||wm[e]||e;i.dispatchEvent(new CustomEvent("editstate",{detail:{phase:e}}))}var Ha=i=>i.map(({id:e,icon:t,label:n,enabled:s})=>({id:e,icon:t.trim(),label:n.trim(),enabled:!!s})),Ga=(i,e)=>JSON.stringify(i)===JSON.stringify(e);function rd({form:i,rows:e,renderRow:t,onSaved:n}){let s="",r=[],a=null,o=!1,c,l=null,h=!1,u=!1,d=!1,f=!1,g=!1,x=0,m=i.querySelector("#reaction-settings-error"),p=document.querySelector("#reaction-undo"),M=document.querySelector("#reaction-retry"),v=document.querySelector("#reaction-reload"),w=()=>Ha([...e.children].map(L=>({id:L.dataset.id,icon:L.querySelector(".config-icon").value,label:L.querySelector(".config-name").value,enabled:L.querySelector(".config-enabled").checked}))),I=()=>{for(let L of i.querySelectorAll(".config-icon,.config-name"))L.setCustomValidity(L.value.trim()?"":"\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002");return i.checkValidity()&&w().every(L=>L.icon&&L.label)};function E(){p.disabled=u||!h||!a||o||!!l,M.hidden=!o||!m.textContent,M.disabled=u||!!l||d,v.hidden=h&&!d,v.disabled=u||!!l}function P(){if(h){if(o=d||f||!Ga(w(),r),clearTimeout(c),x=Date.now()+1e3,!o){l||ut(i,"applied"),E();return}if(ut(i,"editing"),d){ut(i,"error","\u4ED6\u306E\u753B\u9762\u3067\u5909\u66F4\u3055\u308C\u3066\u3044\u307E\u3059"),E();return}if(!I()){m.textContent="\u30A2\u30A4\u30B3\u30F3\u3068\u8868\u793A\u540D\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",E();return}d||(m.textContent="",g||(c=setTimeout(()=>S(),1e3))),E()}}function O(L,k,z,G){s=L.revision,r=Ha(L.types),a=G?null:structuredClone(z),d=!1,f=!1,n(L),o=!Ga(w(),r),o?ut(i,"editing"):(m.textContent="",ut(i,"applied"))}async function S(L=!1){if(clearTimeout(c),l)return l;if(!h)return!o;if(!o)return!0;if(g)return!1;if(!I())return m.textContent="\u30A2\u30A4\u30B3\u30F3\u3068\u8868\u793A\u540D\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",ut(i,"editing"),E(),!1;if(d)return!1;let k=w(),z=structuredClone(r);return ut(i,"saving"),m.textContent="",l=(async()=>{try{let G=await Ge("/settings/reactions",{method:"PUT",body:JSON.stringify({types:k,revision:s}),keepalive:!0});return O(G,k,z,L),!0}catch(G){if(G.status===409){try{let X=(await Ge("/session")).reactions;if(Ga(Ha(X.types),k))return O(X,k,z,L),!0}catch{}d=!0,m.textContent="\u5225\u306E\u753B\u9762\u3067\u8A2D\u5B9A\u304C\u5909\u66F4\u3055\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u306F\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u300C\u6700\u65B0\u306E\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u3080\u300D\u3067\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"}else f=!0,m.textContent=G.message||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u518D\u8A66\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002";return o=!0,ut(i,"error"),!1}finally{l=null,E(),o&&!m.textContent&&!g&&(c=setTimeout(()=>S(),Math.max(0,x-Date.now())))}})(),E(),l}async function y(){for(clearTimeout(c);l||o;){if(l){if(!await l)return!1;continue}if(!I())return m.textContent="\u30A2\u30A4\u30B3\u30F3\u3068\u8868\u793A\u540D\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\u3002",i.reportValidity(),E(),!1;if(!await S())return!1}return!0}i.addEventListener("input",P),i.addEventListener("change",P),i.addEventListener("compositionstart",()=>{g=!0,clearTimeout(c)}),i.addEventListener("compositionend",()=>{g=!1,P()}),i.addEventListener("submit",L=>{L.preventDefault(),y()}),M.addEventListener("click",()=>S()),p.addEventListener("click",async()=>{if(!a||o||l)return;let L=structuredClone(a);e.replaceChildren(...L.map(t)),o=!Ga(L,r),x=Date.now(),await S(!0)}),v.addEventListener("click",async()=>{if(!(o&&!confirm("\u5165\u529B\u4E2D\u306E\u5909\u66F4\u3092\u7F6E\u304D\u63DB\u3048\u3066\u3001\u6700\u65B0\u306E\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u307F\u307E\u3059\u304B\uFF1F"))){v.disabled=!0,u=!0,i.inert=!0;try{let L=(await Ge("/session")).reactions;R(L),n(L)}catch(L){h=!1,m.textContent=L.message,ut(i,"error")}finally{u=!1,E()}}}),window.addEventListener("beforeunload",L=>{(o||l)&&(L.preventDefault(),L.returnValue="")}),document.addEventListener("visibilitychange",()=>{document.hidden&&o&&!d&&!g&&S()});function R(L){i.inert=!1,clearTimeout(c),s=L.revision,r=Ha(L.types),e.replaceChildren(...r.map(t)),o=!1,a=null,d=!1,f=!1,h=!0,m.textContent="",ut(i,"clean"),E()}return{load:R,flush:y,beginLoad(){u=!0,ut(i,"saving","\u8AAD\u307F\u8FBC\u307F\u4E2D\u2026"),E()},endLoad(L=!0){u=!1,L||(h=!1,i.inert=!0,m.textContent="\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u300C\u6700\u65B0\u306E\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u3080\u300D\u3067\u518D\u8A66\u884C\u3057\u3066\u304F\u3060\u3055\u3044\u3002",ut(i,"error")),E()},get pending(){return o||!!l}}}function ad(i,{editing,files}){let s=document.createElement("details");s.id="entry-checklist",s.className="entry-checklist",s.open=!1;let r=document.createElement("summary"),a=document.createElement("ul");r.textContent="\u6295\u7A3F\u524D\u30C1\u30A7\u30C3\u30AF",s.append(r,a),i.querySelector(".dialog-footer").prepend(s);
 const compactForm = matchMedia("(max-width: 640px), (orientation: landscape) and (max-height: 500px)");
 const footer = i.querySelector(".dialog-footer");
 const editStatus = footer.querySelector(".edit-state");
@@ -288,7 +293,8 @@ function workThumbnail(work, urls, {previous, index, decorative = false, retryTh
   const other = preferred === "real" ? "model" : "real";
   const primary = photoAsset(work, preferred);
   const kind = primary ? preferred : other;
-  const url = photoURL(primary || photoAsset(work, other), urls);
+  const fullURL = photoURL(primary || photoAsset(work, other), urls);
+  const url = work.shared && work.photoSlots?.includes("thumb") ? workFileURL(work,"thumb") : fullURL;
   let cached = previous?.get(url);
   if (!cached && previous && !retryThumbnails) {
     const remembered = galleryThumbnails.get(work);
@@ -310,14 +316,14 @@ function workThumbnail(work, urls, {previous, index, decorative = false, retryTh
     return image;
   }
   image.dataset.primaryUrl = url;
+  const fallback = primary && photoAsset(work, other);
+  const alternatives = [];
+  if (fullURL && url !== fullURL) alternatives.push([kind,fullURL]);
+  if (fallback) alternatives.push([other,photoURL(fallback,urls)]);
   image.onerror = () => {
-    const fallback = primary && photoAsset(work, other);
-    if (fallback) {
-      image.onerror = () => { image.hidden = true; };
-      show(other, photoURL(fallback, urls));
-    } else {
-      image.hidden = true;
-    }
+    const next = alternatives.shift();
+    if (next) show(...next);
+    else image.hidden = true;
   };
   show(kind, url);
   return image;
@@ -426,11 +432,20 @@ if(!e&&t[0]&&!validEntryPhotoFile(t[0])){
   const message="JPEG・PNG・WebPの画像を10MB以内で選んでください。";
   s.textContent=message;i.setCustomValidity(message);
 }}Object.keys(Fa).forEach(i=>{let e=document.getElementById(i),t=e.closest(".file-drop");e.addEventListener("change",()=>gs(e)),t.addEventListener("dragover",n=>{n.preventDefault(),xs||t.classList.add("is-over")}),t.addEventListener("dragleave",()=>t.classList.remove("is-over")),t.addEventListener("drop",n=>{if(n.preventDefault(),t.classList.remove("is-over"),xs)return;let s=[...n.dataTransfer.files];if(!s.length)return;if(!e.multiple&&s.length>1){Xt("\u5199\u771F\u306F1\u679A\u305A\u3064\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002");return}let r=new DataTransfer;s.forEach(a=>r.items.add(a)),e.files=r.files,e.dispatchEvent(new Event("change",{bubbles:!0}))})});dn("[data-clear]").forEach(i=>i.addEventListener("click",()=>{let e=document.getElementById(i.dataset.clear);e.value="",e.dispatchEvent(new Event("change",{bubbles:!0}))}));const preparedPhotos=new WeakMap();
+const preparedThumbnails=new WeakMap();
+function thumbnailFor(photo){
+  if(!preparedThumbnails.has(photo)){
+    preparedThumbnails.set(photo,prepareGalleryThumbnail(photo).catch(()=>null));
+  }
+  return preparedThumbnails.get(photo);
+}
 function preparePhoto(file,label){
   if(!preparedPhotos.has(file)){
     const conversion=prepareEntryPhoto(file,label);
     preparedPhotos.set(file,conversion);
-    conversion.catch(()=>preparedPhotos.delete(file));
+    conversion.then(photo=>{
+      if(Ie.galleryThumbnails)void thumbnailFor(photo);
+    },()=>preparedPhotos.delete(file));
   }
   return preparedPhotos.get(file);
 }
@@ -540,6 +555,7 @@ function limitMediaDownloads() {
   return network?.saveData || ["slow-2g", "2g", "3g"].includes(network?.effectiveType);
 }
 let detailModelDeferred = false;
+let detailFastRoot;
 for (const tab of dn("[data-media=real],[data-media=image]")) {
   for (const type of ["pointerenter","focus","pointerdown"])
     tab.addEventListener(type, () => { if (!limitMediaDownloads()) detailPhoto(tab.dataset.media); });
@@ -566,8 +582,22 @@ function im(i){dn("[data-media]").forEach(e=>e.setAttribute("aria-pressed",Strin
   }
 }));async function prepareDetailModel(work, request) {
   if (!Ua) {
-    const manifest = work.shared ? await galleryModel(work) : await localModel(work);
+    const manifestRead = work.shared ? galleryModel(work) : localModel(work);
+    // Multi-file works can download the default model while its file list is in flight.
+    const rootIndex = work.model.rootIndex;
+    let root = null;
+    if (work.shared && Number.isInteger(rootIndex) && !work.model.singleFile && !work.model.singleGlb) {
+      const url = workFileURL(work,`model-${rootIndex}`);
+      detailFastRoot = detailFastRoot?.url===url ? detailFastRoot : {name:work.model.root,url};
+      root = detailFastRoot;
+    }
+    const rootRead = root && !lastGalleryModel?.manifest ? loadGalleryFile(root) : null;
+    rootRead?.catch(()=>{});
+    const manifest = await manifestRead;
     if (request !== On) return;
+    if (rootRead && manifest.files[rootIndex]?.name===root.name && manifest.files[rootIndex].url===root.url) {
+      manifest.files[rootIndex]=root;
+    }
     Ua = manifest;
     um(C("#detail-model-select"), manifest, manifest.root, Ie.canManage);
     C("#detail-model-select-label").hidden = ll(manifest).length < 2;
@@ -585,7 +615,7 @@ async function renderModelImage(viewer,parsed,background,view){
   let thumbnail;
   try{
     thumbnail=viewer.renderModel(host,parsed,background,view);
-    return await thumbnail.snapshot();
+    return await thumbnail.snapshot({framed:true});
   }finally{
     if(thumbnail)thumbnail.dispose();else parsed.dispose();
     host.remove();
@@ -655,7 +685,7 @@ function showLoadingPoster(card){
   const context=canvas.getContext("2d");
   if(context){context.drawImage(image,0,0,canvas.width,canvas.height);canvas.hidden=false}
 }
-function sm(i,e){On++;showLoadingPoster(e);C("#viewer-help").open=false;detailPhotos.clear();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
+function sm(i,e){On++;detailFastRoot=null;showLoadingPoster(e);C("#viewer-help").open=false;detailPhotos.clear();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
   C("#viewer").style.backgroundColor=ps(i.backgroundColor);
   if (!Fn.open) Fn.showModal();
   for (const pane of Fn.querySelectorAll(".dialog-body, .detail-information, .detail-notes")) pane.scrollTop = 0;
@@ -701,7 +731,7 @@ async function loadDetailViewer() {
     retry.hidden = false;
   }
 }
-function Ba(){detailPhotos.clear();On++,$n?.dispose(),$n=null,wt=null,Ua=null,xr(ol),C("#detail-photo-img").removeAttribute("src"),Fn.close(),(galleryCard(ku?.dataset.workId)||ku)?.focus()}C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e=Fn.getBoundingClientRect();return i.clientX<e.left||i.clientX>e.right||i.clientY<e.top||i.clientY>e.bottom}Fn.addEventListener("pointerdown",i=>{cl=i.target===Fn&&rm(i)?i.pointerId:null});Fn.addEventListener("click",i=>{let e=cl!==null&&i.target===Fn&&rm(i);cl=null,e&&Ba()});Fn.addEventListener("pointercancel",()=>{cl=null});Fn.addEventListener("cancel",i=>{i.preventDefault(),Ba()});C("#reset-view").addEventListener("click",()=>$n?.reset());window.addEventListener("pagehide",event=>{
+function Ba(){detailPhotos.clear();detailFastRoot=null;On++,$n?.dispose(),$n=null,wt=null,Ua=null,xr(ol),C("#detail-photo-img").removeAttribute("src"),Fn.close(),(galleryCard(ku?.dataset.workId)||ku)?.focus()}C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e=Fn.getBoundingClientRect();return i.clientX<e.left||i.clientX>e.right||i.clientY<e.top||i.clientY>e.bottom}Fn.addEventListener("pointerdown",i=>{cl=i.target===Fn&&rm(i)?i.pointerId:null});Fn.addEventListener("click",i=>{let e=cl!==null&&i.target===Fn&&rm(i);cl=null,e&&Ba()});Fn.addEventListener("pointercancel",()=>{cl=null});Fn.addEventListener("cancel",i=>{i.preventDefault(),Ba()});C("#reset-view").addEventListener("click",()=>$n?.reset());window.addEventListener("pagehide",event=>{
   // A suspended history entry still owns its canvases and blob URLs.
   if(event.persisted)return;
   bt?.dispose();

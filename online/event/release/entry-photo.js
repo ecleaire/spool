@@ -16,7 +16,7 @@ async function imageType(file){
   return header.startsWith('RIFF')&&header.slice(8)==='WEBP'?'image/webp':'';
 }
 
-export async function prepareEntryPhoto(file,label){
+async function resizePhoto(file,label,{maxSide,quality,byteLimit,thumbnail=false}){
   if(!validEntryPhotoFile(file))throw Error(label+'はJPEG・PNG・WebPの画像を10MB以内で選んでください。');
   const type=await imageType(file);
   if(!type)throw Error(label+'の形式を確認してください。JPEG・PNG・WebPに対応しています。');
@@ -37,19 +37,31 @@ export async function prepareEntryPhoto(file,label){
     }
     const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
     if(width*height>40000000)throw Error(label+'は4000万画素以内に縮小して選んでください。');
-    const scale=Math.min(1,2048/Math.max(width,height));
+    const scale=Math.min(1,maxSide/Math.max(width,height));
+    if(!thumbnail && scale===1 && source.size<=1024*1024)return source;
     canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(width*scale));
     canvas.height=Math.max(1,Math.round(height*scale));
     try{
-      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
-      const result=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.9));
-      if(result?.size && result.size<=maxBytes && supported.has(result.type))return result;
+      const context=canvas.getContext('2d');
+      context.imageSmoothingQuality='high';
+      context.drawImage(image,0,0,canvas.width,canvas.height);
+      const result=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
+      if(result?.size && result.size<=byteLimit && supported.has(result.type) &&
+        (!thumbnail || result.size<source.size))return result;
     }catch{/* Compression is optional once the source image has been validated. */}
-    return source;
+    return thumbnail?null:source;
   }finally{
     image?.close?.();
     if(url)URL.revokeObjectURL(url);
     if(canvas)canvas.width=canvas.height=0;
   }
+}
+
+export function prepareEntryPhoto(file,label){
+  return resizePhoto(file,label,{maxSide:3072,quality:0.94,byteLimit:maxBytes});
+}
+
+export function prepareGalleryThumbnail(file){
+  return resizePhoto(file,'一覧画像',{maxSide:512,quality:0.78,byteLimit:256*1024,thumbnail:true});
 }

@@ -247,9 +247,10 @@ function renderModel(i, e, t, n) {
       fitModel(initialDirection);
     }
   }
+  const photoSize = Math.min(2048, s.capabilities.maxTextureSize);
   function captureModelPhoto() {
     // Automatic thumbnails use a square camera even while the form is resizing.
-    const size = 1024;
+    const size = photoSize;
     const original = s.getSize(new Vector2());
     const ratio = s.getPixelRatio();
     const camera = d.clone();
@@ -293,11 +294,11 @@ function renderModel(i, e, t, n) {
       const original=s.getSize(new Vector2());
       const ratio=s.getPixelRatio();
       const canvas=document.createElement("canvas");
-      canvas.width=canvas.height=1024;
+      canvas.width=canvas.height=photoSize;
       try {
         f.update();
         s.setPixelRatio(1);
-        s.setSize(1024,1024,false);
+        s.setSize(photoSize,photoSize,false);
         s.render(r,d);
         canvas.getContext("2d").drawImage(s.domElement,0,0);
       } finally {

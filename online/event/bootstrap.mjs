@@ -1,5 +1,5 @@
 import {eventMember,forgetEventMember} from './entry.mjs';
-import {startGalleryReads,startGuestGalleryReads} from './release/gallery-requests.js';
+import {startGalleryReads,startDirectGalleryReads} from './release/gallery-requests.js';
 import {createRememberedAuthStorage} from '../auth-storage.mjs';
 import {authStorageKey} from '../security.mjs';
 
@@ -76,11 +76,14 @@ async function start(){
       event.ports[0].postMessage(await authorize());
     }catch{event.ports[0].postMessage(null)}
   });
-  // Public metadata can travel while the first visit installs the media worker.
-  const guestReads=directGuestToken?startGuestGalleryReads(config,directGuestToken):null;
-  const gallery=parsed.then(()=>import('./gallery.js'));
+  // Metadata can travel while the first visit installs the media worker.
   const workerReady=Promise.all([authorization,controlWorker(workerURL)]);
-  const reads=guestReads||workerReady.then(()=>startGalleryReads());
+  const directReads=directGuestToken ? startDirectGalleryReads(config,directGuestToken,workerReady) : authorization.then(async authorize=>{
+    const token=await authorize();
+    return token ? startDirectGalleryReads(config,token,workerReady) : null;
+  });
+  const gallery=parsed.then(()=>import('./gallery.js'));
+  const reads=Promise.resolve(directReads).then(result=>result||workerReady.then(()=>startGalleryReads()));
   const [,{startGallery},initialReads]=await Promise.all([workerReady,gallery,reads]);
   await startGallery(initialReads);
 }

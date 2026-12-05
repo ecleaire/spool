@@ -6,9 +6,8 @@ self.addEventListener('message',event=>{
   if(event.data==='event-claim' && event.source?.url?.startsWith(self.registration.scope))
     event.waitUntil(self.clients.claim());
 });
-async function forward(event,url){
-  const page=await self.clients.get(event.clientId);
-  if(!page?.url.startsWith(self.registration.scope))return new Response(null,{status:403});
+const pendingAuthorization=new Map();
+async function readPageToken(page){
   // Ask again if a waking tab misses the first token request, before forwarding the body.
   async function readToken(){
     const channel=new MessageChannel();
@@ -20,9 +19,21 @@ async function forward(event,url){
       });
     }finally{channel.port1.close()}
   }
-  const failure=(error,status)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}});
   let token=await readToken();
   if(token===undefined)token=await readToken();
+  return token;
+}
+async function forward(event,url){
+  const page=await self.clients.get(event.clientId);
+  if(!page?.url.startsWith(self.registration.scope))return new Response(null,{status:403});
+  // Requests for one page's thumbnails or model files share only the in-flight check.
+  let authorization=pendingAuthorization.get(page.id);
+  if(!authorization){
+    authorization=readPageToken(page).finally(()=>pendingAuthorization.delete(page.id));
+    pendingAuthorization.set(page.id,authorization);
+  }
+  const token=await authorization.catch(()=>undefined);
+  const failure=(error,status)=>Response.json({error},{status,headers:{'Cache-Control':'no-store'}});
   if(token===undefined)return failure('ログイン確認に時間がかかっています。この画面でもう一度お試しください。',503);
   if(!token)return failure('SPOOLにログインし直してください。',401);
   const request=event.request;

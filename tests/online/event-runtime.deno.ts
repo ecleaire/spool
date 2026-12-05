@@ -74,6 +74,6 @@ const react=()=>handle(new Request(project+'/functions/v1/spool-events/api/works
 }));
 assert.equal((await react()).status,200);assert.deepEqual(storedCounts,{like:1});
 mockWork.visibility='hidden';
-for(const path of ['works/sample-work/model','files/sample-work/real','files/sample-work/image','files/sample-work/model-0'])assert.equal((await guestCall(path)).status,404);
+for(const path of ['works/sample-work/model','files/sample-work/real','files/sample-work/image','files/sample-work/thumb','files/sample-work/model-0'])assert.equal((await guestCall(path)).status,404);
 assert.equal((await react()).status,404);
 console.log('PASS guest gallery and reaction, authenticated-only submission, administrator-only settings and hidden media.');
