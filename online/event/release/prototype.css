@@ -1069,3 +1069,8 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 @supports (width: 1cqh) {
   .prototype #entry-camera-stage #submission-viewer { width: min(100cqw,100cqh); height: min(100cqw,100cqh); }
 }
+
+.prototype .file-drop:has(input:focus-visible) {
+  outline: 3px solid #2b674d;
+  outline-offset: 2px;
+}

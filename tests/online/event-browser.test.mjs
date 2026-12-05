@@ -1313,6 +1313,9 @@ try{
   await page.locator('#model-photo').setInputFiles({name:'wrong.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
   assert.match(await page.locator('#model-feedback').innerText(),/JPEG・PNG・WebP/);
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.validity.customError),true);
+  await page.locator('#entry-checklist summary').click();
+  await page.locator('#entry-checklist button').filter({hasText:'実物写真またはモデル画像'}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'model-photo');
   await page.locator('[data-clear="model-photo"]').click();
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.validity.valid),true);
   await page.getByRole('button',{name:'撮影用の全画面プレビューを開く'}).click();
@@ -1322,6 +1325,13 @@ try{
   await page.waitForFunction(()=>document.querySelector('#model-photo').files.length===1);
   assert.ok(await page.locator('#entry-image-error').isHidden());
   assert.equal(await page.locator('#entry-checklist summary').textContent(),'投稿前チェック 3/3');
+  const storedImage=await page.locator('#model-photo').evaluate(input=>input.files[0].lastModified);
+  choices.push(true);
+  await page.locator('#submission [data-close-submission]:visible').first().click();
+  await page.locator('#submission').waitFor({state:'hidden'});
+  await page.locator('.gallery-heading-actions [data-open-submission]').click();
+  await page.locator('#submission-viewer canvas').waitFor();
+  assert.equal(await page.locator('#model-photo').evaluate(input=>input.files[0].lastModified),storedImage);
   const modelOnly=page.waitForResponse(r=>r.url().endsWith('/api/works')&&r.request().method()==='POST');
   await page.locator('#post-button').click();
   const onlyResponse=await modelOnly;
