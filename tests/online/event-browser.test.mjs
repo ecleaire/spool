@@ -318,13 +318,19 @@ try{
   assert.ok(seen.includes('/api/session'));assert.ok(seen.includes('/api/works'));
   await page.locator('[data-open-submission]:visible').first().click();
   await page.locator('#work-title').waitFor({state:'visible'});
-  assert.deepEqual(await page.locator('#entry-fields > .entry-section > h3').allTextContents(),['作品情報','3Dモデル','写真・モデル画像']);
+  assert.deepEqual(await page.locator('#entry-fields > .entry-section > h3').allTextContents(),['作品情報','3Dモデル 必須','写真・モデル画像']);
   await checkEventPanel(page,'#submission','.dialog-body','[data-close-submission]');
+  assert.deepEqual(await page.locator('#entry-fields .entry-section').first().locator('input, textarea').evaluateAll(fields=>fields.map(field=>field.name)),['title','comment','author']);
   const desktopSize=page.viewportSize();
   const settings=page.locator('#entry-settings');
   await settings.locator('summary').click();
   for(const width of [320,390,768,desktopSize.width]){
     await page.setViewportSize({width,height:desktopSize.height});
+    const uploads=await page.locator('#submission .upload-grid').evaluate(grid=>{
+      const cards=[...grid.querySelectorAll('.file-drop')].map(card=>card.getBoundingClientRect());
+      return {fits:grid.scrollWidth<=grid.clientWidth+1,usable:cards.every(card=>card.width>=44&&card.height>=44)};
+    });
+    assert.ok(uploads.fits&&uploads.usable,'Upload choices at '+width+'px');
     const layout=await settings.evaluate(panel=>{
       const bounds=id=>panel.querySelector('#'+id).getBoundingClientRect();
       const picker=bounds('background-picker'),hex=bounds('background-hex');

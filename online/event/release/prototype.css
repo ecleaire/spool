@@ -1012,3 +1012,26 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 .event-poster-hero .custom-deadline { position:absolute; right:2%; bottom:3%; padding:.3em .75em; border-radius:.45em; color:#372207; background:#ffefca; font-weight:bold; }
 .event-poster-hero[data-updated-deadline]:not([data-custom-poster]) > img { display:none; }
 .event-poster-hero[data-updated-deadline]:not([data-custom-poster]) .ornament-poster { display:flex; }
+
+.prototype #submission .upload-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 12px;
+}
+.prototype #submission .upload-grid > div { min-width: 0; }
+.prototype #submission .file-feedback { overflow-wrap: anywhere; }
+.prototype #submission #submission-error { margin: 0 0 12px; }
+@media (max-width: 640px) {
+  .prototype #submission .entry-section {
+    border: 0;
+    border-bottom: 1px solid #ccd9c8;
+    border-radius: 0;
+    padding: 0 0 16px;
+    margin-block-end: 16px;
+  }
+  .prototype #submission .upload-grid .file-drop {
+    min-height: 76px;
+    padding: 10px;
+  }
+  .prototype #submission .upload-grid .upload-preview { max-height: 110px; }
+  .prototype #submission .model-drop { min-height: 90px; padding: 12px; }
+}

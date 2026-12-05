@@ -73,9 +73,8 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     .replace('<div class="event-entry-action">','<p style="text-align:center;margin:1em 0 .25em">作品投稿は受付開始前です。</p><div class="event-entry-action">')
     .replace('<div class="gallery-controls">','<div class="gallery-controls" hidden>')
     .replace(/<h3>最初の作品を飾ろう。<\/h3><p>.*?<\/p>/,'<h3>作品の公開をお待ちください</h3><p>受付開始後、投稿された作品をここで紹介します。</p>')
-    .replace('<fieldset id="entry-fields">','<fieldset id="entry-fields" disabled>')
     .replace('id="post-button">','id="post-button" disabled>')
-    .replace('<p class="form-intro">','<p class="form-intro">受付開始前のため、現在は入力項目を確認できます。')
+    .replace('<fieldset id="entry-fields">','<p class="form-intro">受付開始前のため、現在は入力項目を確認できます。</p><fieldset id="entry-fields" disabled>')
     +'</body></html>';
   for(const parent of outputs){
     const dir=path.join(parent,'event');
