@@ -1013,7 +1013,7 @@ try{
   assert.ok(capturedPhoto.span>35,JSON.stringify(capturedPhoto));
   await modelInput.setInputFiles({name:'updated.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
   assert.equal(await page.locator('#model-photo').evaluate(input=>input.files.length),0);
-  await page.locator('#model-feedback').filter({hasText:'新しい3Dモデル'}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#model-photo').files[0]?.name==='model-view.png');
   choices.push(true,true);
   const updated=page.waitForResponse(r=>r.url().endsWith('/api/works/'+workId) && r.request().method()==='PUT');
   await page.locator('#post-button').click();
