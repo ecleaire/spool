@@ -134,12 +134,17 @@ async function inspectModel(i, binary = null) {
   }
   return t;
 }
-function resolveModelFile(i, e) {
-  let t = safeModelPath(e, true), n = t.split("/").pop(), s = i.files.find((a) => a.name === t || a.name === (i.root.includes("/") ? i.root.slice(0, i.root.lastIndexOf("/") + 1) : "") + t);
-  if (s) return s;
-  let r = i.files.filter((a) => a.name.split("/").pop() === n);
-  if (r.length === 1) return r[0];
-  throw Error("モデルに必要な「" + n + "」も一緒に選んでください。");
+function resolveModelFile(model, uri) {
+  const path = safeModelPath(uri, true);
+  const directory = model.root.slice(0, model.root.lastIndexOf("/") + 1);
+  const relative = model.files.find(file => file.name === directory + path);
+  if (relative) return relative;
+  const exact = directory && model.files.find(file => file.name === path);
+  if (exact) return exact;
+  const basename = path.split("/").pop();
+  const matches = model.files.filter(file => file.name.split("/").pop() === basename);
+  if (matches.length === 1) return matches[0];
+  throw Error("モデルに必要な「" + basename + "」も一緒に選んでください。");
 }
 const defaultBackground = "#edf1e7";
 function normalizeBackground(i) {

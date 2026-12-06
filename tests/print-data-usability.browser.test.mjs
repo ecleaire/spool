@@ -5,7 +5,9 @@ const first=fixture([600,1200],[2,3]),extra=fixture([300],[1]);
 const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(fs.readFileSync('dist/index.html'))});await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const browser=await chromium.launch({executablePath:process.env.SPOOL_CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
 try{for(const width of [1440,390,320]){
- const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.evaluate(()=>{showBookingView(true);openBooking()});await page.locator('[name=title]').fill('読込と差分の確認');
+ const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port);const names=await page.evaluate(()=>bookingPrintGroups({files:['再印刷は part.stl','https://example.test/作品.3mf?src=/cache/other.gcode']}).map(group=>group.name));
+ assert.deepEqual(names,['作品.3mf']);
+ await page.evaluate(()=>{showBookingView(true);openBooking()});await page.locator('[name=title]').fill('読込と差分の確認');
  if(process.env.SPOOL_SCREENSHOT_DIR){fs.mkdirSync(process.env.SPOOL_SCREENSHOT_DIR,{recursive:true});await page.locator('#bookingImportPick').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SPOOL_SCREENSHOT_DIR+'/drop-target-'+width+'.png'});}const area=await page.locator('#bookingImportPick').boundingBox();assert.ok(area.height>=(width>760?210:180));
  const upload=async files=>{await page.locator('#bookingFileInput').setInputFiles(files);await page.waitForFunction(()=>!bookingReading)};
  const file=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer});

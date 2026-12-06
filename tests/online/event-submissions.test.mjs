@@ -3,6 +3,11 @@ import {readFile} from 'node:fs/promises';
 import {PGlite} from '../../online/node_modules/@electric-sql/pglite/dist/index.js';
 import release from '../../supabase/functions/spool-events/release.mjs';
 
+const {resolveModelFile}=await import('../../online/event/release/model-package.js');
+const files=[{name:'surface.png'},{name:'models/surface.png'}];
+for(const order of [files,[...files].reverse()]){
+  assert.equal(resolveModelFile({root:'models/star.gltf',files:order},'./surface.png'),files[1]);
+}
 const sql=await readFile(new URL('../../supabase/event-submissions.sql',import.meta.url),'utf8');
 const db=new PGlite();
 try{
