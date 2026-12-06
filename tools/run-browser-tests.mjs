@@ -14,6 +14,7 @@ const tests=[
  'tests/help.browser.test.mjs',
  'tests/layout-audit.browser.test.mjs',
  'tests/multi-plate.test.mjs',
+ 'tests/slicer-import-regressions.browser.test.mjs',
  'tests/print-progress.browser.test.mjs',
  'tests/print-data-usability.browser.test.mjs',
  'tests/online/print-progress.browser.test.mjs',

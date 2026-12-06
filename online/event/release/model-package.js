@@ -60,7 +60,7 @@ function safeModelPath(i, e = false) {
   }
   let n = t.replaceAll("\\", "/").replace(/^\.\//, "");
   if (!n || n.startsWith("/") || n.split("/").includes("..") || /^[a-z]+:/i.test(n) || /[\x00-\x1f]/.test(n)) throw Error("モデルに外部URLや安全に扱えないファイル名が含まれています。");
-  return n;
+  return n.split("/").filter(part=>part!==".").join("/");
 }
 // Check the same filename and byte limits that the upload API enforces.
 export function checkModelSelection(files){
@@ -85,7 +85,9 @@ export function checkModelSelection(files){
 async function packageModelFiles(i, e) {
   let total=checkModelSelection(i);
   if(i.some(file=>/\.stl$/i.test(file.name))){
+    const selectedIndex=i.findIndex(file=>(file.webkitRelativePath||file.name)===e);
     i=await normalizeStlFiles(i);
+    if(selectedIndex>=0)e=i[selectedIndex].webkitRelativePath||i[selectedIndex].name;
     total=checkModelSelection(i);
   }
   const n=i.map(file=>({name:safeModelPath(file.webkitRelativePath||file.name),blob:file}));

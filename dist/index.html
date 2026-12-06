@@ -2455,11 +2455,25 @@ function bookingDetailsMarkup(booking){
 // Read slicer metadata only. Uploaded machine instructions are never executed.
 const PRINT_METADATA_LIMIT=16*1024*1024;
 function slicerSeconds(value){
- const s=String(value||'').trim();if(/^\d+(?:\.\d+)?$/.test(s))return Number(s);
- const parts=[...s.matchAll(/(\d+(?:\.\d+)?)\s*([dhms])/gi)];if(!parts.length)return null;
- return parts.reduce((n,m)=>n+Number(m[1])*({d:86400,h:3600,m:60,s:1}[m[2].toLowerCase()]),0);
+ const text=String(value??'').trim();
+ if(/^\d+(?:\.\d+)?$/.test(text))return Number(text);
+ const clock=/^(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)$/.exec(text);
+ if(clock)return Number(clock[1])*3600+Number(clock[2])*60+Number(clock[3]);
+ const units={d:86400,h:3600,m:60,s:1,ms:0.001};
+ const term=/(\d+(?:\.\d+)?)\s*(milliseconds?|ms|days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\s*/giy;
+ let seconds=0;
+ while(term.lastIndex<text.length){
+  const match=term.exec(text);if(!match)return null;
+  const unit=match[2].toLowerCase();
+  seconds+=Number(match[1])*units[unit==='ms'||unit.startsWith('milli')?'ms':unit[0]];
+ }
+ return text?seconds:null;
 }
-function printUsageNumber(value,scale=1){if(value===null||value===undefined||String(value).trim()==='')return null;const number=Number(value)*scale;return Number.isFinite(number)&&number>=0&&number<=1000000000?Math.round(number*1000)/1000:null}
+function printUsageNumber(value,scale=1){
+ if(!['string','number'].includes(typeof value)||!/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(String(value).trim()))return null;
+ const number=Number(value)*scale;
+ return Number.isFinite(number)&&number>=0&&number<=1000000000?Math.round(number*1000)/1000:null;
+}
 // Hashes identify identical print files, regardless of their names. They contain no file contents.
 const printFileDigests=new WeakMap();
 async function printFileFingerprint(file){if(!globalThis.crypto?.subtle)return '';if(!printFileDigests.has(file))printFileDigests.set(file,(async()=>{const bytes=await file.arrayBuffer();return 'sha256:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')})());return printFileDigests.get(file)}
@@ -2491,7 +2505,7 @@ function cleanPrintMetadata(value){
  return {...value,filamentUsage:validFilamentUsage(value.filamentUsage)&&value.filamentUsage?value.filamentUsage:cleanPrintUsage(value),seconds:Number.isFinite(seconds)&&seconds>0&&seconds<=3600000?seconds:null,layerHeight:Number.isFinite(layer)&&layer>=0.02&&layer<=2?layer:null,filaments:(value.filaments||[]).slice(0,64).map(x=>({color:/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(x.color||'')?x.color.slice(0,7).toUpperCase():'',type:String(x.type||'').replace(/[<>]/g,'').slice(0,40)})).filter(x=>{const k=x.color+x.type;if(!x.color||seen.has(k))return false;seen.add(k);return true})};
 }
 function parseGcodeMetadata(text){
- const field=key=>text.match(new RegExp('^;\\s*'+key+'\\s*(?:=|:)\\s*([^\\r\\n]+)','mi'))?.[1]||'';
+ const field=key=>text.match(new RegExp('^[ \\t]*;[ \\t]*'+key+'[ \\t]*(?:=|:)[ \\t]*([^\\r\\n]+)','mi'))?.[1]||'';
  const values=value=>value?value.split(/[;,]/).map(x=>x.trim().replace(/^"|"$/g,'')):[];
  const colors=values(field('filament_colou?r')),types=values(field('filament_type'));
  const weights=values(field('filament used \\[g\\]')),lengths=values(field('filament used \\[mm\\]')),meters=values(field('filament used \\[m\\]'));
@@ -2507,10 +2521,12 @@ function parseGcodeMetadata(text){
  const count=usage.length;
  // An empty unused slot must not make an otherwise complete total unknown.
  const hasUsage=f=>f.color||f.grams!==null||f.millimeters!==null;
- const generic=text.match(/^;\s*filament used\s*:\s*(\d+(?:\.\d+)?)\s*(mm|m|g)\s*$/mi),totalGrams=field('total filament (?:used |weight )?\\[g\\]')||(weights.length===1?weights[0]:generic?.[2]?.toLowerCase()==='g'?generic[1]:null),totalMm=field('total filament length \\[mm\\]')||field('total filament used \\[mm\\]')||(lengths.length===1?lengths[0]:meters.length===1?printUsageNumber(meters[0],1000):generic&&generic[2].toLowerCase()!=='g'?printUsageNumber(generic[1],generic[2].toLowerCase()==='m'?1000:1):null);
+ const generic=unit=>text.match(new RegExp('^[ \\t]*;[ \\t]*filament used[ \\t]*:[ \\t]*(\\d+(?:\\.\\d+)?)[ \\t]*'+unit+'[ \\t]*\\r?$','mi'))?.[1];
+ const totalGrams=field('total filament (?:used |weight )?\\[g\\]')||(weights.length===1?weights[0]:generic('g'));
+ const totalMm=printUsageNumber(field('total filament (?:length|used) \\[mm\\]'))??printUsageNumber(field('total filament (?:length|used) \\[m\\]'),1000)??(lengths.length===1?printUsageNumber(lengths[0]):null)??(meters.length===1?printUsageNumber(meters[0],1000):null)??printUsageNumber(generic('mm'))??printUsageNumber(generic('m'),1000);
  if(count===1){usage[0].grams=usage[0].grams??totalGrams;usage[0].millimeters=usage[0].millimeters??printUsageNumber(totalMm);}
- const duration=text.match(/total estimated time\s*:\s*([^;\r\n]+)/i)?.[1]||text.match(/estimated printing time\s*(?:\([^)]*\))?\s*=\s*([^\r\n]+)/i)?.[1]||field('TIME')||text.match(/model printing time\s*:\s*([^;\r\n]+)/i)?.[1];
- return cleanPrintMetadata({seconds:slicerSeconds(duration),layerHeight:field('layer_height'),grams:totalGrams,millimeters:totalMm,usageFilaments:usage.filter(hasUsage),filaments:colors.map((color,i)=>({color,type:types[i]||types[0],usage:usage[i]})).filter(f=>!f.usage||!(printUsageNumber(f.usage.grams)===0&&(f.usage.millimeters===null||f.usage.millimeters===0)||f.usage.millimeters===0&&(printUsageNumber(f.usage.grams)===null||printUsageNumber(f.usage.grams)===0)))});
+ const duration=text.match(/total estimated time\s*:\s*([^;\r\n]+)/i)?.[1]||text.match(/estimated printing time\s*\(normal mode\)\s*=\s*([^\r\n]+)/i)?.[1]||text.match(/estimated printing time\s*(?:\([^)]*\))?\s*=\s*([^\r\n]+)/i)?.[1]||field('TIME')||text.match(/model printing time\s*:\s*([^;\r\n]+)/i)?.[1];
+ return cleanPrintMetadata({seconds:slicerSeconds(duration),layerHeight:field('layer[ _]height'),grams:totalGrams,millimeters:totalMm,usageFilaments:usage.filter(hasUsage),filaments:colors.map((color,i)=>({color,type:types[i]||types[0],usage:usage[i]})).filter(f=>!f.usage||!(printUsageNumber(f.usage.grams)===0&&(f.usage.millimeters===null||f.usage.millimeters===0)||f.usage.millimeters===0&&(printUsageNumber(f.usage.grams)===null||printUsageNumber(f.usage.grams)===0)))});
 }
 async function readZipMetadata(file){
  // Central directory inspection avoids reading or expanding model meshes/images.
@@ -2523,11 +2539,11 @@ async function readZipMetadata(file){
  for(let i=0;i<count;i++){
   if(p+46>bytes.length||v.getUint32(p,true)!==0x02014b50)throw Error('3MFのファイル一覧が破損しています。');
   const n=v.getUint16(p+28,true),extra=v.getUint16(p+30,true),comment=v.getUint16(p+32,true);if(p+46+n+extra+comment>bytes.length)throw Error('3MFのファイル一覧が不完全です。');
-  const name=new TextDecoder().decode(bytes.subarray(p+46,p+46+n));
+  const name=new TextDecoder().decode(bytes.subarray(p+46,p+46+n)).toLowerCase();
   if(/^Metadata\/(?:slice_info\.config|project_settings\.config|plate_\d+\.(?:json|gcode))$/i.test(name))entries.push({name,flags:v.getUint16(p+8,true),method:v.getUint16(p+10,true),compressed:v.getUint32(p+20,true),size:v.getUint32(p+24,true),offset:v.getUint32(p+42,true)});
   p+=46+n+extra+comment;
  }
- if(entries.length>64)throw Error('プレート数が多すぎます。プレート単位で書き出してください。');
+ if(new Set(entries.map(e=>e.name.match(/plate_(\d+)\./)?.[1]).filter(Boolean)).size>64)throw Error('プレート数が多すぎます。プレート単位で書き出してください。');
  const result=new Map();
  // Config/JSON first. G-code is supplementary and may be too large to inspect.
  entries.sort((a,b)=>Number(a.name.endsWith('.gcode'))-Number(b.name.endsWith('.gcode')));
@@ -2548,29 +2564,31 @@ async function readZipMetadata(file){
 function slicerXml(text){if(/<!DOCTYPE|<!ENTITY/i.test(text))throw Error('3MFの設定XMLを読み取れません。');const xml=new DOMParser().parseFromString(text,'application/xml');if(xml.querySelector('parsererror'))throw Error('3MFの設定XMLが破損しています。');return xml}
 async function extractPrintMetadata(file){
  if(/\.gcode$/i.test(file.name)){
-  const head=await file.slice(0,512*1024).text(),tail=file.size>512*1024?await file.slice(Math.max(512*1024,file.size-512*1024)).text():'';
-  return [{plate:'',...parseGcodeMetadata(head+'\n'+tail)}];
+  const windowSize=512*1024;
+  if(file.size<=2*windowSize)return [{plate:'',...parseGcodeMetadata(await file.text())}];
+  const [head,tail]=await Promise.all([file.slice(0,windowSize).text(),file.slice(-windowSize-1).text()]);
+  return [{plate:'',...parseGcodeMetadata(head.replace(/[^\n]*$/,'')+'\n'+tail.replace(/^[^\n]*(?:\n|$)/,''))}];
  }
  if(!/\.3mf$/i.test(file.name))return [];
  const entries=await readZipMetadata(file);let settings={};
  if(entries.has('metadata/project_settings.config')){try{settings=JSON.parse(entries.get('metadata/project_settings.config'))}catch{throw Error('3MFの商品・カラー設定を読み取れません。');}}
  const array=value=>Array.isArray(value)?value:[value],colors=array(settings.filament_colour||[]),types=array(settings.filament_type||[]);
  const base={layerHeight:array(settings.layer_height)[0],filaments:colors.map((color,i)=>({color,type:types[i]||types[0]}))};
- const plates=new Map();const ensure=id=>{if(!plates.has(id))plates.set(id,{...base,plate:id});return plates.get(id)};
+ const plates=new Map();const ensure=id=>{if(!plates.has(id)){if(plates.size>=64)throw Error('プレート数が多すぎます。');plates.set(id,{layerHeight:base.layerHeight,plate:id});}return plates.get(id)};
  let hasSlicedPlates=false;const slice=entries.get('metadata/slice_info.config');if(slice){const xml=slicerXml(slice);for(const plate of xml.querySelectorAll('plate')){
   const metadata=key=>[...plate.querySelectorAll('metadata')].find(x=>x.getAttribute('key')===key)?.getAttribute('value');
-  hasSlicedPlates=true;const id=metadata('index')||String(plates.size+1),row=ensure(id);row.seconds=Number(metadata('prediction'));row.objects=[...plate.querySelectorAll('object')].filter(x=>x.getAttribute('skipped')!=='true').map((x,i)=>({id:String(x.getAttribute('identify_id')||i+1),name:String(x.getAttribute('name')||'モデル '+(i+1)).slice(0,240)}));
-  const used=[...plate.querySelectorAll('filament')].filter(x=>x.getAttribute('id')!=='255'&&!(x.hasAttribute('used_g')&&Number(x.getAttribute('used_g'))===0));
+  hasSlicedPlates=true;const id=metadata('index')||String(plates.size+1),row=ensure(id);row.seconds=Number(metadata('prediction'));row.objects=[...plate.querySelectorAll('object')].filter(x=>!['true','1'].includes(x.getAttribute('skipped'))).map((x,i)=>({id:String(x.getAttribute('identify_id')||i+1),name:String(x.getAttribute('name')||'モデル '+(i+1)).slice(0,240)}));
+  const used=[...plate.querySelectorAll('filament')].filter(x=>x.getAttribute('id')!=='255'&&!(x.hasAttribute('used_g')&&printUsageNumber(x.getAttribute('used_g'))===0&&!Number(x.getAttribute('used_m'))&&!Number(x.getAttribute('used_mm'))));
   if(used.length){row.filaments=used.map(x=>({color:x.getAttribute('color'),type:x.getAttribute('type')}));row.usageFilaments=used.map(x=>({color:x.getAttribute('color'),type:x.getAttribute('type'),grams:x.getAttribute('used_g'),millimeters:x.hasAttribute('used_mm')?printUsageNumber(x.getAttribute('used_mm')):printUsageNumber(x.getAttribute('used_m'),1000)}));}
  }}
  for(const [name,text] of entries){const match=name.match(/plate_(\d+)\.(json|gcode)$/);if(!match)continue;const [,id,extension]=match;
   // A sliced export can contain preview JSON for unexported plates.
   if(hasSlicedPlates&&!plates.has(id))continue;
   const row=ensure(id);
-  if(extension==='json'){try{const data=JSON.parse(text);if(Array.isArray(data.filament_colors)&&data.filament_colors.length&&!row.seconds)row.filaments=data.filament_colors.map((color,i)=>({color,type:types[data.filament_ids?.[i]]||types[i]||types[0]}));}catch{}}
+  if(extension==='json'){try{const data=JSON.parse(text);if(Array.isArray(data.filament_colors)&&data.filament_colors.length&&!row.filaments?.length)row.filaments=data.filament_colors.map((color,i)=>({color,type:types[data.filament_ids?.[i]]||types[i]||types[0]}));}catch{}}
   else{const data=parseGcodeMetadata(text);if(!row.seconds)row.seconds=data.seconds;if(data.layerHeight)row.layerHeight=data.layerHeight;if(!row.filaments?.length)row.filaments=data.filaments;if(!cleanPrintUsage(row))row.filamentUsage=data.filamentUsage;}
  }
- if(!plates.size)ensure('');return [...plates.values()].map(cleanPrintMetadata);
+ if(!plates.size)ensure('');return [...plates.values()].sort((a,b)=>Number(a.plate)-Number(b.plate)).map(row=>cleanPrintMetadata({...row,filaments:row.filaments?.length?row.filaments:base.filaments}));
 }
 
 // A reservation can contain several sliced plates. Unknown values never become partial totals.
@@ -2597,8 +2615,9 @@ function aggregatePrintMetadata(rows){
  }
  const complete=key=>rows.every(r=>r.filamentUsage&&r.filamentUsage[key]!==null),total=key=>complete(key)?sum(rows.map(r=>r.filamentUsage[key])):null;
  // If a plate has no trustworthy colour breakdown, require manual allocation rather than use a partial breakdown.
- const breakdownComplete=rows.every(r=>r.filamentUsage?.filaments?.length&&r.filamentUsage.filaments.every(f=>f.grams!==null)&&r.filamentUsage.grams!==null&&Math.abs(r.filamentUsage.filaments.reduce((n,f)=>n+f.grams,0)-r.filamentUsage.grams)<0.0011);
- const usageRows=[...usage.values()].map(f=>({...f,grams:breakdownComplete?f.grams:null,millimeters:missingUsage?null:f.millimeters}));
+ const breakdownComplete=key=>rows.every(({filamentUsage:u})=>u?.filaments?.length&&u[key]!=null&&u.filaments.every(f=>f[key]!=null)&&Math.abs(u.filaments.reduce((n,f)=>n+f[key],0)-u[key])<0.0011);
+ const gramsComplete=breakdownComplete('grams'),lengthComplete=breakdownComplete('millimeters');
+ const usageRows=[...usage.values()].map(f=>({...f,grams:gramsComplete?f.grams:null,millimeters:lengthComplete?f.millimeters:null}));
  if(filaments.size>64||usageRows.length>64)throw Error('色の内訳が64件を超えています。プレートを分けて選択してください。');
  const plates=rows.map(r=>({...(r.fingerprint?{fingerprint:r.fingerprint}:{}),attachmentId:r.attachmentId,name:r.file.name,plate:String(r.plate||''),seconds:r.seconds??null,grams:r.filamentUsage?.grams??null,millimeters:r.filamentUsage?.millimeters??null,filaments:(r.filamentUsage?.filaments||[]).map(f=>({...f})),...(r.objects?.length?{objects:r.objects.map(o=>({...o}))}:{})}));
  const filamentUsage={grams:total('grams'),millimeters:total('millimeters'),filaments:usageRows,plates};
