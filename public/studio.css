@@ -1884,3 +1884,9 @@ body.simple-workspace #bookingView[data-booking-view=list] .booking-work-meta .b
 #bookingView[data-booking-view=list] .booking-color-samples > .booking-color-pill { grid-column:1; flex-wrap:wrap; min-width:0; }
 #bookingView[data-booking-view=list] .booking-color-samples > :is(:nth-child(6n+4),:nth-child(6n+5),:nth-child(6n+6)) { grid-column:2; }
 #bookingView[data-booking-view=list] .booking-color-pill strong { min-width:0; overflow-wrap:anywhere; white-space:normal; }
+
+#bookingReadProgress { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  #bookingReadProgress { flex: 1 0 100%; }
+  #bookingDialog .dialog-actions:has(#bookingReadProgress:not([hidden])) { flex-wrap: wrap; }
+}

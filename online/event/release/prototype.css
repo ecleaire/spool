@@ -1107,3 +1107,5 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 .prototype-brand { touch-action: manipulation; }
 
 #entry-field-issues { white-space: pre-line; }
+
+.prototype #detail-reactions .reaction-status:not(:empty) { display: block; grid-column: 1 / -1; }

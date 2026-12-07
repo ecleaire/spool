@@ -1434,6 +1434,14 @@ try{
   assert.equal(seen.filter(path=>/\/model(?:-\d+)?$/.test(path)).length,modelReadsWhileViewingPhotos);
   const like=visitor.locator('#detail-reactions button').first();
   const before=Number(await like.locator('.reaction-count').innerText());
+  unavailableRoute='/api/works/'+workId+'/reactions';
+  const recount=visitor.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/api/reactions') && response.ok());
+  await like.evaluate(button=>{for(let i=0;i<5;i++)button.click()});
+  await recount;
+  assert.ok(await visitor.locator('#detail-reactions .reaction-status').isVisible());
+  assert.match(await visitor.locator('#detail-reactions .reaction-status').innerText(),/残り4回は未送信/);
+  assert.equal(Number(await like.locator('.reaction-count').innerText()),before);
+  unavailableRoute=undefined;
   const visits=seen.filter(route=>route==='/api/works/'+workId+'/reactions').length;
   await like.evaluate(b=>{for(let i=0;i<14;i++)b.click()});
   await visitor.waitForFunction(value=>document.querySelector('#detail-reactions button')?.disabled && Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+13);

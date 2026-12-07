@@ -16,14 +16,16 @@ export function createReactionQueue({limit, state, send, acknowledge, changed, f
         queue.shift();
         acknowledge(work, result);
         if (result.until > Date.now() && queue.length) {
+          const unsent=queue.length;
           queue.length = 0;
-          failed(work, Error('連続タップの上限に達しました。残りのリアクションは送信されていません。'));
+          failed(work, Error('連続タップの上限に達しました。'),unsent);
         }
         changed();
       }
     } catch (error) {
+      const unsent=queue.length-1; // The server may have accepted the in-flight tap.
       queue.length = 0;
-      failed(work, error);
+      failed(work, error,unsent);
     } finally {
       queues.delete(work);
       changed();
