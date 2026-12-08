@@ -1,4 +1,3 @@
-import { normalizeStlFiles } from "./stl.js";
 const modelIdleTimeout = 30000;
 async function downloadGalleryFile(url) {
   const controller = new AbortController();
@@ -86,6 +85,7 @@ async function packageModelFiles(i, e) {
   let total=checkModelSelection(i);
   if(i.some(file=>/\.stl$/i.test(file.name))){
     const selectedIndex=i.findIndex(file=>(file.webkitRelativePath||file.name)===e);
+    const {normalizeStlFiles}=await import("./stl.js");
     i=await normalizeStlFiles(i);
     if(selectedIndex>=0)e=i[selectedIndex].webkitRelativePath||i[selectedIndex].name;
     total=checkModelSelection(i);

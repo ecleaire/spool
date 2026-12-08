@@ -178,6 +178,8 @@ try{
       await device.waitForFunction(()=>document.querySelector('#storage-state')?.textContent.includes('サーバーに保存'));
       pendingGuestReads=undefined;
       assert.equal(await authLoads(device),0);
+      assert.deepEqual(await device.evaluate(()=>performance.getEntriesByType('resource')
+        .map(entry=>new URL(entry.name).pathname).filter(path=>/\/(edit-access|stl)\.js$/.test(path))),[]);
       const disclaimer=device.locator('.prototype-footer .event-disclaimer');
       const notes=device.locator('.prototype-footer .event-notes > summary');
       assert.ok(await disclaimer.isHidden() && await device.locator('#storage-state').isHidden());

@@ -46,7 +46,9 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const viewer=await build({entryPoints:[fileURLToPath(new URL('model-viewer.mjs',source))],bundle:true,format:'esm',
     charset:'utf8',minify:true,write:false});
   const gallery=await build({entryPoints:[fileURLToPath(new URL('gallery.js',source))],bundle:true,format:'esm',
-    external:['./viewer.js'],charset:'utf8',minify:true,write:false});
+    external:['./viewer.js','./edit-access.js','./stl.js'],charset:'utf8',minify:true,write:false});
+  const editAccess=await build({entryPoints:[fileURLToPath(new URL('edit-access.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
+  const stl=await build({entryPoints:[fileURLToPath(new URL('stl.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});
   const boot=await build({entryPoints:[fileURLToPath(new URL('./bootstrap.mjs',import.meta.url))],external:['./gallery.js','./auth-client.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config)}});
   const worker=readFileSync(new URL('./event-worker.js',import.meta.url),'utf8').replace('__EVENT_CONFIG__',JSON.stringify(config));
@@ -77,13 +79,14 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     +'</body></html>';
   for(const parent of outputs){
     const dir=path.join(parent,'event');
-    checkDirectory(dir,[...assets,'gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','announcement.js']);
+    checkDirectory(dir,[...assets,'edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','announcement.js']);
     mkdirSync(path.join(dir,'assets'),{recursive:true});
-    for(const asset of assets)writeFileSync(path.join(dir,asset),asset==='prototype.css'?css:readFileSync(new URL(asset,source)));
+    for(const asset of assets)writeFileSync(path.join(dir,asset),asset==='prototype.css'?css:asset==='stl.js'?stl.outputFiles[0].contents:readFileSync(new URL(asset,source)));
     writeFileSync(path.join(dir,'submissions.html'),liveHtml);
     writeFileSync(path.join(dir,'announcement.js'),readFileSync(new URL('./announcement.js',import.meta.url)));
     writeFileSync(path.join(dir,'index.html'),submissionsOpen?liveHtml:preview);
     writeFileSync(path.join(dir,'gallery.js'),gallery.outputFiles[0].contents);
+    writeFileSync(path.join(dir,'edit-access.js'),editAccess.outputFiles[0].contents);
     writeFileSync(path.join(dir,'auth-client.js'),auth.outputFiles[0].contents);
     writeFileSync(path.join(dir,'viewer.js'),viewer.outputFiles[0].contents);
     writeFileSync(path.join(dir,'event-worker.js'),worker);

@@ -3378,6 +3378,16 @@ $('#bookingForm').elements.namedItem('files').addEventListener('input',updateBoo
 
 </script><script>
 let bookingImportRows=[],bookingImportEpoch=0,bookingReading=false,bookingImportSelection=new Set(),bookingImportIssues=[];
+// A File is immutable. Share pending and successful parses, but allow retries after a failure.
+const pendingPrintMetadata=new WeakMap();
+function readPendingPrintMetadata(file){
+ let read=pendingPrintMetadata.get(file);
+ if(!read){
+  read=extractPrintMetadata(file).catch(error=>{pendingPrintMetadata.delete(file);throw error});
+  pendingPrintMetadata.set(file,read);
+ }
+ return read;
+}
 function bookingImportValues(){const f=$('#bookingForm').elements;return {duration:f.namedItem('printDuration').value,color:$('#bookingColor').value,quality:f.namedItem('quality').value,usage:JSON.stringify(bookingFilamentUsageSnapshot())}}
 function bookingImportChangeSnapshot(){const usage=bookingFilamentUsageSnapshot();return {minutes:parsePrintDuration($('#bookingForm').elements.namedItem('printDuration').value)||null,grams:usage?.grams??null,plates:usage?.plates?.length||0};}
 function printDataChangeText(before,after){const fmt=(value,unit)=>value===null?'未取得':value.toLocaleString('ja-JP',{maximumFractionDigits:3})+unit;const changes=[];if(before.minutes!==after.minutes)changes.push('印刷時間 '+(before.minutes?durationLabel(before.minutes):'未取得')+' → '+(after.minutes?durationLabel(after.minutes):'未取得'));if(before.grams!==after.grams)changes.push('推定使用量 '+fmt(before.grams,'g')+' → '+fmt(after.grams,'g'));if(before.plates!==after.plates)changes.push('印刷回数 '+before.plates+'回 → '+after.plates+'回');return changes;}
@@ -3437,7 +3447,7 @@ async function inspectBookingFiles(auto=true,includeSaved=false){
   $('#bookingImportFeedback').textContent=progress.textContent;
  }
  const rows=[],issues=[];
- for(const file of files){if(epoch!==bookingImportEpoch)return;reportFile(file.name);try{const fingerprint=await printFileFingerprint(file);for(const row of await extractPrintMetadata(file))rows.push({...row,file,fingerprint,attachmentId:bookingPendingId(file)})}catch(error){issues.push(file.name+'：'+(error.message||'読み取りに失敗しました。'))}}
+ for(const file of files){if(epoch!==bookingImportEpoch)return;reportFile(file.name);try{const fingerprint=await printFileFingerprint(file);for(const row of await readPendingPrintMetadata(file))rows.push({...row,file,fingerprint,attachmentId:bookingPendingId(file)})}catch(error){issues.push(file.name+'：'+(error.message||'読み取りに失敗しました。'))}}
  for(const attachment of savedFiles){if(epoch!==bookingImportEpoch)return;reportFile(attachment.name);try{guard?.();let blob;if(attachment.kind==='embedded')blob=new Blob([Uint8Array.from(atob(attachment.data.split(',')[1]),c=>c.charCodeAt(0))]);else{if(!window.spoolReadBookingAttachment)throw Error('オンライン版でログインしてください。');blob=(await window.spoolReadBookingAttachment(attachment.id)).blob;}guard?.();if(epoch!==bookingImportEpoch)return;const file=new File([blob],attachment.name),fingerprint=await printFileFingerprint(file);for(const row of await extractPrintMetadata(file))rows.push({...row,file,fingerprint,attachmentId:attachment.id});}catch(error){issues.push(attachment.name+'：'+error.message)}}
  if(epoch!==bookingImportEpoch)return;bookingReading=false;$('#bookingReadProgress').hidden=true;
  if(!$('#bookingDialog').open||document.body.classList.contains('cloud-locked'))return;

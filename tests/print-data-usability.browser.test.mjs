@@ -32,11 +32,17 @@ try{for(const width of [1440,390,320]){
   assert.equal(await page.locator('[name=printDuration]').inputValue(),'0:03');
   for(const i of [2,1,0]){await page.locator('[data-remove-booking-file="'+i+'"]').click();await page.waitForFunction(()=>!bookingReading)}
  }
+ await page.evaluate(()=>{
+  const parse=extractPrintMetadata;
+  window.importReads=[];
+  extractPrintMetadata=file=>{window.importReads.push(file.name);return parse(file)};
+ });
  await upload([file('original.gcode.3mf',first),file('renamed.gcode.3mf',first)]);assert.equal(await page.locator('#bookingImportDuplicates').isVisible(),true);assert.equal(await page.locator('[data-import-plate]:checked').count(),2);assert.equal(await page.locator('[name=printDuration]').inputValue(),'0:30');assert.equal(await page.locator('#bookingFilamentGrams').inputValue(),'5');assert.match(await page.locator('#bookingImportSummary').innerText(),/1ファイル/);
  await page.locator('#saveBookingButton').click();assert.equal(await page.locator('#bookingDialog').evaluate(x=>x.open),true);assert.match(await page.locator('#bookingError').innerText(),/重複/);
  await page.locator('#bookingImportPlates').evaluate(x=>x.open=true);await page.locator('#bookingImportAll').click();assert.equal(await page.locator('#bookingImportApply').isEnabled(),true);assert.equal(await page.locator('[data-import-plate]:disabled').count(),2);assert.equal(await page.locator('[data-import-plate]:checked').count(),2);assert.equal(await page.locator('[name=printDuration]').inputValue(),'0:30');
  await page.getByRole('button',{name:'重複した添付を外す'}).click();await page.waitForFunction(()=>!bookingReading);assert.equal(await page.locator('#bookingImportDuplicates').isVisible(),false);assert.equal(await page.locator('#bookingError').innerText(),'');
  await upload(file('extra.gcode.3mf',extra));assert.equal(await page.locator('[name=printDuration]').inputValue(),'0:35');assert.equal(await page.locator('#bookingFilamentGrams').inputValue(),'6');assert.match(await page.locator('#bookingImportChanges').innerText(),/30分 → 35分/);assert.match(await page.locator('#bookingImportChanges').innerText(),/5g → 6g/);
+ assert.deepEqual(await page.evaluate(()=>window.importReads),['original.gcode.3mf','renamed.gcode.3mf','extra.gcode.3mf']);
  if(process.env.SPOOL_SCREENSHOT_DIR){fs.mkdirSync(process.env.SPOOL_SCREENSHOT_DIR,{recursive:true});await page.locator('#bookingImportChanges').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SPOOL_SCREENSHOT_DIR+'/import-'+width+'.png'});}
  await page.locator('#saveBookingButton').click();await page.locator('#bookingDialog').waitFor({state:'hidden'});const id=await page.evaluate(()=>reservations[0].id);assert.equal(await page.evaluate(()=>validBookings(reservations)),true);assert.match(await page.evaluate(()=>reservations[0].filamentUsage.plates[0].fingerprint),/^sha256:[a-f0-9]{64}$/);
  await page.evaluate(async id=>{await updateModelProgress(id,0,null,'印刷途中')},id);assert.equal(await page.evaluate(()=>reservations[0].printStatus),'印刷途中');assert.equal(await page.evaluate(()=>printProgressSummary(reservations[0]).status),'印刷途中');
