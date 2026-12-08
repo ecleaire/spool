@@ -1890,3 +1890,12 @@ body.simple-workspace #bookingView[data-booking-view=list] .booking-work-meta .b
   #bookingReadProgress { flex: 1 0 100%; }
   #bookingDialog .dialog-actions:has(#bookingReadProgress:not([hidden])) { flex-wrap: wrap; }
 }
+
+.model-color-picker { min-width:0; background:white; border:1px solid #839780; border-radius:8px; }
+.model-color-picker > summary, .model-color-options > button { display:flex; align-items:center; gap:10px; min-height:44px; padding:7px 12px; cursor:pointer; overflow-wrap:anywhere; }
+.model-color-picker > summary::-webkit-details-marker { display:none; }
+.model-color-picker > summary::after { content:'⌄'; margin-inline-start:auto; }
+.model-color-options { max-height: min(38vh, 320px); overflow:auto; }
+.model-color-options > button { width:100%; text-align:start; font:inherit; color:inherit; background:white; border:0; border-radius:0; }
+.model-color-options > button:is(:hover,:focus-visible,[aria-pressed="true"]) { background:#e5efdf; }
+.model-color-inherit { width:22px; flex:none; text-align:center; }

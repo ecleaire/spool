@@ -2067,6 +2067,15 @@ body.simple-workspace #bookingView[data-booking-view=list] .booking-work-meta .b
   #bookingDialog .dialog-actions:has(#bookingReadProgress:not([hidden])) { flex-wrap: wrap; }
 }
 
+.model-color-picker { min-width:0; background:white; border:1px solid #839780; border-radius:8px; }
+.model-color-picker > summary, .model-color-options > button { display:flex; align-items:center; gap:10px; min-height:44px; padding:7px 12px; cursor:pointer; overflow-wrap:anywhere; }
+.model-color-picker > summary::-webkit-details-marker { display:none; }
+.model-color-picker > summary::after { content:'⌄'; margin-inline-start:auto; }
+.model-color-options { max-height: min(38vh, 320px); overflow:auto; }
+.model-color-options > button { width:100%; text-align:start; font:inherit; color:inherit; background:white; border:0; border-radius:0; }
+.model-color-options > button:is(:hover,:focus-visible,[aria-pressed="true"]) { background:#e5efdf; }
+.model-color-inherit { width:22px; flex:none; text-align:center; }
+
 </style></head>
 <body class="simple-workspace">
 <aside aria-label="ワークスペース">
@@ -2959,7 +2968,49 @@ function clearBookingColorError(){
  const error=$('#bookingError');
  if([missingBookingColorMessage,bookingColorLimitMessage].includes(error.textContent))error.textContent='';
 }
-function renderBookingModelColors(){const list=bookingModelCandidates(),box=$('#bookingModelColors'),current=reservations.find(x=>x.id===bookingEditId),options=bookingColors(current).flatMap(x=>x[1]);$('#bookingReferenceQuantities').innerHTML=list.filter(model=>model.kind==='reference').map(model=>'<div><span>'+esc(model.name)+'</span>'+quantityInput(model.kind,model.id,model.name)+'</div>').join('');box.hidden=list.length<2;$('#bookingModelColorRows').innerHTML=list.map((model,index)=>{const color=bookingModelColors.find(x=>x.kind===model.kind&&x.id===model.id);const choices=[{name:'希望なし',color:'#808080',preference:'none'},...options,...bookingFamilyChoices()];if(color&&!choices.some(x=>x.name===color.desiredColor&&x.color===color.color))choices.push({name:color.desiredColor,color:color.color,translucent:color.colorTranslucent});return '<label class="booking-model-color-row"><strong>'+esc(model.name)+'</strong><span>'+(color?'<i class="booking-color-chip" style="background:'+esc(color.color)+'" aria-hidden="true"></i>':'')+'<select data-model-color="'+index+'" aria-label="'+esc(model.name)+'の希望色"><option value="">予約全体の希望色を使う</option>'+choices.map(c=>'<option value="'+esc(JSON.stringify(c))+'"'+(color?.desiredColor===c.name&&color?.color===c.color?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></span></label>'}).join('');$('#bookingModelColorRows').setAttribute('tabindex',list.length>=3?'0':'-1');$$('[data-model-color]').forEach(select=>select.onchange=()=>{const model=list[Number(select.dataset.modelColor)];bookingModelColors=bookingModelColors.filter(x=>x.kind!==model.kind||x.id!==model.id);if(select.value){const c=JSON.parse(select.value);bookingModelColors.push({kind:model.kind,id:model.id,desiredColor:c.name,color:c.color,colorPreference:c.preference||'specified',colorTranslucent:!!c.translucent})}renderBookingModelColors()})}
+function modelColorOptionMarkup(choice){
+ if(!choice)return '<span class="model-color-inherit" aria-hidden="true">↳</span>予約全体の希望色を使う';
+ const style=choice.preference==='none'?'swatch-no-preference':swatchClass(choice);
+ return '<i aria-hidden="true" class="booking-color-chip '+style+'" style="'+swatchStyle(choice,choice.color)+'"></i><span>'+esc(choice.name)+'</span>';
+}
+function renderBookingModelColors(){
+ const list=bookingModelCandidates(),rows=$('#bookingModelColorRows');
+ const current=reservations.find(x=>x.id===bookingEditId);
+ const colors=[{name:'希望なし',color:'#808080',preference:'none'},...bookingColors(current).flatMap(x=>x[1]),...bookingFamilyChoices()];
+ $('#bookingReferenceQuantities').innerHTML=list.filter(model=>model.kind==='reference').map(model=>'<div><span>'+esc(model.name)+'</span>'+quantityInput(model.kind,model.id,model.name)+'</div>').join('');
+ $('#bookingModelColors').hidden=list.length<2;
+ rows.setAttribute('tabindex',list.length>=3?'0':'-1');
+ rows.innerHTML=list.map((model,index)=>{
+  const saved=bookingModelColors.find(c=>c.kind===model.kind&&c.id===model.id);
+  const selected=saved?{name:saved.desiredColor,color:saved.color,preference:saved.colorPreference,translucent:saved.colorTranslucent}:null;
+  return '<div class="booking-model-color-row"><strong>'+esc(model.name)+'</strong><details class="model-color-picker"><summary data-model-color="'+index+'" aria-label="'+esc(model.name+'の希望色：'+(selected?.name||'予約全体の希望色を使う'))+'">'+modelColorOptionMarkup(selected)+'</summary><div class="model-color-options"></div></details></div>';
+ }).join('');
+ for(const picker of $$('.model-color-picker')){
+  const summary=picker.querySelector('summary'),model=list[Number(summary.dataset.modelColor)];
+  picker.ontoggle=()=>{
+   if(!picker.open)return;
+   for(const other of rows.querySelectorAll('.model-color-picker[open]'))if(other!==picker)other.open=false;
+   const saved=bookingModelColors.find(c=>c.kind===model.kind&&c.id===model.id);
+   const choices=[null,...colors];
+   if(saved&&!colors.some(c=>c.name===saved.desiredColor&&c.color===saved.color))choices.push({name:saved.desiredColor,color:saved.color,preference:saved.colorPreference,translucent:saved.colorTranslucent});
+   const options=picker.querySelector('.model-color-options');
+   options.innerHTML=choices.map((c,i)=>{
+    const selected=c?saved?.desiredColor===c.name&&saved.color===c.color:!saved;
+    return '<button type="button" data-choice="'+i+'" aria-pressed="'+selected+'">'+modelColorOptionMarkup(c)+'</button>';
+   }).join('');
+   options.onclick=event=>{
+    const button=event.target.closest('button[data-choice]');if(!button)return;
+    const choice=choices[Number(button.dataset.choice)];
+    bookingModelColors=bookingModelColors.filter(c=>c.kind!==model.kind||c.id!==model.id);
+    if(choice)bookingModelColors.push({kind:model.kind,id:model.id,desiredColor:choice.name,color:choice.color,colorPreference:choice.preference||'specified',colorTranslucent:!!choice.translucent});
+    summary.innerHTML=modelColorOptionMarkup(choice);
+    summary.setAttribute('aria-label',model.name+'の希望色：'+(choice?.name||'予約全体の希望色を使う'));
+    picker.open=false;summary.focus();summary.dispatchEvent(new Event('input',{bubbles:true}));
+   };
+  };
+  picker.onkeydown=event=>{if(event.key==='Escape'&&picker.open){event.preventDefault();event.stopPropagation();picker.open=false;summary.focus()}};
+ }
+}
 function bookingModelColorMarkup(booking){return compactBookingFileList((booking.modelColors||[]).map(c=>{const name=c.kind==='attachment'?(booking.attachments||[]).find(x=>x.id===c.id)?.name:(booking.files||[]).includes(c.id)?bookingModelReferenceName(c.id):null;return name?'<div class="booking-model-color-summary"><strong>'+esc(name)+'</strong><span><i class="booking-color-chip" style="background:'+esc(c.color)+'" aria-hidden="true"></i>'+esc(bookingFilamentName({name:c.desiredColor,color:c.color}))+'</span></div>':''}).filter(Boolean),'モデルごとの希望色')}
 
 function registeredWeekday(date){return validBookingDate(date)?['日','月','火','水','木','金','土'][new Date(date+'T00:00:00Z').getUTCDay()]:''}
