@@ -1,3 +1,7 @@
+if(process.env.GITHUB_ACTIONS)process.on('uncaughtExceptionMonitor',error=>{
+  const detail=String(error.stack||error).slice(-5000).replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A');
+  console.log('::error title=Event browser tests::'+detail);
+});
 // Exercise the distributed UI and its scoped service worker without a live project.
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -1623,8 +1627,11 @@ try{
       assert.equal(logoPage.url(),eventUrl);
       assert.equal(await logoPage.evaluate(()=>performance.getEntriesByType('navigation')[0].type),'reload');
       await galleryReady(logoPage);
+      await logo.scrollIntoViewIfNeeded();
+      const bounds=await logo.boundingBox();
+      const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
       await Promise.all([logoPage.waitForURL(origin+'/spool/'),touch?(async()=>{
-        await logo.tap();await logo.tap();
+        await logoPage.touchscreen.tap(x,y);await logoPage.touchscreen.tap(x,y);
       })():logo.dblclick()]);
       assert.deepEqual(navigations,[eventUrl,origin+'/spool/']);
     }finally{await logoPage.close()}
