@@ -73,12 +73,12 @@ function persistBookingDraft(){
   if(lastEditorDraft && bookingDraftStore.remove(bookingDraftScope,bookingDraftSlot,lastEditorDraft)){
    lastEditorDraft=null;
    bookingDraftExpiresAt=null;
-   $('#bookingDraftStatus').textContent='';
    updateBookingDraftBanner();
   }
+  $('#bookingDraftStatus').textContent=bookingDraftWasNew?'':'変更はありません。';
   return;
  }
- try{const savedDraft=bookingDraftStore.save(bookingDraftScope,bookingDraftSlot,{...data,bookingId:bookingEditId||bookingDraftRecoveredId,wasNew:bookingDraftWasNew,baseSignature:bookingDraftBaseSignature});lastEditorDraft=savedDraft;bookingDraftExpiresAt=savedDraft.expiresAt;$('#bookingDraftStatus').textContent='この端末に下書き保存済み（24時間）。確定は「予約を保存」';updateBookingDraftBanner()}
+ try{const savedDraft=bookingDraftStore.save(bookingDraftScope,bookingDraftSlot,{...data,bookingId:bookingEditId||bookingDraftRecoveredId,wasNew:bookingDraftWasNew,baseSignature:bookingDraftBaseSignature});lastEditorDraft=savedDraft;bookingDraftExpiresAt=savedDraft.expiresAt;$('#bookingDraftStatus').textContent='端末に下書き保存済み（24時間）。予約への反映には「予約を保存」を押してください。';updateBookingDraftBanner()}
  catch(error){$('#bookingDraftStatus').textContent=error.name==='QuotaExceededError'?'この端末の保存容量が不足しています。画面を閉じる前に入力内容を控えてください。':'下書きを保存できません。画面を閉じる前に入力内容を控えてください。'}
 }
 function scheduleBookingDraft(){if($('#bookingDialog').open&&!bookingSaving){clearTimeout(bookingDraftTimer);bookingDraftTimer=setTimeout(persistBookingDraft,400)}}
@@ -89,14 +89,17 @@ function updateBookingDraftBanner(){
  select.innerHTML=drafts.map(d=>'<option value="'+esc(d.slot)+'">'+esc(d.data.fields?.title||'作品名未入力')+' · '+esc(new Date(d.updatedAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+'</option>').join('');if(drafts.some(d=>d.slot===previous))select.value=previous;
 }
 function beginBookingDraft(){
- if(!$('#bookingDialog').open)return;lastEditorDraft=null;const c=bookingExperienceContext();bookingDraftScope=c?{account:c.account,library:c.library}:null;bookingDraftSlot=bookingEditId||'new-'+crypto.randomUUID();bookingDraftWasNew=!bookingEditId;bookingDraftRecoveredId=null;bookingDraftExpiresAt=null;bookingDraftBaseSignature=bookingDraftSignature(reservations.find(x=>x.id===bookingEditId));bookingDraftBaseline=JSON.stringify(bookingDraftForm());$('#bookingDraftStatus').textContent='';
+ if(!$('#bookingDialog').open)return;lastEditorDraft=null;const c=bookingExperienceContext();bookingDraftScope=c?{account:c.account,library:c.library}:null;bookingDraftSlot=bookingEditId||'new-'+crypto.randomUUID();bookingDraftWasNew=!bookingEditId;bookingDraftRecoveredId=null;bookingDraftExpiresAt=null;bookingDraftBaseSignature=bookingDraftSignature(reservations.find(x=>x.id===bookingEditId));bookingDraftBaseline=JSON.stringify(bookingDraftForm());$('#bookingDraftStatus').textContent=bookingEditId?'変更はありません。':'';
 }
 const openBookingBeforeExperience=openBooking;
 openBooking=function(id){if(bookingSaving)return;bookingDraftPendingInfo=[];openBookingBeforeExperience(id);beginBookingDraft()};
 window.spoolBookingDraftPreparing=id=>{if(bookingDraftWasNew)bookingDraftRecoveredId=id;persistBookingDraft()};
 window.spoolBookingDraftId=()=>bookingDraftRecoveredId;
 window.spoolBookingSaveCompleted=()=>{clearTimeout(bookingDraftTimer);bookingDraftPendingInfo=[];if(bookingDraftScope&&bookingDraftSlot!==null)bookingDraftStore.remove(bookingDraftScope,bookingDraftSlot);bookingDraftBaseline=JSON.stringify(bookingDraftForm());bookingDraftSlot=null;bookingDraftRecoveredId=null;bookingDraftExpiresAt=null;updateBookingDraftBanner()};
-$('#bookingForm').addEventListener('input',scheduleBookingDraft);$('#bookingForm').addEventListener('change',scheduleBookingDraft);$('#bookingForm').addEventListener('click',()=>setTimeout(scheduleBookingDraft,0));
+$('#bookingForm').addEventListener('input',()=>{
+ if(bookingEditId&&!bookingSaving)$('#bookingDraftStatus').textContent='変更を編集中です。';
+ scheduleBookingDraft();
+});$('#bookingForm').addEventListener('change',scheduleBookingDraft);$('#bookingForm').addEventListener('click',()=>setTimeout(scheduleBookingDraft,0));
 $('#bookingForm').addEventListener('submit',persistBookingDraft,true);
 window.spoolBookingWillClose=()=>{persistBookingDraft();bookingDraftScope=null;bookingDraftSlot=null;updateBookingDraftBanner()};
 $('#bookingDialog').addEventListener('close',()=>{if(!$('#bookingDialog').open)window.spoolBookingWillClose()});

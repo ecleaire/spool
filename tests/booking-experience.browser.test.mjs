@@ -5,6 +5,7 @@ try{for(const width of [1440,390,320]){const page=await browser.newPage({viewpor
  const before=await page.evaluate(()=>JSON.stringify(reservations));await page.locator('[data-review-booking=today]:visible').click();await page.locator('#bookingReviewDialog').waitFor({state:'visible'});assert.equal(await page.locator('.booking-review-model').count(),2);assert.ok((await page.locator('.booking-review-model').nth(0).innerText()).includes('青'));assert.ok((await page.locator('.booking-review-model').nth(1).innerText()).includes('共通'));assert.ok((await page.locator('#bookingReviewBody').innerText()).includes('1時間30分'));assert.equal(await page.locator('#bookingReviewDialog').evaluate(x=>x.scrollWidth<=x.clientWidth),true);if(shots)await page.screenshot({path:shots+'/print-review-'+width+'.png'});await page.locator('#bookingReviewDone').click();assert.equal(await page.evaluate(()=>JSON.stringify(reservations)),before);
  await page.evaluate(()=>openBooking('today'));
  const titleField=page.locator('#bookingForm [name=title]');
+ assert.equal(await page.locator('#bookingDraftStatus').innerText(),'変更はありません。');
  await titleField.fill('取り消す変更');
  const draftStatus=page.locator('#bookingDraftStatus');
  await page.evaluate(()=>{
@@ -18,7 +19,7 @@ try{for(const width of [1440,390,320]){const page=await browser.newPage({viewpor
  await page.evaluate(()=>persistBookingDraft());
  await draftStatus.filter({hasText:'下書き保存済み'}).waitFor();
  await titleField.fill('today');
- await draftStatus.waitFor({state:'hidden'});
+ await draftStatus.filter({hasText:'変更はありません。'}).waitFor();
  await page.locator('#cancelBooking').click();
  assert.equal(await page.locator('#bookingDraftBanner').isVisible(),false,'Reverting to the original booking removes the stale draft');
  assert.equal(await page.evaluate(()=>JSON.stringify(reservations)),before);
