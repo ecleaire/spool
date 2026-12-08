@@ -25,6 +25,9 @@ function sortedBookingColors(colors){
    compare(a.entry.color,b.entry.color)||compare(a.entry.name||'',b.entry.name||''))
    .map(row=>row.entry);
 }
+function bookingSwatchChip(choice,none=false){
+ return '<i class="booking-color-chip '+(none?'swatch-no-preference':swatchClass(choice))+'" style="'+swatchStyle(choice,choice.color)+'" aria-hidden="true"></i>';
+}
 function bookingColorSwatches(x){return sortedBookingColors(x.requestedFilaments?.length?x.requestedFilaments:[{color:x.color}]).map(f=>'<i class="booking-color-chip '+(x.colorPreference==='none'?'swatch-no-preference':swatchClass({translucent:f.translucent??x.colorTranslucent,name:f.name||x.desiredColor}))+'" style="'+swatchStyle(x,f.color)+'" aria-hidden="true"></i>').join('')}
 function bookingFilamentName(filament){
  const name=displayColorName(filament.name).trim(),hex=normalizeHex(filament.color);
@@ -70,7 +73,7 @@ function bookingRequestedColorMarkup(booking){
  const pills=colors.map(c=>{
   const status=c.key?(statuses.get(c.key)||bookingStatus(booking)):'';
   const label=esc(c.name.split(' / ')[0]);
-  const swatch='<i class="booking-color-chip '+(none?'swatch-no-preference':swatchClass(c))+'" style="'+swatchStyle(c,c.color)+'" aria-hidden="true"></i>';
+  const swatch=bookingSwatchChip(c,none);
   const badge=status?'<span class="booking-color-status" data-status="'+esc(status)+'">'+esc(status)+'</span>':'';
   return '<span class="booking-color-pill" title="'+esc([c.name,c.color,status].filter(Boolean).join(' · '))+'">'+swatch+'<strong>'+label+'</strong>'+badge+'</span>';
  }).join('');
@@ -325,13 +328,13 @@ function renderBookingModelColors(){
     if(choice)bookingModelColors.push({kind:model.kind,id:model.id,desiredColor:choice.name,color:choice.color,colorPreference:choice.preference||'specified',colorTranslucent:!!choice.translucent});
     summary.innerHTML=modelColorOptionMarkup(choice);
     summary.setAttribute('aria-label',model.name+'の希望色：'+(choice?.name||'予約全体の希望色を使う'));
-    picker.open=false;summary.focus();summary.dispatchEvent(new Event('input',{bubbles:true}));
+    options.replaceChildren();picker.open=false;summary.focus();summary.dispatchEvent(new Event('input',{bubbles:true}));
    };
   };
   picker.onkeydown=event=>{if(event.key==='Escape'&&picker.open){event.preventDefault();event.stopPropagation();picker.open=false;summary.focus()}};
  }
 }
-function bookingModelColorMarkup(booking){return compactBookingFileList((booking.modelColors||[]).map(c=>{const name=c.kind==='attachment'?(booking.attachments||[]).find(x=>x.id===c.id)?.name:(booking.files||[]).includes(c.id)?bookingModelReferenceName(c.id):null;return name?'<div class="booking-model-color-summary"><strong>'+esc(name)+'</strong><span><i class="booking-color-chip" style="background:'+esc(c.color)+'" aria-hidden="true"></i>'+esc(bookingFilamentName({name:c.desiredColor,color:c.color}))+'</span></div>':''}).filter(Boolean),'モデルごとの希望色')}
+function bookingModelColorMarkup(booking){return compactBookingFileList((booking.modelColors||[]).map(c=>{const name=c.kind==='attachment'?(booking.attachments||[]).find(x=>x.id===c.id)?.name:(booking.files||[]).includes(c.id)?bookingModelReferenceName(c.id):null;return name?'<div class="booking-model-color-summary"><strong>'+esc(name)+'</strong><span>'+bookingColorSwatches(c)+''+esc(bookingFilamentName({name:c.desiredColor,color:c.color}))+'</span></div>':''}).filter(Boolean),'モデルごとの希望色')}
 
 function registeredWeekday(date){return validBookingDate(date)?['日','月','火','水','木','金','土'][new Date(date+'T00:00:00Z').getUTCDay()]:''}
 function bookingWeekday(booking){return registeredWeekday(booking.deadline)||booking.weekday||registeredWeekday(booking.registeredDate)}
