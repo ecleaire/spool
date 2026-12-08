@@ -19,13 +19,22 @@ try{for(const width of [1440,390,320]){
   await page.evaluate(()=>window.finishRead());await page.waitForFunction(()=>!bookingReading);
   assert.match(await page.locator('#bookingImportFeedback').innerText(),/3件中2件/);
   assert.match(await page.locator('#bookingImportSummary').innerText(),/3ファイル中2ファイル/);
+  await page.locator('#bookingImportPlates').evaluate(node=>node.open=true);
+  const beforePartial=await page.locator('[name=printDuration]').inputValue();
+  await page.locator('[data-import-plate="0"]').uncheck();
+  assert.equal(await page.locator('[name=printDuration]').inputValue(),beforePartial);
+  await page.locator('#bookingImportClear').click();
+  assert.equal(await page.locator('#bookingImportApply').isDisabled(),true);
+  assert.equal(await page.locator('[name=printDuration]').inputValue(),beforePartial);
+  await page.locator('#bookingImportAll').click();
+  assert.equal(await page.locator('[name=printDuration]').inputValue(),beforePartial);
   await page.getByRole('button',{name:'読み取り済みの2ファイルを反映'}).click();
   assert.equal(await page.locator('[name=printDuration]').inputValue(),'0:03');
   for(const i of [2,1,0]){await page.locator('[data-remove-booking-file="'+i+'"]').click();await page.waitForFunction(()=>!bookingReading)}
  }
  await upload([file('original.gcode.3mf',first),file('renamed.gcode.3mf',first)]);assert.equal(await page.locator('#bookingImportDuplicates').isVisible(),true);assert.equal(await page.locator('[data-import-plate]:checked').count(),2);assert.equal(await page.locator('[name=printDuration]').inputValue(),'0:30');assert.equal(await page.locator('#bookingFilamentGrams').inputValue(),'5');assert.match(await page.locator('#bookingImportSummary').innerText(),/1ファイル/);
  await page.locator('#saveBookingButton').click();assert.equal(await page.locator('#bookingDialog').evaluate(x=>x.open),true);assert.match(await page.locator('#bookingError').innerText(),/重複/);
- await page.locator('#bookingImportPlates').evaluate(x=>x.open=true);await page.locator('#bookingImportAll').click();assert.equal(await page.locator('#bookingImportApply').isDisabled(),true);assert.match(await page.locator('#bookingImportStatus').innerText(),/重複/);
+ await page.locator('#bookingImportPlates').evaluate(x=>x.open=true);await page.locator('#bookingImportAll').click();assert.equal(await page.locator('#bookingImportApply').isEnabled(),true);assert.equal(await page.locator('[data-import-plate]:disabled').count(),2);assert.equal(await page.locator('[data-import-plate]:checked').count(),2);assert.equal(await page.locator('[name=printDuration]').inputValue(),'0:30');
  await page.getByRole('button',{name:'重複した添付を外す'}).click();await page.waitForFunction(()=>!bookingReading);assert.equal(await page.locator('#bookingImportDuplicates').isVisible(),false);assert.equal(await page.locator('#bookingError').innerText(),'');
  await upload(file('extra.gcode.3mf',extra));assert.equal(await page.locator('[name=printDuration]').inputValue(),'0:35');assert.equal(await page.locator('#bookingFilamentGrams').inputValue(),'6');assert.match(await page.locator('#bookingImportChanges').innerText(),/30分 → 35分/);assert.match(await page.locator('#bookingImportChanges').innerText(),/5g → 6g/);
  if(process.env.SPOOL_SCREENSHOT_DIR){fs.mkdirSync(process.env.SPOOL_SCREENSHOT_DIR,{recursive:true});await page.locator('#bookingImportChanges').scrollIntoViewIfNeeded();await page.screenshot({path:process.env.SPOOL_SCREENSHOT_DIR+'/import-'+width+'.png'});}

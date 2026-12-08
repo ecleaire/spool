@@ -7,8 +7,9 @@ function resetBookingImport(preserveChanges=false){bookingImportIssues=[];$('#bo
 function bookingImportRowKey(row){return row.attachmentId+':'+String(row.plate||'')}
 function selectedPrintMetadata(){const rows=bookingImportRows.filter(row=>bookingImportSelection.has(bookingImportRowKey(row)));return rows.length?aggregatePrintMetadata(rows):null}
 function renderImportPlateChoices(){
- $('#bookingImportPlateChoices').innerHTML=bookingImportRows.map((row,i)=>'<label><input type="checkbox" data-import-plate="'+i+'"'+(bookingImportSelection.has(bookingImportRowKey(row))?' checked':'')+'><span><strong>'+esc(row.file.name+(row.plate?' / プレート '+row.plate:''))+'</strong>'+(duplicatePrintFiles(bookingImportRows).has(row.attachmentId)?'<small class="import-duplicate-warning">同じ内容：'+esc(duplicatePrintFiles(bookingImportRows).get(row.attachmentId).name)+'</small>':'')+'<small>'+esc(row.seconds?durationLabel(Math.ceil(row.seconds/60)):'時間未取得')+' · '+esc(row.filamentUsage?filamentUsageLabel(row.filamentUsage)||'消費量未取得':'消費量未取得')+'</small></span></label>').join('');
- $$('[data-import-plate]').forEach(input=>input.onchange=()=>{const key=bookingImportRowKey(bookingImportRows[Number(input.dataset.importPlate)]);input.checked?bookingImportSelection.add(key):bookingImportSelection.delete(key);renderBookingImport();applyImportSelection()});
+ const duplicates=duplicatePrintFiles(bookingImportRows);
+ $('#bookingImportPlateChoices').innerHTML=bookingImportRows.map((row,i)=>'<label><input type="checkbox" data-import-plate="'+i+'"'+(duplicates.has(row.attachmentId)?' disabled':'')+(bookingImportSelection.has(bookingImportRowKey(row))?' checked':'')+'><span><strong>'+esc(row.file.name+(row.plate?' / プレート '+row.plate:''))+'</strong>'+(duplicates.has(row.attachmentId)?'<small class="import-duplicate-warning">集計から除外：'+esc(duplicates.get(row.attachmentId).name)+'と同じ内容'+'</small>':'')+'<small>'+esc(row.seconds?durationLabel(Math.ceil(row.seconds/60)):'時間未取得')+' · '+esc(row.filamentUsage?filamentUsageLabel(row.filamentUsage)||'消費量未取得':'消費量未取得')+'</small></span></label>').join('');
+ $$('[data-import-plate]').forEach(input=>input.onchange=()=>{const key=bookingImportRowKey(bookingImportRows[Number(input.dataset.importPlate)]);input.checked?bookingImportSelection.add(key):bookingImportSelection.delete(key);renderBookingImport();if(!bookingImportIssues.length)applyImportSelection()});
 }
 
 function printMetadataColorChoice(row){
@@ -34,7 +35,7 @@ function renderBookingImport(){
  $('#bookingImportApply').textContent=bookingImportIssues.length?'読み取り済みの'+selectedCount+'ファイルを反映':'選択した印刷データで再入力';
  $('#bookingImportPanel').hidden=!bookingImportRows.length;$('#bookingImportSingle').hidden=bookingImportRows.length!==1;$('#bookingImportPlates').hidden=bookingImportRows.length<2;$('#bookingImportPlateCount').textContent=bookingImportSelection.size+' / '+bookingImportRows.length+'件';
  let row;try{row=selectedPrintMetadata()}catch(error){$('#bookingImportStatus').textContent=error.message;$('#bookingImportSummary').textContent='合計を反映できません。対象プレートを確認してください。';$('#bookingImportApply').disabled=true;return}
- if(!row){$('#bookingImportSummary').innerHTML='<p>'+countLabel+'。対象のプレートを選択してください。</p>';$('#bookingImportApply').disabled=true;return}
+ if(!row){$('#bookingImportStatus').textContent='';$('#bookingImportSummary').innerHTML='<p>'+countLabel+'。対象のプレートを選択してください。</p>';$('#bookingImportApply').disabled=true;return}
  const seconds=row.seconds,exact=seconds?durationLabel(Math.floor(seconds/60))+(seconds%60?Math.round(seconds%60)+'秒':''):'';
  $('#bookingImportSummary').innerHTML='<p class="import-print-count">'+countLabel+' · 必要印刷回数 <strong>'+row.rows.length+'回</strong>（選択したプレートを各1回）</p><div class="import-metrics"><span>合計印刷時間<strong>'+esc(seconds?exact:'合計未確定')+'</strong><small>'+(seconds?(seconds%60?'予約は'+durationLabel(Math.ceil(seconds/60))+'（1分未満は切り上げ）':''):'時間未保存のプレートを含みます。印刷時間を手入力してください。')+'</small></span><span>推定消費量<strong>'+esc(filamentUsageLabel(row.filamentUsage)||'未取得')+'</strong><small>'+esc(row.missingUsage?'消費量未取得のプレートを含みます。一部の量は合計にしません。':'印刷完了時に実際の使用量を確認できます。')+'</small></span></div><details class="import-color-details"><summary>色・積層ピッチの詳細</summary><p>積層ピッチ：'+esc(row.layerHeight?row.layerHeight+' mm':'未取得・プレート間で異なります')+'</p><div class="import-colors">'+(row.filaments.length?row.filaments.map(f=>'<span><i style="background:'+f.color+'"></i>'+esc([f.type,f.color].filter(Boolean).join(' '))+'</span>').join(''):'カラー情報は取得できませんでした。')+'</div></details>';
  $('#bookingImportApply').disabled=false;$('#bookingImportStatus').textContent=bookingImportIssues.length?'読み取れないファイル '+bookingImportIssues.length+'件。合計は取得できた対象のみです。':'';
@@ -118,7 +119,7 @@ function renderDuplicateWarning(duplicates){
  warning.append(button);
 }
 // The native input receives the trusted click directly (including mobile browsers).
-$('#bookingImportSource').onchange=()=>{const row=bookingImportRows[Number($('#bookingImportSource').value)];bookingImportSelection=new Set(row?[bookingImportRowKey(row)]:[]);renderImportPlateChoices();renderBookingImport();applyImportSelection()};
+$('#bookingImportSource').onchange=()=>{const row=bookingImportRows[Number($('#bookingImportSource').value)];bookingImportSelection=new Set(row?[bookingImportRowKey(row)]:[]);renderImportPlateChoices();renderBookingImport();if(!bookingImportIssues.length)applyImportSelection()};
 $('#bookingImportApply').onclick=()=>applyBookingImport();
 const importOriginalOpenBooking=openBooking;openBooking=function(id){resetBookingImport();importOriginalOpenBooking(id);$('#bookingImportReadSaved').hidden=!bookingAttachments.some(f=>/\.(3mf|gcode)$/i.test(f.name));if(bookingAttachments.some(f=>/\.gcode\.3mf$/i.test(f.name)&&!bookingUsageMetadata?.plates?.some(p=>p.attachmentId===f.id&&p.fingerprint)))void inspectBookingFiles(false,true)};
 $('#bookingDialog').addEventListener('close',()=>{if(!$('#bookingDialog').open)resetBookingImport()});
@@ -127,8 +128,8 @@ const importOriginalBookingSubmit=$('#bookingForm').onsubmit;$('#bookingForm').o
 
 $('#bookingImportPick').ondragover=event=>{event.preventDefault();$('#bookingImportPick').classList.add('is-drag-over')};$('#bookingImportPick').ondragleave=()=>$('#bookingImportPick').classList.remove('is-drag-over');$('#bookingImportPick').ondrop=event=>{event.preventDefault();$('#bookingImportPick').classList.remove('is-drag-over');stageBookingFiles(event.dataTransfer.files)};
 
-$('#bookingImportAll').onclick=()=>{bookingImportSelection=new Set(bookingImportRows.map(bookingImportRowKey));renderImportPlateChoices();renderBookingImport();applyImportSelection()};
-$('#bookingImportClear').onclick=()=>{bookingImportSelection.clear();renderImportPlateChoices();renderBookingImport();applyImportSelection()};
+$('#bookingImportAll').onclick=()=>{const duplicates=duplicatePrintFiles(bookingImportRows);bookingImportSelection=new Set(bookingImportRows.filter(row=>!duplicates.has(row.attachmentId)).map(bookingImportRowKey));renderImportPlateChoices();renderBookingImport();if(!bookingImportIssues.length)applyImportSelection()};
+$('#bookingImportClear').onclick=()=>{bookingImportSelection.clear();renderImportPlateChoices();renderBookingImport();if(!bookingImportIssues.length)applyImportSelection()};
 $('#bookingImportReadSaved').onclick=()=>inspectBookingFiles(false,true);
 
 function applyImportSelection(){if(bookingImportSelection.size)applyBookingImport();else{setBookingFilamentUsage(null);clearImportedDuration();$('#bookingImportStatus').textContent='自動入力の対象を解除しました。時間・希望色は手動で変更できます。';$('#bookingForm').dispatchEvent(new Event('input',{bubbles:true}))}}
