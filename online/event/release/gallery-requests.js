@@ -72,6 +72,13 @@ export function startDirectGalleryReads(config, token, workerReady) {
       signal.throwIfAborted();
       return path==='session' ? eventSession(true,signal) : eventRequest('/'+path,{signal});
     }
+    if (response.status===401 && !token.startsWith('guest:')) {
+      // The direct read captured a token before the service worker became ready.
+      // Let the worker ask this page for its current session once.
+      await workerReady;
+      signal.throwIfAborted();
+      return path==='session' ? eventSession(true,signal) : eventRequest('/'+path,{signal});
+    }
     if(!response.ok){
       const data=await response.json().catch(()=>null);
       throw Object.assign(Error(data?.error||'イベントに接続できませんでした。'),{status:response.status});

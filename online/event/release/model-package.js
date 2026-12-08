@@ -139,12 +139,17 @@ async function inspectModel(i, binary = null) {
 function resolveModelFile(model, uri) {
   const path = safeModelPath(uri, true);
   const directory = model.root.slice(0, model.root.lastIndexOf("/") + 1);
-  const relative = model.files.find(file => file.name === directory + path);
-  if (relative) return relative;
-  const exact = directory && model.files.find(file => file.name === path);
-  if (exact) return exact;
+  // Resolve within the model directory first, including Unicode-equivalent names.
+  for (const candidate of new Set([directory + path, path])) {
+    const exact = model.files.find(file => file.name === candidate);
+    if (exact) return exact;
+    const name = candidate.normalize("NFC");
+    const equivalent = model.files.filter(file => file.name.normalize("NFC") === name);
+    if (equivalent.length === 1) return equivalent[0];
+    if (equivalent.length > 1) throw Error("モデルの参照先を特定できません。同じ名前のファイルを確認してください。");
+  }
   const basename = path.split("/").pop();
-  const matches = model.files.filter(file => file.name.split("/").pop() === basename);
+  const matches = model.files.filter(file => file.name.split("/").pop().normalize("NFC") === basename.normalize("NFC"));
   if (matches.length === 1) return matches[0];
   throw Error("モデルに必要な「" + basename + "」も一緒に選んでください。");
 }

@@ -3,8 +3,8 @@ const supported=new Set(['image/jpeg','image/png','image/webp']);
 
 export function validEntryPhotoFile(file){
   if(!file||!file.size||file.size>maxBytes)return false;
-  return supported.has(file.type) ||
-    ((!file.type||file.type==='application/octet-stream'||file.type==='image/jpg') &&
+  return supported.has(file.type) || ['image/x-png','image/pjpeg','image/jpg'].includes(file.type) ||
+    ((!file.type||file.type==='application/octet-stream') &&
      /\.(jpe?g|png|webp)$/i.test(file.name||''));
 }
 
