@@ -101,7 +101,7 @@ async function start(){
     const token=await authorize();
     return token ? startDirectGalleryReads(config,token,workerReady) : null;
   });
-  const gallery=parsed.then(()=>import('./gallery.js'));
+  const gallery=parsed.then(()=>import(__EVENT_GALLERY_URL__));
   const reads=Promise.resolve(directReads).then(result=>result||workerReady.then(()=>startGalleryReads()));
   const [,{startGallery},initialReads]=await Promise.all([workerReady,gallery,reads]);
   await startGallery(initialReads,invite);

@@ -50,7 +50,10 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const editAccess=await build({entryPoints:[fileURLToPath(new URL('edit-access.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const stl=await build({entryPoints:[fileURLToPath(new URL('stl.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});
-  const boot=await build({entryPoints:[fileURLToPath(new URL('./bootstrap.mjs',import.meta.url))],external:['./gallery.js','./auth-client.js','./install.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config)}});
+  const galleryVersion=createHash('sha256').update(gallery.outputFiles[0].contents).digest('hex').slice(0,16);
+  const galleryURL='./gallery.js?v='+galleryVersion;
+  const boot=await build({entryPoints:[fileURLToPath(new URL('./bootstrap.mjs',import.meta.url))],external:[galleryURL,'./auth-client.js','./install.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config),__EVENT_GALLERY_URL__:JSON.stringify(galleryURL)}});
+  const bootVersion=createHash('sha256').update(boot.outputFiles[0].contents).digest('hex').slice(0,16);
   const worker=readFileSync(new URL('./event-worker.js',import.meta.url),'utf8').replace('__EVENT_CONFIG__',JSON.stringify(config));
   const policy="default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' "+config.url+" blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'";
   const html=readFileSync(new URL('index.html',source),'utf8')
@@ -67,7 +70,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     .replace('<div id="gallery-error"', loading+'<div id="gallery-error"')
     .replaceAll(' data-open-submission>', ' data-open-submission hidden disabled>')
     .replace('<script type="module" src="bootstrap.js"></script>','')
-    .replace('<link rel="stylesheet"', '<link rel="preconnect" href="'+new URL(config.url).origin+'" crossorigin><script type="module" async src="bootstrap.js"></script><link rel="modulepreload" href="gallery.js"><link rel="stylesheet"');
+    .replace('<link rel="stylesheet"', '<link rel="preconnect" href="'+new URL(config.url).origin+'" crossorigin><script type="module" async src="bootstrap.js?v='+bootVersion+'"></script><link rel="modulepreload" href="'+galleryURL+'"><link rel="stylesheet"');
   // Publish the release layout immediately; keep the authenticated form available for commissioning.
   const preview=html.slice(0,html.indexOf('<dialog id="work-detail"'))
     .replace('src="bootstrap.js"','src="announcement.js"')
