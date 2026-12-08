@@ -79,6 +79,20 @@ for(let batch=1;batch<=2;batch++){
  if(batch===2)assert.ok(data.until>Date.now()+18000);
 }
 assert.equal((await request('/works/entry/reactions','POST',{type:'like'},false)).status,429);
+assert.equal((await request('/admin/reaction-invite','POST',{},false)).status,403);
+const {token}=await (await request('/admin/reaction-invite','POST',{})).json();
+assert.equal((await (await request('/admin/reaction-invite','POST',{})).json()).token,token);
+for(const invalid of [null,'',crypto.randomUUID()]){
+  assert.equal((await request('/reaction-invite','POST',{token:invalid},false)).status,403);
+  assert.equal((await request('/works/entry/reactions','POST',{type:'like',invite:invalid},false)).status,403);
+}
+assert.equal((await request('/reaction-invite','POST',{token},false)).status,200);
+for(let i=0;i<16;i++){
+  const result=await request('/works/entry/reactions','POST',{type:'like',invite:token},false);
+  assert.equal(result.status,200);
+  assert.deepEqual(await result.json(),{counts:{like:i+3},batch:0,until:0});
+}
+assert.equal((await request('/works/entry/reactions','POST',{type:'like'},false)).status,429);
 const account={email:'member@test.example',action:'post',allowed:false};
 assert.equal((await request('/admin/edit-access/accounts','PUT',account)).status,200);
 assert.equal((await session()).canSubmit,false);

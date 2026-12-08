@@ -50,7 +50,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const editAccess=await build({entryPoints:[fileURLToPath(new URL('edit-access.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const stl=await build({entryPoints:[fileURLToPath(new URL('stl.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});
-  const boot=await build({entryPoints:[fileURLToPath(new URL('./bootstrap.mjs',import.meta.url))],external:['./gallery.js','./auth-client.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config)}});
+  const boot=await build({entryPoints:[fileURLToPath(new URL('./bootstrap.mjs',import.meta.url))],external:['./gallery.js','./auth-client.js','./install.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config)}});
   const worker=readFileSync(new URL('./event-worker.js',import.meta.url),'utf8').replace('__EVENT_CONFIG__',JSON.stringify(config));
   const policy="default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' "+config.url+" blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'";
   const html=readFileSync(new URL('index.html',source),'utf8')
@@ -77,11 +77,19 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     .replace('id="post-button">','id="post-button" disabled>')
     .replace('<fieldset id="entry-fields">','<p class="form-intro">受付開始前のため、現在は入力項目を確認できます。</p><fieldset id="entry-fields" disabled>')
     +'</body></html>';
+  const invitePage=liveHtml
+    .replace('<title>SPOOL｜イベント</title>','<title>SPOOL｜イベント（リアクション無制限）</title>')
+    .replace('<h2 id="works-heading">','<small>限定ページ · リアクション無制限</small><h2 id="works-heading">')
+    .replace('<meta charset="utf-8">','<meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">')
+    .replace('<script type="module" src="./install.js"></script>','')
+    .replace(/(<body[^>]*>)/,'$1<p id="invite-gate" role="status">限定リンクを確認しています…</p><template id="invite-content">')
+    .replace('</body>','</template></body>');
   for(const parent of outputs){
     const dir=path.join(parent,'event');
-    checkDirectory(dir,[...assets,'edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','announcement.js']);
+    checkDirectory(dir,[...assets,'edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
     mkdirSync(path.join(dir,'assets'),{recursive:true});
     for(const asset of assets)writeFileSync(path.join(dir,asset),asset==='prototype.css'?css:asset==='stl.js'?stl.outputFiles[0].contents:readFileSync(new URL(asset,source)));
+    writeFileSync(path.join(dir,'reaction-invite.html'),invitePage);
     writeFileSync(path.join(dir,'submissions.html'),liveHtml);
     writeFileSync(path.join(dir,'announcement.js'),readFileSync(new URL('./announcement.js',import.meta.url)));
     writeFileSync(path.join(dir,'index.html'),submissionsOpen?liveHtml:preview);

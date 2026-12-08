@@ -29,6 +29,7 @@ const bucket={
     documents.set(key,record);return record;
   }
 };
+let inviteUrl;
 let passwordSave, permissionSave, rejectLargeSubmission=false;
 let pendingGuestReads;
 let currentAccount="mock-user";
@@ -1059,6 +1060,9 @@ try{
     if(tab==='content'){
       const rules=page.locator('#operations-form');
       await rules.locator('..').locator('summary').click();
+      await rules.locator('#get-reaction-invite').click();
+      await rules.locator('#reaction-invite-url:visible').waitFor();
+      inviteUrl=await rules.locator('#reaction-invite-url').inputValue();
       const winner=rules.locator('.winner-fields select').first();
       await winner.selectOption(workId);
       await rules.getByRole('button',{name:'設定を保存'}).click();
@@ -1612,6 +1616,29 @@ try{
   assert.ok(await page.locator('[data-media=real]').isHidden());
   assert.ok(await page.locator('[data-media=image]').isVisible());
   assert.deepEqual(errors,[]);
+  const invited=await browser.newPage();
+  try{
+    const invalid=new URL(inviteUrl);
+    invalid.hash=crypto.randomUUID();
+    await invited.goto(invalid.href);
+    await invited.locator('#invite-gate').filter({hasText:'URLを確認'}).waitFor();
+    assert.equal(await invited.locator('#works').count(),0);
+    await invited.goto(inviteUrl.split('#')[0]);
+    await invited.reload();
+    await invited.locator('#invite-gate').filter({hasText:'URLを確認'}).waitFor();
+    await invited.goto('about:blank');
+    await invited.goto(inviteUrl);
+    await galleryReady(invited);
+    await invited.locator('.work-card').first().click();
+    const button=invited.locator('#detail-reactions button[data-reaction-work]').first();
+    await button.waitFor();
+    const before=Number(await button.locator('.reaction-count').innerText());
+    await button.evaluate(b=>{for(let i=0;i<16;i++)b.click()});
+    await invited.waitForFunction(before=>Number(document.querySelector('#detail-reactions button .reaction-count').textContent)===before+16,before);
+    await invited.waitForFunction(()=>!document.querySelector('#detail-reactions button').disabled);
+    const work=await button.getAttribute('data-reaction-work'),type=await button.getAttribute('data-reaction');
+    await invited.waitForFunction(async({work,type,before})=>(await (await fetch('/api/reactions')).json()).counts[work]?.[type]===before+16,{work,type,before});
+  }finally{await invited.close()}
   for(const touch of [false,true]){
     const logoPage=await browser.newPage({hasTouch:touch,viewport:{width:touch?390:1280,height:820}});
     try{

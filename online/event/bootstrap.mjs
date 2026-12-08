@@ -66,7 +66,18 @@ async function controlWorker(workerURL){
 async function start(){
   if(!('serviceWorker' in navigator))throw Error('このブラウザーでは作品ページを開けません。');
   const workerURL=new URL('./event-worker.js',location.href).href;
-  const member=eventMember();
+  const privateVisit=location.pathname.endsWith('/reaction-invite.html');
+  const invite=privateVisit ? location.hash.slice(1) : null;
+  if(privateVisit){
+    window.addEventListener('hashchange',()=>{
+      const fragment=location.hash.slice(1);
+      if(fragment===invite)return;
+      if(/^[a-f0-9-]{36}$/.test(fragment) || !invite)location.reload();
+      else if(document.querySelector('#works'))history.replaceState(history.state,'','#'+invite);
+    });
+    if(!/^[a-f0-9-]{36}$/.test(invite))throw Error('限定ページのURLを確認してください。');
+  }
+  const member=privateVisit ? null : eventMember();
   const directGuestToken=member?null:guestToken();
   const authorization=prepareAuthorization(member,directGuestToken);
   navigator.serviceWorker.addEventListener('message',async event=>{
@@ -78,6 +89,14 @@ async function start(){
   });
   // Metadata can travel while the first visit installs the media worker.
   const workerReady=Promise.all([authorization,controlWorker(workerURL)]);
+  if(privateVisit){
+    await workerReady;
+    const response=await fetch('/api/reaction-invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:invite})});
+    if(!response.ok || (await response.json()).valid!==true)throw Error(response.status===403?'限定ページのURLを確認してください。':'限定リンクを確認できませんでした。もう一度お試しください。');
+    await parsed;
+    document.body.replaceChildren(document.querySelector('#invite-content').content);
+    await import('./install.js');
+  }
   const directReads=directGuestToken ? startDirectGalleryReads(config,directGuestToken,workerReady) : authorization.then(async authorize=>{
     const token=await authorize();
     return token ? startDirectGalleryReads(config,token,workerReady) : null;
@@ -85,10 +104,12 @@ async function start(){
   const gallery=parsed.then(()=>import('./gallery.js'));
   const reads=Promise.resolve(directReads).then(result=>result||workerReady.then(()=>startGalleryReads()));
   const [,{startGallery},initialReads]=await Promise.all([workerReady,gallery,reads]);
-  await startGallery(initialReads);
+  await startGallery(initialReads,invite);
 }
 start().catch(async error=>{
   await parsed;
+  const gate=document.querySelector('#invite-gate');
+  if(gate){gate.textContent=error.message;return}
   const unsupported=!('serviceWorker' in navigator);
   document.querySelector('#event-loading span').textContent=unsupported
     ? error.message

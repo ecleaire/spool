@@ -36,3 +36,9 @@ Storage の S3 署名、読み書き、分割アップロードの確認には�
 ```sh
 deno run --config deno.json --allow-net=127.0.0.1 --allow-env --allow-read ../../../tests/online/event-storage.deno.ts
 ```
+
+### リアクション無制限の限定リンク
+
+GitHub Pages と Supabase Edge Function `spool-events` の両方に反映後、Administrator がイベント管理画面の「応募受付・リアクション・受賞作品」で「リアクション無制限の共有リンクを表示」を押すと、共有用の URL が表示されます。リンク全体をコピーしてください。再表示しても同じ URL です。
+
+リンクを受け取った人はゲストとして参加します。専用ページのリアクションは通常ページと同じ作品の件数に加算され、通常ページでの連打回数やクールタイムには影響しません。

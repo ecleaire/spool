@@ -28,6 +28,20 @@ export function editOperations(session,awards,works,onSaved){
   }
   const status=form.querySelector('[role=status]');
   status.textContent='';
+  const inviteField=form.querySelector('#reaction-invite-url');
+  inviteField.hidden=true;
+  inviteField.value='';
+  form.querySelector('#get-reaction-invite').onclick=async()=>{
+    try{
+      const {token}=await eventRequest('/admin/reaction-invite',{method:'POST'});
+      const url=new URL('./reaction-invite.html',location.href);
+      url.hash=token;
+      inviteField.value=url.href;
+      inviteField.hidden=false;
+      inviteField.focus();
+      inviteField.select();
+    }catch(error){status.textContent=error.message}
+  };
   form.onsubmit=async event=>{
     event.preventDefault();
     const body={open:fields.open.checked,startsAt:fields.startsAt.value?new Date(fields.startsAt.value).getTime():null,closesAt:fields.closesAt.value?new Date(fields.closesAt.value).getTime():null,
