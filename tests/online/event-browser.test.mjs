@@ -394,11 +394,16 @@ try{
   assert.deepEqual(await page.locator('#entry-fields .entry-section').first().locator('input, textarea').evaluateAll(fields=>fields.map(field=>field.name)),['title','author','comment']);
   await page.locator('#post-button').click();
   const missing=page.locator('#entry-field-issues');
-  assert.match(await missing.innerText(),/作品名と作品への一言/);
+  assert.equal(await missing.locator("button").count(),4);
   assert.match(await missing.innerText(),/モデル本体/);
   assert.match(await missing.innerText(),/実物写真かモデル画像/);
   assert.equal(await page.evaluate(()=>document.activeElement.id),'work-title');
+  await missing.getByRole('button',{name:'作品への一言を入力してください。'}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'work-comment');
+  await missing.getByRole('button',{name:/モデル本体/}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'model-files');
   await page.locator('#work-title').fill('入力案内の確認');
+  assert.equal(await missing.locator("button").count(),3);
   await page.locator('#work-comment').fill('3Dモデルが未選択');
   await page.locator('#post-button').click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'model-files');
@@ -407,6 +412,13 @@ try{
   const desktopSize=page.viewportSize();
   const settings=page.locator('#entry-settings');
   await settings.locator('summary').click();
+  await page.locator('#background-hex').fill('xyz');
+  await settings.locator('summary').click();
+  await missing.getByRole('button',{name:/6桁の16進数/}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'background-hex');
+  assert.ok(await settings.evaluate(el=>el.open));
+  await page.locator('#background-hex').fill('#edf1e7');
+  await missing.getByRole('button',{name:/6桁の16進数/}).waitFor({state:'detached'});
   for(const width of [320,390,768,desktopSize.width]){
     await page.setViewportSize({width,height:desktopSize.height});
     const uploads=await page.locator('#submission .upload-grid').evaluate(grid=>{
@@ -486,6 +498,11 @@ try{
   await page.locator('#entry-model-error').waitFor();
   assert.match(await modelInput.evaluate(input=>input.validationMessage),/empty\.bin.*空/);
   assert.equal(await page.locator('#work-title').inputValue(),'STL test');
+  await modelInput.setInputFiles({name:'resource.gltf',mimeType:'model/gltf+json',buffer:Buffer.from(JSON.stringify({asset:{version:'2.0'},buffers:[{uri:'mesh.bin',byteLength:4}]}))});
+  await page.locator('#entry-model-error').filter({hasText:'mesh.bin'}).waitFor();
+  await page.locator('#post-button').click();
+  await missing.getByRole('button',{name:/mesh.bin/}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'model-files');
   const upright=triangle.replace('vertex 0 0 0','vertex 260 380 10').replace('vertex 1 0 0','vertex 262 380 10').replace('vertex 0 1 0','vertex 260 380 20');
   await modelInput.setInputFiles({name:'first.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
   await preview.waitFor({state:'visible'});

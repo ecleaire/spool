@@ -137,7 +137,8 @@ function renderChecks(focusFirst=false){
     const selected=editAssetLoad ? [] : files();
     if(!editAssetLoad && (selected.length || work)){
       checkModelSelection(selected);
-      modelReady=true;
+      message=entryModelIssue;
+      modelReady=!message;
     }
   }catch(error){message=error.message}
   modelInput.setCustomValidity(message);
@@ -152,36 +153,52 @@ function renderChecks(focusFirst=false){
   const missingText=[!title && "作品名",!i.elements.comment.value.trim() && "作品への一言"].filter(Boolean);
   const photoProblems=[];
   for(const [invalid,id,label] of [[realInvalid,"real-photo","実物写真"],[modelInvalid,"model-photo","モデル画像"]]){
-    if(invalid)photoProblems.push(label+"："+(document.getElementById(id).validationMessage || "JPEG・PNG・WebPの10MB以内の画像を選んでください。"));
+    if(invalid)photoProblems.push([id,label+"："+(document.getElementById(id).validationMessage || "JPEG・PNG・WebPの10MB以内の画像を選んでください。")]);
   }
-  if(!real && !image)photoProblems.push("実物写真かモデル画像を1枚選んでください。モデル画像は3Dプレビューでも撮影できます。");
+  if(!real && !image)photoProblems.push(["real-photo","実物写真かモデル画像を1枚選んでください。モデル画像は3Dプレビューでも撮影できます。"]);
   const checks=[
     {text:"作品名・作品への一言",reason:missingText.join("と")+"を入力してください。",ok:!!title&&!!i.elements.comment.value.trim(),target:title?"work-comment":"work-title"},
     {text:"3Dモデルの選択・容量",reason:message || "GLB・glTF・STLのモデル本体を選んでください。",ok:modelReady,target:"model-files"},
-    {text:"実物写真またはモデル画像",reason:photoProblems.join(" "),ok:!!(real||image)&&!realInvalid&&!modelInvalid,target:photoTarget}
+    {text:"実物写真またはモデル画像",reason:photoProblems.map(([,reason])=>reason).join(" "),ok:!!(real||image)&&!realInvalid&&!modelInvalid,target:photoTarget}
   ];
   const invalidChecks=checks.filter(check=>!check.ok);
   const invalidSettings=[...i.querySelectorAll("#entry-settings input:invalid")];
   const firstInvalid=invalidChecks[0]?.target || invalidSettings[0]?.id;
   if(focusFirst && firstInvalid)s.open=true;
   if(showMissing){
-    const issues=invalidChecks.map(check=>check.reason);
+    const issues=[];
+    if(!title)issues.push(["work-title","作品名を入力してください。"]);
+    if(!i.elements.comment.value.trim())issues.push(["work-comment","作品への一言を入力してください。"]);
+    if(!modelReady)issues.push(["model-files",checks[1].reason]);
+    issues.push(...photoProblems);
     for(const field of invalidSettings){
       const label=field.labels?.[0]?.textContent.trim() || "入力値";
-      issues.push("詳細設定の"+label+"："+field.validationMessage);
+      const hint=field.id==="background-hex"?"#EDF1E7 のように6桁の16進数で入力してください。":"0〜255の整数を入力してください。";
+      issues.push([field.id,"背景色（"+label+"）："+hint]);
     }
-    const notice=C("#entry-field-issues");
-    const message=issues.join("\n");
-    if(notice.textContent!==message)notice.textContent=message;
-    notice.hidden=!message;
+    const notice=C("#entry-field-issues"),list=notice.querySelector("ul");
+    const signature=JSON.stringify(issues);
+    if(list.dataset.issues!==signature){
+      list.dataset.issues=signature;
+      list.replaceChildren(...issues.map(([id,text])=>{
+        const item=document.createElement("li"),jump=document.createElement("button");
+        jump.type="button";
+        jump.textContent=text;
+        jump.addEventListener("click",()=>focusField(id));
+        item.append(jump);
+        return item;
+      }));
+      C("#entry-issue-count").textContent=issues.length?"要確認 "+issues.length+"件 · 選ぶと入力欄に移動します":"";
+    }
+    notice.hidden=!issues.length;
     if(!real && !image){
       entryImageError.textContent="実物写真かモデル画像を選ぶか、3Dプレビューで撮影してください。";
       entryImageError.hidden=false;
     }
   }
   const ready=checks.filter(check=>check.ok).length;
-  s.dataset.complete=String(ready===checks.length);
-  r.textContent="投稿前チェック "+ready+"/"+checks.length;
+  s.dataset.complete=String(!firstInvalid);
+  r.textContent="投稿前チェック "+ready+"/"+checks.length+(invalidSettings.length?" · 詳細設定を確認":"");
   a.replaceChildren(...checks.map(check=>{
     const item=document.createElement("li"),button=document.createElement("button");
     button.type="button";
@@ -191,7 +208,7 @@ function renderChecks(focusFirst=false){
     item.append(button);
     return item;
   }));
-  s.dataset.ready=String(ready===checks.length);
+  s.dataset.ready=String(!firstInvalid);
   if(focusFirst && firstInvalid)focusField(firstInvalid);
   return !firstInvalid;
 }
@@ -500,7 +517,9 @@ function gs(i){if(i.id==="model-files")forgetModelSnapshot();i.id==="model-files
 `:"\u9078\u629E\u6E08\u307F\uFF1A")+t.map(a=>a.name).join(`
 `):"",document.querySelector('[data-clear="'+i.id+'"]').hidden=!t.length,i.setCustomValidity(""),e&&Ye&&ul();if(e)updateEntryMetadata();
 if(!e&&t[0]&&!validEntryPhotoFile(t[0])){
-  const message="JPEG・PNG・WebPの画像を10MB以内で選んでください。";
+  const file=t[0];
+  const issue=!file.size?"空のファイルです。画像を選び直してください。":file.size>10*1024*1024?"10MBを超えています。画像を縮小して選び直してください。":"JPEG・PNG・WebPの画像を選んでください。";
+  const message=file.name+"："+issue;
   s.textContent=message;i.setCustomValidity(message);
 }}Object.keys(Fa).forEach(i=>{let e=document.getElementById(i),t=e.closest(".file-drop");e.addEventListener("change",()=>gs(e)),t.addEventListener("dragover",n=>{n.preventDefault(),xs||t.classList.add("is-over")}),t.addEventListener("dragleave",()=>t.classList.remove("is-over")),t.addEventListener("drop",n=>{if(n.preventDefault(),t.classList.remove("is-over"),xs)return;let s=[...n.dataTransfer.files];if(!s.length)return;if(!e.multiple&&s.length>1){Xt("\u5199\u771F\u306F1\u679A\u305A\u3064\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002");return}let r=new DataTransfer;s.forEach(a=>r.items.add(a)),e.files=r.files,e.dispatchEvent(new Event("change",{bubbles:!0}))})});dn("[data-clear]").forEach(i=>i.addEventListener("click",()=>{let e=document.getElementById(i.dataset.clear);e.value="",e.dispatchEvent(new Event("change",{bubbles:!0}))}));const preparedPhotos=new WeakMap();
 const preparedThumbnails=new WeakMap();
@@ -904,16 +923,18 @@ async function showModelPhotoPreview(viewer,revision){
     if(revision===xi)C("#model-feedback").textContent="自動撮影できませんでした。モデル画像を選ぶか、撮影をお試しください。";
   }
 }
+let entryModelIssue="";
 let previewPending=false;
 function syncEntrySubmit(){
   C("#post-button").disabled=Boolean(xs || editAssetLoad || previewPending);
 }
 function invalidateEntryPreview(){
+  entryModelIssue="";
   xi++;
   previewPending=false;
   syncEntrySubmit();
 }
-async function Yu(){let i=++xi;previewPending=true;syncEntrySubmit();Wt=bt?.getView()||Wt,bt?.dispose(),bt=null,C("#preview-status").textContent="\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026",C("#preview-model").disabled=!0;try{let e=await fm(C("#preview-model-select").value);if(i!==xi)return;let t=C("#preview-model-select").value;um(C("#preview-model-select"),e,ll(e).includes(t)?t:e.root),C("#preview-model-select-label").hidden=ll(e).length<2;updateEntryMetadata();let n=C("#preview-model-select").value,viewer=await loadViewer(),s=await viewer.parseModel({...e,root:n});if(i!==xi){s.dispose();return}C("#submission-viewer").hidden=!1,C("#preview-tools").hidden=!1,bt=viewer.renderModel(C("#submission-viewer"),s,nm(),Wt,{contactShadow:true,shadowStrength:C("#entry-shadow").value,gestureHint:true}),renderedEntry={files:e.files,root:n,viewer:bt},C("#preview-status").textContent="モデル画像を準備中…";await showModelPhotoPreview(bt,i);if(i===xi)C("#preview-status").textContent=""}catch(e){i===xi&&(C("#preview-status").textContent=e.message,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0)}finally{if(i===xi){previewPending=false;syncEntrySubmit();C("#preview-model").disabled=false}pm.update()}}C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
+async function Yu(){let i=++xi;entryModelIssue="";previewPending=true;syncEntrySubmit();Wt=bt?.getView()||Wt,bt?.dispose(),bt=null,C("#preview-status").textContent="\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026",C("#preview-model").disabled=!0;try{let e=await fm(C("#preview-model-select").value);if(i!==xi)return;let t=C("#preview-model-select").value;um(C("#preview-model-select"),e,ll(e).includes(t)?t:e.root),C("#preview-model-select-label").hidden=ll(e).length<2;updateEntryMetadata();let n=C("#preview-model-select").value,viewer=await loadViewer(),s=await viewer.parseModel({...e,root:n});if(i!==xi){s.dispose();return}C("#submission-viewer").hidden=!1,C("#preview-tools").hidden=!1,bt=viewer.renderModel(C("#submission-viewer"),s,nm(),Wt,{contactShadow:true,shadowStrength:C("#entry-shadow").value,gestureHint:true}),renderedEntry={files:e.files,root:n,viewer:bt},C("#preview-status").textContent="モデル画像を準備中…";await showModelPhotoPreview(bt,i);if(i===xi)C("#preview-status").textContent=""}catch(e){if(i===xi && e.code==="missing-model-resource")entryModelIssue=e.message;i===xi&&(C("#preview-status").textContent=e.message,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0)}finally{if(i===xi){previewPending=false;syncEntrySubmit();C("#preview-model").disabled=false}pm.update()}}C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
   if (C("#model-files").files.length) void Yu();
 });
 C("#work-visibility").addEventListener("click",async event=>{

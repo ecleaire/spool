@@ -1106,6 +1106,7 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 
 .prototype-brand { touch-action: manipulation; }
 
-#entry-field-issues { white-space: pre-line; }
+#entry-field-issues ul { margin: .3em 0 0; padding-inline-start: 1.25em; }
+#entry-field-issues button { color: inherit; font: inherit; background: transparent; border: 0; padding: .35em 0; text-align: start; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
 
 .prototype #detail-reactions .reaction-status:not(:empty) { display: block; grid-column: 1 / -1; }

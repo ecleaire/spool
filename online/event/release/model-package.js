@@ -151,7 +151,7 @@ function resolveModelFile(model, uri) {
   const basename = path.split("/").pop();
   const matches = model.files.filter(file => file.name.split("/").pop().normalize("NFC") === basename.normalize("NFC"));
   if (matches.length === 1) return matches[0];
-  throw Error("モデルに必要な「" + basename + "」も一緒に選んでください。");
+  throw Object.assign(Error("モデルに必要な「" + basename + "」も一緒に選んでください。"),{code:"missing-model-resource"});
 }
 const defaultBackground = "#edf1e7";
 function normalizeBackground(i) {
