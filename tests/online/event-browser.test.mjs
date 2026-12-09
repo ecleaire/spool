@@ -34,7 +34,7 @@ let passwordSave, permissionSave, rejectLargeSubmission=false;
 let pendingGuestReads;
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
-let failViewerOnce=false, heldVisibility, heldEditPhoto, heldCover;
+let failViewerOnce=false, heldVisibility, heldCover;
 let failMemberSessionOnce=false,failGuestWorksOnce=false;
 let stalledModelRoute, stalledModelResponse;
 let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldReactionRead, demosEnabled=false;
@@ -70,7 +70,6 @@ const server=http.createServer(async(req,res)=>{
         return;
       }
       if(route===unavailableRoute){res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({error:'一時的な接続エラー'}));return;}
-      if(heldEditPhoto && route.endsWith('/real') && req.method==='GET'){await heldEditPhoto;heldEditPhoto=null;res.writeHead(503).end();return}
       if(route===heldCover?.path && req.method==='GET')await heldCover.promise;
       if(failPhoto && (route.endsWith('/image') || (failPhoto==='all' && /\/(real|thumb)$/.test(route)))){res.writeHead(503).end();return;}
       if(req.method==='PUT' && route.endsWith('/visibility') && heldVisibility)await heldVisibility;
@@ -1161,14 +1160,25 @@ try{
   assert.ok(await metadata.isHidden());
   await managementToggle.press('Enter');
   assert.equal(await page.locator('#detail-date').innerText(),createdAt);
-  let releasePhoto;
-  heldEditPhoto=new Promise(resolve=>{releasePhoto=resolve});
+  // Fail this edit read even if the browser already cached the gallery photo.
+  await page.evaluate(id=>{
+    const originalFetch=window.fetch;
+    const gate=new Promise(resolve=>{window.releaseEditPhoto=resolve});
+    window.fetch=async(input, options)=>{
+      if(options?.signal && new URL(input,location.href).pathname==='/api/files/'+id+'/real'){
+        window.fetch=originalFetch;
+        await gate;
+        return new Response(null,{status:503});
+      }
+      return originalFetch.call(window,input,options);
+    };
+  },workId);
   try{
     await page.locator('#edit-work').click();
     await page.locator('#submission[open]').waitFor();
     await page.locator('#work-comment').fill('読み込み中に入力');
     assert.ok(await page.locator('#post-button').isDisabled());
-  }finally{releasePhoto()}
+  }finally{await page.evaluate(()=>window.releaseEditPhoto())}
   const retryAssets=page.locator('#edit-assets-loading button');
   await retryAssets.waitFor();
   assert.ok(await page.locator('#post-button').isDisabled());
