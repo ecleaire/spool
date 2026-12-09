@@ -37,7 +37,7 @@ let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility, heldCover;
 let failMemberSessionOnce=false,failGuestWorksOnce=false;
 let stalledModelRoute, stalledModelResponse;
-let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldReactionRead, demosEnabled=false;
+let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldGuestSession, heldReactionRead, demosEnabled=false;
 const heldSubmission=new Promise(resolve=>{resumeSubmission=resolve});
 const slowReaction=new Promise(resolve=>{resumeReactions=resolve});
 const server=http.createServer(async(req,res)=>{
@@ -52,6 +52,7 @@ const server=http.createServer(async(req,res)=>{
         if(pendingGuestReads.routes.size===3)pendingGuestReads.release();
         await pendingGuestReads.ready;
       }
+      if(guest && route==='/api/session' && heldGuestSession)await heldGuestSession;
       if(req.method==='GET' && route==='/api/reactions' && heldReactionRead)await heldReactionRead;
       if(guest && route==='/api/works' && failGuestWorksOnce){
         failGuestWorksOnce=false;
@@ -757,21 +758,21 @@ try{
 
   const retryModel=page.getByRole('button',{name:'3Dモデルを再読み込み'});
   await realCover.evaluate(image=>image.decode());
-  const modelReadsBeforeOpen=seen.filter(path=>path.startsWith('/api/files/'+workId+'/model-') || path==='/api/works/'+workId+'/model').length;
-  let releaseDetailPhoto;
-  heldCover={path:'/api/files/'+workId+'/real',promise:new Promise(resolve=>{releaseDetailPhoto=resolve})};
-  try{
-    await page.locator('.work-card').filter({hasText:'STL test'}).click();
-    await page.locator('#detail-photo-poster').waitFor({state:'visible'});
-    assert.equal(await page.locator('[data-media=real]').getAttribute('aria-pressed'),'true');
-    assert.equal(seen.filter(path=>path.startsWith('/api/files/'+workId+'/model-') || path==='/api/works/'+workId+'/model').length,modelReadsBeforeOpen);
-  }finally{releaseDetailPhoto();heldCover=undefined}
-  await page.locator('#detail-photo-img').evaluate(image=>image.decode());
-  assert.ok(await page.locator('#detail-photo-poster').isHidden());
   unavailableRoute='/api/works/'+workId+'/model';
   const initialModel=page.waitForResponse(response=>
     new URL(response.url()).pathname==='/api/files/'+workId+'/model-0' && response.ok());
   initialModel.catch(()=>{});
+  let releaseDetailPhoto;
+  heldCover={path:'/api/files/'+workId+'/real',promise:new Promise(resolve=>{releaseDetailPhoto=resolve})};
+  try{
+    await page.locator('.work-card').filter({hasText:'STL test'}).click();
+    await page.locator('#detail-poster').waitFor({state:'visible'});
+    await page.locator('[data-media=real]').click();
+    await page.locator('#detail-photo-poster').waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-media=real]').getAttribute('aria-pressed'),'true');
+  }finally{releaseDetailPhoto();heldCover=undefined}
+  await page.locator('#detail-photo-img').evaluate(image=>image.decode());
+  assert.ok(await page.locator('#detail-photo-poster').isHidden());
   await page.locator('[data-media=model]').click();
   await retryModel.waitFor({timeout:5000});
   await initialModel; // The initial model download does not wait for a successful manifest.
@@ -1330,7 +1331,8 @@ try{
     configurable:true,value:{saveData:false,effectiveType:'4g'}
   }));
   visitor.on('pageerror',err=>errors.push(err.message));
-  let releaseGallery,releaseEventWorker,releaseReactionRead;
+  let releaseGallery,releaseEventWorker,releaseGuestSession,releaseReactionRead;
+  heldGuestSession=new Promise(resolve=>{releaseGuestSession=resolve});
   heldGallery=new Promise(resolve=>{releaseGallery=resolve});
   heldEventWorker=new Promise(resolve=>{releaseEventWorker=resolve});
   heldReactionRead=new Promise(resolve=>{releaseReactionRead=resolve});
@@ -1341,17 +1343,24 @@ try{
     await visitor.goto(origin+'/spool/event/index.html#works',{waitUntil:'commit'});
     await worksRead;
     assert.ok(await visitor.evaluate(()=>!navigator.serviceWorker.controller), 'Guest works arrive before worker installation');
+    const earlyThumb=visitor.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/thumb') && response.ok());
     releaseEventWorker();
     heldEventWorker=null;
+    const thumb=await earlyThumb;
+    const thumbPath=new URL(thumb.url()).pathname.replace('/functions/v1/spool-events','');
+    const earlyReads=seen.filter(route=>route===thumbPath).length;
     releaseGallery();
     heldGallery=null;
     await guestCard.waitFor();
     await visitor.waitForFunction(()=>document.querySelector('.work-card img')?.naturalWidth>0);
     assert.ok(await visitor.locator('#event-loading').isHidden());
+    assert.equal(seen.filter(route=>route===thumbPath).length,earlyReads,'Reuse the early thumbnail when the gallery opens');
+    assert.equal(await visitor.locator('[data-open-submission]:visible').count(),0);
     assert.ok(await visitor.evaluate(()=>{
       const top=document.querySelector('#works').getBoundingClientRect().top;
       return Math.abs(top)<=30 || scrollY+innerHeight>=document.documentElement.scrollHeight-2;
     }), 'The gallery deep link should reveal its heading as soon as the works load');
+    releaseGuestSession();heldGuestSession=null;
     assert.ok(await visitor.locator('.work-reactions').first().isHidden());
     await visitor.getByRole('combobox',{name:'応募作品の並べ替え'}).selectOption('reactions');
     failViewerOnce=true;
@@ -1366,7 +1375,7 @@ try{
     await visitor.getByRole('button',{name:'3Dモデルを再読み込み'}).click();
     await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
     await visitor.keyboard.press('Escape');
-  }finally{releaseGallery();heldGallery=null;releaseEventWorker();heldEventWorker=null;releaseReactionRead();heldReactionRead=null;}
+  }finally{releaseGuestSession();heldGuestSession=null;releaseGallery();heldGallery=null;releaseEventWorker();heldEventWorker=null;releaseReactionRead();heldReactionRead=null;}
   await visitor.locator('.work-reactions').first().waitFor();
   assert.ok(await guestCard.evaluate(card=>document.activeElement===card),
     'The focused work must survive reaction-based reordering');
@@ -1394,6 +1403,7 @@ try{
   assert.equal(await visitor.locator('#empty-gallery').isVisible(),false);
   let resumeViewer,openedAt;
   const openedCard=visitor.locator('.work-card').filter({hasText:'星'});
+  const modelTab=visitor.getByRole('button',{name:'3Dモデル',exact:true});
   heldViewer=new Promise(resolve=>{resumeViewer=resolve});
   try{
     const star=openedCard;
@@ -1410,9 +1420,6 @@ try{
       /\/api\/files\/[^/]+\/model-0$/.test(new URL(response.url()).pathname) && response.ok());
     await visitor.mouse.up();
     await visitor.locator('#work-detail[open]').waitFor();
-    assert.equal(seen.filter(path=>path===fileRoute).length,filesBefore);
-    assert.equal(await viewerLoads(),0);
-    await visitor.locator('[data-media=model]').click();
     await modelData;
     assert.equal(seen.filter(path=>path===route).length,manifestsBefore);
     assert.equal(seen.filter(path=>path===fileRoute).length,filesBefore+1);
@@ -1421,14 +1428,21 @@ try{
     assert.equal(await neighbor.count(),1);
     await neighbor.press('Enter');
     assert.equal(await visitor.locator('#detail-title').innerText(),'STL test');
+    assert.ok(await modelTab.evaluate(tab=>document.activeElement===tab),
+      'Keyboard navigation must resume at the active media control of the new work');
+    await visitor.locator('[data-media=real]').click();
+    assert.ok(await visitor.locator('#detail-photo').isVisible());
   }finally{resumeViewer();heldViewer=null}
   await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.ok(await visitor.locator('#retry-detail-model').isHidden());
   assert.deepEqual(await visitor.evaluate(()=>performance.getEntriesByType('resource')
     .filter(entry=>/\/(model-package|stl)\.js$/.test(new URL(entry.name).pathname)).map(entry=>entry.name)),[]);
-  const modelTab=visitor.getByRole('button',{name:'3Dモデル',exact:true});
-  assert.ok(await modelTab.evaluate(tab=>document.activeElement===tab),
-    'Keyboard navigation must resume at the active media control of the new work');
+  await visitor.locator('#viewer-status').waitFor({state:'hidden'});
+  assert.equal(await modelTab.getAttribute('aria-pressed'),'true');
+  await visitor.locator('[data-media=real]').click();
+  await visitor.locator('#detail-photo-img').evaluate(img=>img.decode());
+  await visitor.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await visitor.locator('[data-media=real]').getAttribute('aria-pressed'),'true');
   await visitor.keyboard.press('Escape');
   await visitor.locator('#work-detail').waitFor({state:'hidden'});
   assert.ok(await openedCard.evaluate(card=>document.activeElement===card));
@@ -1521,12 +1535,10 @@ try{
     await visitor.evaluate(connection => Object.defineProperty(navigator,'connection',{configurable:true,value:connection}),connection);
     const modelReads = () => seen.filter(route => route === '/api/works/'+workId+'/model' || route.startsWith('/api/files/'+workId+'/model-')).length;
     const beforeOpen = modelReads();
-    await guestCard.click();
-    await visitor.locator('#detail-photo-img').evaluate(img=>img.decode());
-    assert.equal(await visitor.locator('#detail-photo').isVisible(),true);
     assert.equal(await viewerLoads(),0);
-    assert.equal(modelReads(),beforeOpen);
-    await modelTab.click();
+    await guestCard.click();
+    await visitor.locator('#viewer canvas').waitFor();
+    await visitor.locator('#detail-poster').waitFor({state:'hidden'});
     await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
     assert.equal(await viewerLoads(),1);
     assert.ok(modelReads()>beforeOpen);

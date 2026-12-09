@@ -1,3 +1,4 @@
+import {workFileURL} from './gallery-requests.js';
 import {validEntryPhotoFile,prepareEntryPhoto,prepareGalleryThumbnail} from './entry-photo.js';
 import {editOperations} from './operations.js';
 import {renderWorkReport} from './work-report.js';
@@ -32,9 +33,6 @@ async function id(works){
     }
     return work;
   });
-}
-function workFileURL(work, slot) {
-  return `/api/files/${encodeURIComponent(work.id)}/${slot}?v=${encodeURIComponent(work.version || 1)}`;
 }
 function sharedWork(e){return {...e,shared:!0,realPhoto:new Blob([]),modelPhoto:new Blob([]),realPhotoURL:workFileURL(e,"real"),modelPhotoURL:workFileURL(e,"image")}}
 let lastGalleryModel, previousGalleryModel;
@@ -350,6 +348,7 @@ function colorThumbnailPadding(image) {
 // A filtered-out tile can return before the next gallery refresh. Keep its
 // decoded remote image for the lifetime of that work record (never a blob URL).
 const galleryThumbnails = new WeakMap();
+let initialThumbnails;
 function workThumbnail(work, urls, {previous, priority = false, decorative = false, retryThumbnails = false} = {}) {
   const preferred = thumbnailSource(work);
   const other = preferred === "real" ? "model" : "real";
@@ -364,7 +363,9 @@ function workThumbnail(work, urls, {previous, priority = false, decorative = fal
       (!remembered.complete || remembered.naturalWidth > 0) &&
       (!retryThumbnails || remembered.getAttribute("src") === url)) cached = remembered;
   }
-  const image = cached || new Image();
+  const preload = previous && initialThumbnails?.get(url);
+  const image = cached || preload || new Image();
+  if(preload)initialThumbnails.delete(url);
   image.fetchPriority = priority ? "high" : "auto";
   image.loading = priority ? "eager" : "lazy";
   if (previous && work.shared && url && !url.startsWith("blob:")) galleryThumbnails.set(work, image);
@@ -374,7 +375,7 @@ function workThumbnail(work, urls, {previous, priority = false, decorative = fal
   function show(source, src) {
     image.dataset.photoKind = source;
     image.alt = decorative ? "" : work.title + (source === "real" ? "の実物写真" : "のモデル画像");
-    image.src = src;
+    if(image.getAttribute("src")!==src)image.src = src;
   }
   if (!url) {
     image.hidden = true;
@@ -391,6 +392,10 @@ function workThumbnail(work, urls, {previous, priority = false, decorative = fal
     else image.hidden = true;
   };
   show(kind, url);
+  if(preload?.complete){
+    if(image.naturalWidth)colorThumbnailPadding(image);
+    else image.onerror();
+  }
   return image;
 }
 function galleryCard(workId) {
@@ -440,20 +445,36 @@ function Bn({retryThumbnails = false} = {}){
 }
 let hasReactionSnapshot = false;
 let galleryAnchorWatch;
-function revealGallery() {
+function revealGallery({settingsPending=false}={}) {
   document.body.removeAttribute("data-gallery-loading");
   const loading=C("#event-loading");
   if (loading) loading.hidden=true;
   if (galleryAnchorWatch && !galleryAnchorWatch.signal.aborted && location.hash==="#works") {
     C("#works").scrollIntoView({block:"start",behavior:"instant"});
   }
-  galleryAnchorWatch?.abort();
+  if(!settingsPending)galleryAnchorWatch?.abort();
 }
 
-async function gb(reads){try{
+async function gb(reads,initialGuest=false){try{
   const live=document.body.dataset.environment==="production" && !location.pathname.endsWith("/preview.html");
   if(live){
     reads ??= startGalleryReads();
+    if(initialGuest){
+      const first=await Promise.race([reads.session,reads.works]);
+      const records=first.status==="fulfilled" && first.value?.works;
+      if(Array.isArray(records)){
+        const published=records.filter(work=>work.visibility!=="hidden" && !work.isDemo);
+        if(published.length){
+          Ie={mode:"shared",environment:"production",user:{role:"guest"},canManage:false,canSubmit:false};
+          setSubmissionVisibility(true);
+          document.body.setAttribute("data-reactions-loading","");
+          Un=published.map(sharedWork);
+          Bn();
+          C("#work-count").hidden=false;
+          revealGallery({settingsPending:true});
+        }
+      }
+    }
     Ie=initialData(await reads.session,"/session");
   }else{
     await nd();
@@ -462,6 +483,7 @@ async function gb(reads){try{
   if (live) {
     if (!hasReactionSnapshot) document.body.setAttribute("data-reactions-loading","");
     fs=Ie.reactions.types;
+    if(wt)C("#detail-reactions").replaceChildren(jc(wt.id,Xt));
     await Oa(await reads.works);
     revealGallery();
   }
@@ -469,7 +491,6 @@ async function gb(reads){try{
     await nu(await reads?.reactions);
     if (live) {
       hasReactionSnapshot = true;
-      if (C("#sort-by").value==="reactions") Bn();
       Zc();
       document.body.removeAttribute("data-reactions-loading");
     }
@@ -796,19 +817,15 @@ function showLoadingPoster(card){
 let detailOrigin;
 function sm(i,e,preferredMedia){
   if(!Fn.open)detailOrigin={trigger:e,workId:e?.dataset.workId,x:scrollX,y:scrollY};
-  On++;detailFastRoot=null;showLoadingPoster(e);C("#viewer-help").open=false;clearDetailPhotos();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
+  On++;detailFastRoot=null;C("#viewer-help").open=false;clearDetailPhotos();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
   C("#viewer").style.backgroundColor=ps(i.backgroundColor);
   if (!Fn.open) Fn.showModal();
   for (const pane of Fn.querySelectorAll(".dialog-body, .detail-information, .detail-notes")) pane.scrollTop = 0;
   const real = photoAsset(i, "real"), modelImage = photoAsset(i, "model");
   C('[data-media="real"]').hidden=!real;
   C('[data-media="image"]').hidden=!modelImage;
-  const cover=e?.querySelector("img");
-  const coverKind=cover?.naturalWidth ? cover.dataset.photoKind : thumbnailSource(i);
-  const initialPhoto=modelImage && (coverKind === "model" || !real) ? "image" : real ? "real" : null;
-  const canKeepMedia=preferredMedia==="model" ||
-    (preferredMedia==="real" && real) || (preferredMedia==="image" && modelImage);
-  const media=canKeepMedia ? preferredMedia : initialPhoto || "model";
+  const media=(preferredMedia==="real" && real) || (preferredMedia==="image" && modelImage)
+    ? preferredMedia : "model";
   detailModelDeferred=true;
   C("#viewer-status").hidden=true;
   C("#reset-view").disabled=true;
@@ -816,7 +833,7 @@ function sm(i,e,preferredMedia){
   start.textContent="3Dモデルを表示";
   start.hidden=false;
   im(media);
-  if(preferredMedia==="model")loadDetailViewer();
+  if(media==="model")loadDetailViewer();
 }
 async function loadDetailViewer() {
   const work = wt;
@@ -824,6 +841,14 @@ async function loadDetailViewer() {
   const request = ++On;
   const status = C("#viewer-status"), retry = C("#retry-detail-model");
   detailModelDeferred=false;
+  showLoadingPoster(ku);
+  const poster=C("#detail-poster");
+  if(poster.hidden){
+    const image=detailPhoto(photoAsset(work,"model") ? "image" : "real");
+    const draw=()=>{if(request===On && !$n)drawDetailPoster(poster,image)};
+    if(image.complete)draw();
+    else image.addEventListener("load",draw,{once:true});
+  }
   retry.textContent="3Dモデルを再読み込み";
   $n?.dispose();
   $n = null;
@@ -842,9 +867,15 @@ async function loadDetailViewer() {
     const view = prepared.model.root === Ua.root ? work.modelView : null;
     const host = C("#viewer");
     const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view, {
-      contactShadow:true,shadowStrength:work.modelView?.shadowStrength,gestureHint:true
+      contactShadow:true,shadowStrength:work.modelView?.shadowStrength,gestureHint:true,
+      onFirstFrame(){
+        if(request!==On)return;
+        poster.hidden=true;
+        status.hidden=true;
+      }
     });
     $n = activeViewer;
+    im("model");
     const canvas = host.querySelector("canvas");
     canvas.addEventListener("webglcontextlost", () => {
       if (request !== On || $n !== activeViewer || !canvas.isConnected) return;
@@ -856,10 +887,7 @@ async function loadDetailViewer() {
       status.hidden = false;
       retry.hidden = false;
     }, {once:true});
-    C("#detail-poster").hidden = true;
     C("#reset-view").disabled = false;
-    status.textContent = "";
-    status.hidden = true;
   } catch (error) {
     if (request !== On) return;
     status.textContent = error.message;
@@ -1150,7 +1178,6 @@ function matchesAdminWorkKind(work,kind){
 var tm=[];async function _i(){if(!scannedImages && Ie.canManage && C("#admin-panel").open && !C("#admin-works").hidden){scannedImages=true;void repairMissingModelImages()}xr(tm);let i=C("#admin-work-list");i.replaceChildren();let e=C("#admin-search").value.normalize("NFKC").toLocaleLowerCase(),t=C("#admin-sort").value,kind=C("#admin-work-kind").value,n=Un.filter(r=>(r.shared||r.isDemo)&&matchesAdminWorkKind(r,kind)&&(C("#admin-filter").value==="all"||(r.visibility||"public")===C("#admin-filter").value)&&(!e||(r.title+" "+(r.author||"")).normalize("NFKC").toLocaleLowerCase().includes(e))).sort((r,a)=>t==="updated"?(a.updatedAt||a.createdAt)-(r.updatedAt||r.createdAt):t==="reactions"?tu(a.id)-tu(r.id)||a.createdAt-r.createdAt:t==="title"?r.title.localeCompare(a.title,"ja"):t==="author"?(r.author||"").localeCompare(a.author||"","ja"):t==="old"?r.createdAt-a.createdAt:a.createdAt-r.createdAt),s=Un.filter(r=>r.shared||r.isDemo);if(Ie.canManage)renderWorkReport(n,fs.filter(type=>type.enabled),fr);C("#admin-work-result").textContent=n.length+"\u4EF6\u3092\u8868\u793A \uFF0F \u5168"+s.length+"\u4EF6",C("#admin-work-summary").replaceChildren(...[["\u3059\u3079\u3066",s.length,"all"],["\u516C\u958B\u4E2D",s.filter(r=>r.visibility!=="hidden").length,"public"],["\u975E\u516C\u958B",s.filter(r=>r.visibility==="hidden").length,"hidden"]].map(([r,a,o])=>{let c=document.createElement("button");c.type="button",c.className="admin-stat",c.setAttribute("aria-pressed",String(C("#admin-filter").value===o));let l=document.createElement("span"),h=document.createElement("strong");return l.textContent=r,h.textContent=a,c.append(l,h),c.addEventListener("click",()=>{C("#admin-filter").value=o,_i()}),c})),n.length||(i.textContent="\u8A72\u5F53\u3059\u308B\u4F5C\u54C1\u306F\u3042\u308A\u307E\u305B\u3093\u3002");for(let r of n){let a=document.createElement("div");a.className="admin-work-row",a.dataset.id=r.id;let o=document.createElement("strong");o.textContent=r.title;let c=document.createElement("span");c.className="admin-work-author",c.textContent="\u4F5C\u8005\uFF1A"+(r.author||"\u672A\u767B\u9332");let l=document.createElement("div");l.className="admin-work-info";let h=workThumbnail(r,tm,{decorative:true});h.className="admin-work-thumbnail";let u=document.createElement("small");u.className="admin-work-date",u.textContent="投稿 "+new Date(r.createdAt).toLocaleDateString("ja-JP")+
   (r.updatedAt>r.createdAt?" · 更新 "+new Date(r.updatedAt).toLocaleDateString("ja-JP"):"")+
   " · リアクション "+tu(r.id)+"件",l.append(h,o,c,u);let d=document.createElement("span");d.className="admin-status "+(r.visibility==="hidden"?"is-hidden":"is-public"),d.textContent=r.visibility==="hidden"?"\u975E\u516C\u958B":"\u516C\u958B\u4E2D";let f=document.createElement("button");f.type="button",f.className="secondary",f.textContent=r.visibility==="hidden"?"\u516C\u958B\u3059\u308B":"\u975E\u516C\u958B\u306B\u3059\u308B",f.addEventListener("click",async()=>{f.disabled=!0;try{let p=r.visibility==="hidden"?"public":"hidden";await Ge("/works/"+r.id+"/visibility",{method:"PUT",body:JSON.stringify({visibility:p})}),r.visibility=p,Bn(),await _i()}catch(p){C("#admin-error").textContent=p.message}finally{f.disabled=!1}});let g=document.createElement("button");g.type="button",g.className="primary admin-edit",g.textContent="\u5185\u5BB9\u3092\u7DE8\u96C6",g.addEventListener("click",async()=>{g.disabled=!0,wt=r,On++;try{await lm(r)}finally{g.disabled=!1}});let x=document.createElement("button");x.type="button",x.className="danger",x.textContent="\u524A\u9664",x.addEventListener("click",async()=>{if(confirm("\u300C"+r.title+"\u300D\u3092\u524A\u9664\u3057\u307E\u3059\u304B\uFF1F\u7BA1\u7406\u753B\u9762\u306E\u300C\u524A\u9664\u6E08\u307F\u300D\u304B\u3089\u5FA9\u5143\u3067\u304D\u307E\u3059\u3002")){x.disabled=!0;try{await Ge("/works/"+r.id,{method:"DELETE"}),Un=Un.filter(p=>p.id!==r.id),Bn(),await _i(),Xt("\u4F5C\u54C1\u3092\u524A\u9664\u3057\u307E\u3057\u305F\u3002")}catch(p){C("#admin-error").textContent=p.message,x.disabled=!1}}});let m=document.createElement("div");m.className="admin-work-actions",m.append(g,f,x),a.append(l,d,m),i.append(a)}}async function hm(i){if(!Ie.canManage)return;if(Fi.pending&&!await Fi.flush()||i!=="content"&&!C("#admin-content").hidden&&!kp())return;C("#reaction-settings-footer").hidden=i!=="reactions",C("#event-content-footer").hidden=i!=="content";for(let t of["content","works","reactions","history","trash","backups","access"])C("#admin-"+t).hidden=t!==i;dn("[data-admin-tab]").forEach(t=>t.setAttribute("aria-pressed",String(t.dataset.adminTab===i)));let e={access:["作品の編集権限","公開作品を編集できるアカウントと編集用パスワードを設定します。"],works:["\u4F5C\u54C1","\u6295\u7A3F\u306E\u78BA\u8A8D\u30FB\u7DE8\u96C6\u3001\u516C\u958B\u72B6\u614B\u306E\u5909\u66F4\u3092\u884C\u3044\u307E\u3059\u3002"],content:["\u30A4\u30D9\u30F3\u30C8\u5185\u5BB9","\u5909\u66F4\u3057\u305F\u5185\u5BB9\u3092\u30D7\u30EC\u30D3\u30E5\u30FC\u3067\u78BA\u8A8D\u3057\u3066\u304B\u3089\u53CD\u6620\u3057\u307E\u3059\u3002"],reactions:["\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3","\u7A2E\u985E\u3092\u7DE8\u96C6\u3067\u304D\u307E\u3059\u3002\u4E26\u3079\u66FF\u3048\u30CF\u30F3\u30C9\u30EB\u3092\u30C9\u30E9\u30C3\u30B0\u3059\u308B\u3068\u8868\u793A\u9806\u3092\u5909\u66F4\u3067\u304D\u307E\u3059\u3002"],trash:["\u524A\u9664\u6E08\u307F","\u524A\u9664\u3057\u305F\u4F5C\u54C1\u3092\u975E\u516C\u958B\u3067\u5FA9\u5143\u3067\u304D\u307E\u3059\u3002"],history:["\u5909\u66F4\u5C65\u6B74","\u5909\u66F4\u5185\u5BB9\u3092\u6BD4\u8F03\u3057\u3001\u4EE5\u524D\u306E\u72B6\u614B\u306B\u623B\u305B\u307E\u3059\u3002"],backups:["\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7","\u73FE\u5728\u306E\u5185\u5BB9\u3092\u4FDD\u5B58\u3057\u3001\u5FC5\u8981\u306A\u3068\u304D\u306B\u5FA9\u5143\u3067\u304D\u307E\u3059\u3002"]};C("#admin-screen-title").textContent=e[i][0],C("#admin-screen-description").textContent=e[i][1],C(".admin-main").scrollTop=0,C("#admin-error").textContent="";try{if(i==="reactions"){let t=C("#reaction-settings-form");t.inert=!0,Fi.beginLoad();let n=!1;try{await iu(),Fi.load(Ie.reactions),n=!0}finally{Fi.endLoad(n)}}if(i==="content"){C("#event-content-fields").replaceChildren(),C("#event-content-save").disabled=!0,C("#start-live-edit").disabled=!0;try{let t=await Ge("/session");Ie.operations=t.operations,Ie.content=t.content,Fp()}finally{C("#event-content-save").disabled=!1,C("#start-live-edit").disabled=!1}}i==="content"&&openRules(),i==="access"&&await (await loadEditAccess()).loadEditAccounts(),i==="works"&&await _i(),i==="history"&&await Rp(sl),i==="trash"&&await Yh(sl),i==="backups"&&await Gc(sl)}catch(t){C("#admin-error").textContent=t.message}}ki.addEventListener("click",async()=>{if(Ie.canManage){if(document.body.classList.contains("live-editing")){C("#live-editor-save").focus();return}C("#admin-panel").showModal(),await hm("works")}});C("#admin-close").addEventListener("click",async()=>{await Fi.flush()&&C("#admin-panel").close()});C("#admin-panel").addEventListener("cancel",async i=>{Fi.pending&&(i.preventDefault(),await Fi.flush()&&C("#admin-panel").close())});dn("[data-admin-tab]").forEach(i=>i.addEventListener("click",()=>hm(i.dataset.adminTab)));C("#admin-filter").addEventListener("change",_i);function ll(i){return i.files.filter(e=>/\.(gltf|glb)$/i.test(e.name)).map(e=>e.name)}function um(i,e,t,showNames=true){i.replaceChildren(...ll(e).map((n,index)=>{let s=document.createElement("option");return s.value=n,s.textContent=showNames?n:"モデル "+(index+1),s})),i.value=t}C("#preview-model-select").addEventListener("change",()=>{forgetModelSnapshot();bt?.dispose(),bt=null,Wt=null,Yu()});C("#detail-model-select").addEventListener("change", () => {
-  C("#detail-poster").hidden = true;
   loadDetailViewer();
 });
 C("#retry-detail-model").addEventListener("click", loadDetailViewer);
@@ -1206,7 +1233,8 @@ wideDetail.addEventListener("change", arrangeDetailControls);
 portraitDetail.addEventListener("change", arrangeDetailControls);
 arrangeDetailControls();
 Bp(Xt);
-export async function startGallery(reads,invite=null) {
+export async function startGallery(reads,invite=null,initialGuest=false) {
+  initialThumbnails=reads?.initialThumbnails;
   reactionInvite=invite;
   Bi.disabled=true;
   if (location.hash==="#works") {
@@ -1215,8 +1243,9 @@ export async function startGallery(reads,invite=null) {
       window.addEventListener(type,()=>galleryAnchorWatch.abort(),{passive:true,signal:galleryAnchorWatch.signal});
     }
   }
-  try { await gb(reads); }
+  try { await gb(reads,initialGuest); }
   finally {
+    initialThumbnails=null;
     Bi.disabled=false;
     revealGallery();
   }

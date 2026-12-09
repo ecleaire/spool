@@ -1,5 +1,5 @@
 import {eventMember,forgetEventMember} from './entry.mjs';
-import {startGalleryReads,startDirectGalleryReads} from './release/gallery-requests.js';
+import {startGalleryReads,startDirectGalleryReads,workFileURL} from './release/gallery-requests.js';
 import {createRememberedAuthStorage} from '../auth-storage.mjs';
 import {authStorageKey} from '../security.mjs';
 
@@ -103,8 +103,29 @@ async function start(){
   });
   const gallery=parsed.then(()=>import(__EVENT_GALLERY_URL__));
   const reads=Promise.resolve(directReads).then(result=>result||workerReady.then(()=>startGalleryReads()));
+  let galleryStarted=false;
+  if(directGuestToken && !privateVisit){
+    const images=new Map();
+    directReads.initialThumbnails=images;
+    Promise.all([parsed,workerReady,directReads.works]).then(([,,result])=>{
+      const grid=document.querySelector('#gallery');
+      if(galleryStarted || result.status!=='fulfilled' || !grid ||
+        (location.hash!=='#works' && grid.getBoundingClientRect().top>innerHeight))return;
+      const works=result.value.works.filter(work=>work.visibility!=='hidden' && !work.isDemo)
+        .sort((a,b)=>b.createdAt-a.createdAt || a.id.localeCompare(b.id));
+      for(const work of works.slice(0,2)){
+        if(!work.photoSlots?.includes('thumb'))continue;
+        const url=workFileURL(work,'thumb'),image=new Image();
+        image.decoding='async';
+        image.fetchPriority='high';
+        images.set(url,image);
+        image.src=url;
+      }
+    }).catch(()=>{/* The gallery handles startup and request errors. */});
+  }
   const [,{startGallery},initialReads]=await Promise.all([workerReady,gallery,reads]);
-  await startGallery(initialReads,invite);
+  galleryStarted=true;
+  await startGallery(initialReads,invite,!!directGuestToken);
 }
 start().catch(async error=>{
   await parsed;

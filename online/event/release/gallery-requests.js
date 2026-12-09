@@ -1,3 +1,7 @@
+export function workFileURL(work, slot) {
+  return `/api/files/${encodeURIComponent(work.id)}/${slot}?v=${encodeURIComponent(work.version || 1)}`;
+}
+
 export async function eventRequest(path, options = {}) {
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type'))

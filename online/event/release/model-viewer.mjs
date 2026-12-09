@@ -195,7 +195,7 @@ function showGestureHint(host){
   return dismiss;
 }
 
-function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gestureHint=false}={}) {
+function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame}={}) {
   let s;
   try {
     s = new WebGLRenderer({ antialias: true, alpha: false });
@@ -356,6 +356,7 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
     if (modestGPU && now - previousFrame < 1000 / 30) return;
     const moving = f.update(Math.min((now - previousFrame) / 1e3, 0.1));
     s.render(r, d);
+    if(onFirstFrame){onFirstFrame();onFirstFrame=null;}
     previousFrame = now;
     needsRender = moving;
   }), { reset: g, setShadow, snapshot({ photo = false, framed = false } = {}) {
