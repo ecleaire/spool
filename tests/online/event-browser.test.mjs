@@ -31,7 +31,7 @@ const bucket={
 };
 let inviteUrl;
 let passwordSave, permissionSave, rejectLargeSubmission=false;
-let pendingGuestReads;
+let pendingGuestReads, heldMemberSession;
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility, heldCover;
@@ -52,6 +52,7 @@ const server=http.createServer(async(req,res)=>{
         if(pendingGuestReads.routes.size===3)pendingGuestReads.release();
         await pendingGuestReads.ready;
       }
+      if(!guest && route==='/api/session' && heldMemberSession)await heldMemberSession;
       if(guest && route==='/api/session' && heldGuestSession)await heldGuestSession;
       if(req.method==='GET' && route==='/api/reactions' && heldReactionRead)await heldReactionRead;
       if(guest && route==='/api/works' && failGuestWorksOnce){
@@ -1576,7 +1577,18 @@ try{
   await checkPhoneGalleryLayouts(browser,origin);
   console.log('PASS fresh mobile guest deep link, published work, 3D model and both photos, hidden editing controls, thirteen saved taps per work and persisted count after reload.');
   await page.goto(origin+'/spool/');
-  await page.getByRole('button',{name:'イベント'}).click();
+  let releaseMemberSession;
+  heldMemberSession=new Promise(resolve=>{releaseMemberSession=resolve});
+  let thumbnailPath,thumbnailReads;
+  try{
+    const thumb=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/thumb') && response.ok());
+    await page.getByRole('button',{name:'イベント'}).click();
+    thumbnailPath=new URL((await thumb).url()).pathname.replace('/functions/v1/spool-events','');
+    thumbnailReads=seen.filter(route=>route===thumbnailPath).length;
+    assert.equal(await page.locator('.work-card').count(),0);
+  }finally{heldMemberSession=null;releaseMemberSession()}
+  await page.locator('.work-card img').first().evaluate(image=>image.decode());
+  assert.equal(seen.filter(route=>route===thumbnailPath).length,thumbnailReads,'Reuse the authenticated thumbnail');
   await page.locator('.gallery-heading-actions [data-open-submission]').click();
   await page.locator('#work-title').fill('撮影画像だけの作品');
   await page.locator('#work-comment').fill('カメラで撮影');

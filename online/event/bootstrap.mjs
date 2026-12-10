@@ -103,14 +103,18 @@ async function start(){
   });
   const gallery=parsed.then(()=>import(__EVENT_GALLERY_URL__));
   const reads=Promise.resolve(directReads).then(result=>result||workerReady.then(()=>startGalleryReads()));
-  let galleryStarted=false;
-  if(directGuestToken && !privateVisit){
+  if(!privateVisit){
     const images=new Map();
-    directReads.initialThumbnails=images;
-    Promise.all([parsed,workerReady,directReads.works]).then(([,,result])=>{
+    const works=reads.then(initial=>{
+      initial.initialThumbnails=images;
+      return initial.works;
+    });
+    Promise.all([parsed,workerReady,works]).then(([,,result])=>{
       const grid=document.querySelector('#gallery');
-      if(galleryStarted || result.status!=='fulfilled' || !grid ||
-        (location.hash!=='#works' && grid.getBoundingClientRect().top>innerHeight))return;
+      if(result.status!=='fulfilled' || !grid || grid.childElementCount)return;
+      const nearby=location.hash==='#works' || grid.getBoundingClientRect().top<=innerHeight;
+      const connection=navigator.connection;
+      if(!nearby && (!member || connection?.saveData || ['slow-2g','2g','3g'].includes(connection?.effectiveType)))return;
       const works=result.value.works.filter(work=>work.visibility!=='hidden' && !work.isDemo)
         .sort((a,b)=>b.createdAt-a.createdAt || a.id.localeCompare(b.id));
       for(const work of works.slice(0,2)){
@@ -124,7 +128,6 @@ async function start(){
     }).catch(()=>{/* The gallery handles startup and request errors. */});
   }
   const [,{startGallery},initialReads]=await Promise.all([workerReady,gallery,reads]);
-  galleryStarted=true;
   await startGallery(initialReads,invite,!!directGuestToken);
 }
 start().catch(async error=>{
