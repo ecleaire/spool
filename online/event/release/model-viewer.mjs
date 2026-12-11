@@ -94,7 +94,7 @@ async function parseModel(i, preparedSource) {
     }), a > 2e6) throw Error("モデルが大きすぎます。頂点数を200万以下に軽量化してください。");
     let c = new Box3().setFromObject(r.scene);
     if (c.isEmpty() || ![...c.min.toArray(), ...c.max.toArray()].every(Number.isFinite)) throw Error("表示できる形状がモデルにありません。");
-    return { scene: r.scene, box: c, estimatedBytes, dispose() {
+    return { scene: r.scene, box: c, estimatedBytes, vertexCount:a, dispose() {
       disposeScene(r.scene), releaseUrls();
     } };
   } catch (a) {
@@ -231,8 +231,11 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
   catch (error) { e.dispose(); throw error; }
   const modestGPU = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) ||
     (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2);
-  const reducedResolution = modestGPU && i.closest("#work-detail");
+  const workDetail=i.closest("#work-detail");
+  const reducedResolution = modestGPU && workDetail;
   const fullPixelRatio=Math.min(window.devicePixelRatio || 1,reducedResolution?1:2);
+  const motionPixelRatio=workDetail?Math.min(fullPixelRatio,e.vertexCount>240000?.8:1):fullPixelRatio;
+  const adjustMotionQuality=fullPixelRatio-motionPixelRatio>=.15;
   // Paint the first interactive frame at CSS resolution, then sharpen it.
   let sharpenAt=onFirstFrame && fullPixelRatio>1 ? Infinity : null;
   s.setPixelRatio(sharpenAt===null?fullPixelRatio:1), s.setClearColor(normalizeBackground(t)), s.outputColorSpace = SRGBColorSpace, i.replaceChildren(s.domElement);
@@ -315,6 +318,22 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
   const saved = n && [n.position, n.target].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) && new Vector3().fromArray(n.position).distanceTo(new Vector3().fromArray(n.target)) > 1e-3;
   let initial = true;
   let needsRender = true;
+  let interacting=false, interactionUntil=0;
+  if(adjustMotionQuality){
+    f.addEventListener("start",()=>{
+      interacting=true;
+      needsRender=true;
+    });
+    f.addEventListener("end",()=>{
+      interacting=false;
+      interactionUntil=performance.now()+180;
+    });
+  }
+  function pauseRenderer(){
+    interacting=false;
+    interactionUntil=0;
+    s.setAnimationLoop(null);
+  }
   setShadow(shadowStrength);
   f.addEventListener("change", () => { needsRender = true; });
   const g = () => fitModel();
@@ -383,13 +402,13 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
       nextIdleCheck = now + 200;
     }
     if (document.hidden || !i.offsetParent) return;
-    if(sharpenAt!==null && now>=sharpenAt){
-      sharpenAt=null;
-      s.setPixelRatio(fullPixelRatio);
-      needsRender=true;
-    }
-    if(!needsRender && !f.autoRotate)return;
+    if(sharpenAt!==null && now>=sharpenAt)sharpenAt=null;
+    const startupRatio=sharpenAt===null?fullPixelRatio:1;
+    const wantedRatio=interacting || now<interactionUntil?Math.min(startupRatio,motionPixelRatio):startupRatio;
+    const changeRatio=s.getPixelRatio()!==wantedRatio;
+    if(!needsRender && !f.autoRotate && !changeRatio)return;
     if (modestGPU && now - previousFrame < 1000 / 30) return;
+    if(changeRatio)s.setPixelRatio(wantedRatio);
     const moving = f.update(Math.min((now - previousFrame) / 1e3, 0.1));
     s.render(r, d);
     if(onFirstFrame){
@@ -404,9 +423,9 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
   x();
   s.setAnimationLoop(drawFrame);
   return { reset: g, setShadow,
-    pause() { s.setAnimationLoop(null); },
+    pause: pauseRenderer,
     detach() {
-      s.setAnimationLoop(null);
+      pauseRenderer();
       m.unobserve(i);
       dismissGestureHint?.();
       s.domElement.remove();

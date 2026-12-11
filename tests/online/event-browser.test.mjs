@@ -1591,6 +1591,9 @@ try{
   await visitor.reload();await guestCard.click();
   await visitor.waitForFunction(value=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+13);
   demosEnabled=true;
+  // Keep the pointer outside the work cards so the reload exercises a visit
+  // without an intentional model prefetch.
+  await visitor.mouse.move(1,1);
   await visitor.reload();
   const demo=visitor.locator('.work-card[data-work-id="demo-tree"]');
   await demo.waitFor();
@@ -1676,6 +1679,15 @@ try{
     await coldDetail.waitForFunction(()=>window.detailPixelRatios.some(ratio=>ratio>1.8));
     assert.ok(await coldDetail.evaluate(()=>window.detailPixelRatios[0]<1.2),
       'A high-DPI screen paints its first frame at lower cost before sharpening');
+    const coldCanvas=coldDetail.locator('#viewer canvas');
+    const bounds=await coldCanvas.boundingBox();
+    await coldDetail.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+    await coldDetail.mouse.down();
+    try{
+      await coldDetail.mouse.move(bounds.x+bounds.width/2+36,bounds.y+bounds.height/2+8,{steps:4});
+      await coldDetail.waitForFunction(()=>window.detailPixelRatios.at(-1)<1.2);
+    } finally { await coldDetail.mouse.up(); }
+    await coldDetail.waitForFunction(()=>window.detailPixelRatios.at(-1)>1.8);
     assert.equal(seen.filter(route=>route===path).length,readsBeforeHover+1,
       'Opening the hovered work reuses its in-flight model download');
   }finally{
