@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
-import {readModel, disposeModel, prepareFaces, setFace, groupFaces, sampleFace} from './models.js';
+import {readModel, disposeModel, prepareFaces, setFace, groupFaces, sampleFace, coplanarFaces} from './models.js';
+import {createFacePicker} from './face-picker.js';
 
 const select = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -36,9 +37,11 @@ function start(renderer) {
   scene.add(wrapper, selectionOverlay, key, fill, new THREE.HemisphereLight(0xfffcf1, 0xd6e2d7, 1.7));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const controls = new OrbitControls(camera, canvas);
+  const facePicker = createFacePicker(renderer, scene, camera, canvas);
   controls.minDistance = .15;
   controls.maxDistance = 24;
   controls.addEventListener('change', requestRender);
+  controls.addEventListener('change', facePicker.invalidate);
   new ResizeObserver(() => {
     if (!viewport.clientWidth || !viewport.clientHeight) return;
     camera.aspect = viewport.clientWidth / viewport.clientHeight;
@@ -47,7 +50,7 @@ function start(renderer) {
     requestRender();
   }).observe(viewport);
 
-  let root, fileName, entries, mode, pendingFrame, stroke, totalFaces = 0;
+  let root, fileName, entries, mode, pendingFrame, stroke;
   let paintMeshes = [];
   let selectionDirty = false;
   let busy = false;
@@ -157,7 +160,7 @@ function start(renderer) {
     paint: 'クリック、またはなぞって着色。右ドラッグで回転。',
     erase: '面をなぞって元の色と質感に戻します。',
     select: 'Shift＋クリック、または「追加選択」で面を増やせます。',
-    bucket: '選択した面を一括で着色します。選択がないときは押した面を着色します。',
+    bucket: '選択した面を一括で着色します。未選択なら、クリックした面とつながる平面を塗ります。',
     pick: '面をクリックして、その面の色を取得します。',
   };
   function setMode(value) {
@@ -262,12 +265,12 @@ function start(renderer) {
       if (!Number.isFinite(length) || length <= 0) throw Error('モデルの寸法を読み取れませんでした。');
       const center = bounds.getCenter(new THREE.Vector3());
       wrapper.clear();
+      facePicker.reset(painted.entries.values());
       disposeModel(root);
       root = candidate;
       candidate = null;
       fileName = model.name;
       entries = painted.entries;
-      totalFaces = painted.total;
       paintMeshes = [...entries.keys()];
       undo.length = redo.length = 0;
       modified.clear();
@@ -353,31 +356,19 @@ function start(renderer) {
     record(changes);
     if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
   }
-  function brushAt(x, y) {
-    const hit = faceAt(x, y);
-    if (hit) applyColor(stroke.changes, hit.entry, hit.face, stroke.value);
-    if (stroke.radius < 2) return;
-    // Sample visible surfaces within the projected brush, keeping the ray count
-    // bounded for meshes with many triangles.
-    const samples = totalFaces > 80000 ? 4 : 8;
-    for (let i = 0; i < samples; i++) {
-      const angle = i * 2 * Math.PI / samples;
-      const radius = stroke.radius * (i % 2 ? .55 : .9);
-      const point = faceAt(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
-      if (point) applyColor(stroke.changes, point.entry, point.face, stroke.value);
-    }
-  }
   function drawStroke() {
     const [x, y] = stroke.next;
     const [previousX, previousY] = stroke.last;
     stroke.next = null;
     stroke.last = [x, y];
-    const step = Math.max(3, stroke.radius * .7);
-    const samples = Math.max(1, Math.min(totalFaces > 80000 ? 2 : 5, Math.ceil(Math.hypot(x - previousX, y - previousY) / step)));
-    for (let i = 1; i <= samples; i++) brushAt(
-      THREE.MathUtils.lerp(previousX, x, i / samples),
-      THREE.MathUtils.lerp(previousY, y, i / samples)
-    );
+    if (x === previousX && y === previousY && stroke.radius <= .5) {
+      const hit = faceAt(x, y);
+      if (hit) applyColor(stroke.changes, hit.entry, hit.face, stroke.value);
+      return;
+    }
+    facePicker.readStroke(previousX, previousY, x, y, stroke.radius, (entry, face) => {
+      applyColor(stroke.changes, entry, face, stroke.value);
+    });
   }
   canvas.addEventListener('pointerdown', event => {
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
@@ -395,8 +386,10 @@ function start(renderer) {
         if (selected.size) fillSelection();
         else if (point) {
           const changes = [];
-          applyColor(changes, point.entry, point.face, paintValue());
+          const value = paintValue();
+          for (const face of coplanarFaces(point.entry, point.face)) applyColor(changes, point.entry, face, value);
           record(changes);
+          if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
         }
       }
       return;
@@ -404,9 +397,10 @@ function start(renderer) {
     canvas.setPointerCapture(event.pointerId);
     stroke = {
       id: event.pointerId, value: mode === 'paint' ? paintValue() : undefined, changes: [],
-      radius: Number(diameter.value) / 2, last: [event.clientX, event.clientY], next: null,
+      radius: Number(diameter.value) / 2, last: [event.clientX, event.clientY], next: [event.clientX, event.clientY],
     };
-    brushAt(event.clientX, event.clientY);
+    facePicker.invalidate();
+    drawStroke();
   }, true);
   canvas.addEventListener('pointermove', event => {
     const size = Number(diameter.value);

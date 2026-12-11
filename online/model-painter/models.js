@@ -251,3 +251,67 @@ export function sampleFace(entry, face, hit) {
   }
   return '#' + result.getHexString();
 }
+
+// Fill edge-connected faces on the clicked plane without crossing a fold,
+// a gap, or a change in the original material or applied paint.
+export function coplanarFaces(entry, seed) {
+  const {mesh, count, base, paint} = entry;
+  const geometry = mesh.geometry;
+  geometry.computeBoundingBox();
+  const extent = geometry.boundingBox.getSize(new THREE.Vector3()).length();
+  const tolerance = Math.max(extent * 1e-6, Number.EPSILON);
+  const position = geometry.getAttribute('position');
+  const [a,b,c] = vertices;
+  const planeNormal = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  function readTriangle(face) {
+    a.fromBufferAttribute(position, face * 3);
+    b.fromBufferAttribute(position, face * 3 + 1);
+    c.fromBufferAttribute(position, face * 3 + 2);
+  }
+  readTriangle(seed);
+  THREE.Triangle.getNormal(a, b, c, planeNormal);
+  if (!planeNormal.lengthSq()) return [seed];
+  const origin = a.clone();
+  const color = paint.get(seed);
+  const vertexKeys = new Map();
+  const edgeFaces = new Map();
+  const edgesByFace = new Map();
+  const inPlane = point => Math.abs(planeNormal.dot(point.sub(origin))) <= tolerance;
+  function weldedVertex(point) {
+    const key = [point.x, point.y, point.z].map(component => Math.round(component / tolerance)).join(',');
+    if (!vertexKeys.has(key)) vertexKeys.set(key, vertexKeys.size);
+    return vertexKeys.get(key);
+  }
+  const edgeKey = (u,v) => Math.min(u,v) * (count * 3 + 1) + Math.max(u,v);
+  for (let face = 0; face < count; face++) {
+    const coating = paint.get(face);
+    if (color?.hex !== coating?.hex || color?.finish !== coating?.finish || (!color && base[seed] !== base[face])) continue;
+    readTriangle(face);
+    THREE.Triangle.getNormal(a, b, c, normal);
+    if (planeNormal.dot(normal) < .9995 || !inPlane(a) || !inPlane(b) || !inPlane(c)) continue;
+    const u = weldedVertex(a), v = weldedVertex(b), w = weldedVertex(c);
+    const edges = [edgeKey(u,v), edgeKey(v,w), edgeKey(w,u)];
+    edgesByFace.set(face, edges);
+    for (const edge of edges) {
+      const neighbours = edgeFaces.get(edge);
+      if (neighbours) neighbours.push(face);
+      else edgeFaces.set(edge, [face]);
+    }
+  }
+  const visited = new Set([seed]);
+  const pending = [seed];
+  while (pending.length) {
+    for (const edge of edgesByFace.get(pending.pop()) ?? []) {
+      const neighbours = edgeFaces.get(edge);
+      if (!neighbours) continue;
+      edgeFaces.delete(edge);
+      for (const face of neighbours) {
+        if (visited.has(face)) continue;
+        visited.add(face);
+        pending.push(face);
+      }
+    }
+  }
+  return visited;
+}

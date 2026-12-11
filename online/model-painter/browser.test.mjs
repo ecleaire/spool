@@ -119,12 +119,14 @@ try {
   await page.keyboard.press('Control+y');
   assert.ok((await gltf()).materials.some(m => m.name === 'SPOOL glossy paint'));
   await page.getByRole('button', {name:'消しゴム', exact:true}).click();
-  await page.locator('#diameter').fill('96');
-  assert.equal(await page.locator('#diameter-value').innerText(), '96 px');
+  await page.locator('#diameter').fill('360');
+  assert.equal(await page.locator('#diameter-value').innerText(), '360 px');
   await page.locator('canvas').scrollIntoViewIfNeeded();
   const eraserCanvas = await page.locator('canvas').boundingBox();
   await page.mouse.click(eraserCanvas.x + eraserCanvas.width*.55, eraserCanvas.y + eraserCanvas.height*.47);
-  assert.ok((await gltf()).materials.some(m => m.name === 'copper'), 'wide eraser restores base material');
+  const erased = await gltf();
+  assert.ok(erased.materials.some(m => m.name === 'copper'), 'wide eraser restores base material');
+  assert.ok(!erased.materials.some(m => m.name === 'SPOOL glossy paint'), 'wide footprint reaches both visible faces');
   page.on('dialog', dialog => dialog.accept());
   await input.setInputFiles({name:'roundtrip.glb', mimeType:'model/gltf-binary', buffer:binary});
   await opened('roundtrip.glb');
@@ -137,6 +139,31 @@ try {
     {name:'形状.bin', mimeType:'application/octet-stream', buffer:payload},
   ]);
   await opened('roundtrip.gltf');
+  await input.setInputFiles({name:'bucket.obj', mimeType:'text/plain', buffer:Buffer.from(
+    'v -1 -1 0\nv 1 -1 0\nv 0 1 0\nv 1 1 0\nv -1 1 .5\nf 1 2 3\nf 2 4 3\nf 1 3 5\n'
+  )});
+  await opened('bucket.obj');
+  await page.locator('#finish').selectOption('0');
+  await page.getByRole('button', {name:'バケツ', exact:true}).click();
+  await page.locator('canvas').scrollIntoViewIfNeeded();
+  const bucketCanvas = await page.locator('canvas').boundingBox();
+  await page.mouse.click(bucketCanvas.x + bucketCanvas.width * .52, bucketCanvas.y + bucketCanvas.height * .56);
+  const bucket = await gltf();
+  const bucketPrimitive = bucket.meshes[0].primitives.find(p => p.material === paintId(bucket));
+  assert.equal(bucket.accessors[bucketPrimitive.indices].count, 6, 'bucket skips the folded face');
+  await input.setInputFiles({name:'covered.obj', mimeType:'text/plain', buffer:Buffer.from(
+    'v -1 -1 .3\nv 1 -1 .3\nv 1 1 .3\nv -1 1 .3\nv -.7 -.55 -.3\nv -.35 -.55 -.3\nv -.55 -.25 -.3\nf 1 2 3\nf 1 3 4\nf 5 6 7\n'
+  )});
+  await opened('covered.obj');
+  await page.locator('canvas').scrollIntoViewIfNeeded();
+  const brushCanvas = await page.locator('canvas').boundingBox();
+  await page.mouse.move(brushCanvas.x + brushCanvas.width * .44, brushCanvas.y + brushCanvas.height * .5);
+  await page.mouse.down();
+  await page.mouse.move(brushCanvas.x + brushCanvas.width * .56, brushCanvas.y + brushCanvas.height * .5, {steps: 4});
+  await page.mouse.up();
+  const brush = await gltf();
+  const brushPrimitive = brush.meshes[0].primitives.find(p => p.material === paintId(brush));
+  assert.equal(brush.accessors[brushPrimitive.indices].count, 6, 'the brush paints visible faces and leaves the covered triangle unchanged');
   await input.setInputFiles({name:'shape.stl', mimeType:'model/stl', buffer:Buffer.from(
     'solid test\nfacet normal 0 0 1\nouter loop\nvertex -1 -1 0\nvertex 1 -1 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid test\n'
   )});
