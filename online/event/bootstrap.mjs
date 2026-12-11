@@ -128,7 +128,7 @@ async function start(){
     }).catch(()=>{/* The gallery handles startup and request errors. */});
   }
   const [,{startGallery},initialReads]=await Promise.all([workerReady,gallery,reads]);
-  await startGallery(initialReads,invite,!!directGuestToken);
+  await startGallery(initialReads,invite);
 }
 start().catch(async error=>{
   await parsed;

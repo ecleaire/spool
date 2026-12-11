@@ -31,7 +31,7 @@ const bucket={
 };
 let inviteUrl;
 let passwordSave, permissionSave, rejectLargeSubmission=false;
-let pendingGuestReads, heldMemberSession;
+let pendingGuestReads, heldMemberSession, heldGuestWorks, heldMemberWorks;
 let currentAccount="mock-user";
 let resumeReactions, administrator=false, resumeSubmission, failPhoto=false;
 let failViewerOnce=false, heldVisibility, heldCover;
@@ -52,6 +52,8 @@ const server=http.createServer(async(req,res)=>{
         if(pendingGuestReads.routes.size===3)pendingGuestReads.release();
         await pendingGuestReads.ready;
       }
+      if(!guest && route==='/api/works' && heldMemberWorks)await heldMemberWorks;
+      if(guest && route==='/api/works' && heldGuestWorks)await heldGuestWorks;
       if(!guest && route==='/api/session' && heldMemberSession)await heldMemberSession;
       if(guest && route==='/api/session' && heldGuestSession)await heldGuestSession;
       if(req.method==='GET' && route==='/api/reactions' && heldReactionRead)await heldReactionRead;
@@ -1138,6 +1140,14 @@ try{
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(modelRequests(),readsBeforeRoundTrip,'Returning to the previous work reuses the manifest and model files');
   assert.equal(await page.locator('#detail-title').innerText(),'STL test');
+  await page.locator('#close-detail').click();
+  let releaseMemberWorks;
+  heldMemberWorks=new Promise(resolve=>{releaseMemberWorks=resolve});
+  try{
+    await page.locator('#gallery-refresh').click();
+    await card.click();
+  }finally{heldMemberWorks=null;releaseMemberWorks()}
+  await page.locator('#gallery-refresh:enabled').waitFor();
   await managementToggle.press('Enter');
   const visibility=page.locator('#work-visibility');
   let resumeVisibility;
@@ -1153,6 +1163,7 @@ try{
   assert.notEqual(await page.locator('#detail-title').innerText(),'STL test');
   assert.ok(await managementToggle.isVisible() && await metadata.isHidden(),'Switching works collapses management');
   await page.locator('#close-detail').click();
+  assert.equal(await card.count(),0,'A saved visibility change must update the refreshed list');
   await manage.click();
   await page.locator('[data-admin-tab="works"]').click();
   await page.locator('.admin-work-row').filter({hasText:'STL test'}).getByRole('button',{name:'公開する',exact:true}).click();
@@ -1380,6 +1391,22 @@ try{
   await visitor.locator('.work-reactions').first().waitFor();
   assert.ok(await guestCard.evaluate(card=>document.activeElement===card),
     'The focused work must survive reaction-based reordering');
+  // The final session error arrives before the successful works response.
+  let releaseGuestWorks;
+  heldGuestWorks=new Promise(resolve=>{releaseGuestWorks=resolve});
+  unavailableRoute='/api/session';
+  try{
+    let errorsSeen=0;
+    const sessionFailure=visitor.waitForResponse(response=>
+      new URL(response.url()).pathname.endsWith('/api/session') && response.status()===503 && ++errorsSeen===2);
+    await visitor.reload({waitUntil:'commit'});
+    await sessionFailure;
+  }finally{heldGuestWorks=null;releaseGuestWorks();unavailableRoute=undefined}
+  await visitor.locator('#gallery-error').waitFor();
+  await guestCard.waitFor({timeout:4000});
+  assert.equal(await visitor.locator('[data-open-submission]:visible').count(),0);
+  await visitor.locator('#gallery-retry').click();
+  await galleryReady(visitor);
   await visitor.reload();
   await guestCard.waitFor();
   const viewerLoads=()=>visitor.evaluate(()=>performance.getEntriesByType('resource')
@@ -1585,7 +1612,9 @@ try{
     await page.getByRole('button',{name:'イベント'}).click();
     thumbnailPath=new URL((await thumb).url()).pathname.replace('/functions/v1/spool-events','');
     thumbnailReads=seen.filter(route=>route===thumbnailPath).length;
-    assert.equal(await page.locator('.work-card').count(),0);
+    await page.locator('.work-card').first().waitFor({timeout:4000});
+    assert.equal(await page.locator('[data-open-submission]:visible').count(),0);
+    assert.equal(await page.getByRole('button',{name:'管理画面',exact:true}).count(),0);
   }finally{heldMemberSession=null;releaseMemberSession()}
   await page.locator('.work-card img').first().evaluate(image=>image.decode());
   assert.equal(seen.filter(route=>route===thumbnailPath).length,thumbnailReads,'Reuse the authenticated thumbnail');
