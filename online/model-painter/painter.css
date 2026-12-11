@@ -20,6 +20,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .brush-settings label:first-child{grid-column:1/-1;display:flex;justify-content:space-between;font-weight:650}
 .brush-settings input{grid-column:1/-1;width:100%;accent-color:var(--green);margin:0 0 .3rem}
 .brush-settings select{background:#f6f8f3;border:1px solid #9bb29e;border-radius:8px;padding:.5rem .6rem;color:inherit;font:inherit;min-height:44px}
+#paint-selected{width:100%;margin:0 0 .85rem}
 .brush-outline{position:absolute;top:0;left:0;border:1px solid #0f3c32;box-shadow:0 0 0 1px #fff;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
 canvas[data-mode="select"],canvas[data-mode="pick"],canvas[data-mode="bucket"]{cursor:crosshair}
 .color-picker{display:flex;width:100%;gap:.5rem;align-items:center;justify-content:space-between;margin:.6rem 0;font-weight:650;padding-inline:.65rem}

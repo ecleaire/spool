@@ -76,6 +76,7 @@ function start(renderer) {
   const finish = select('#finish');
   const extend = select('#extend-selection');
   const selectionCount = select('#selection-count');
+  const paintSelected = select('#paint-selected');
   const isBrush = () => mode === 'paint' || mode === 'erase';
   function requestRender() {
     if (pendingFrame) return;
@@ -106,6 +107,9 @@ function start(renderer) {
     select('#select-all').disabled = busy || !root;
     const count = [...selected.values()].reduce((sum, faces) => sum + faces.size, 0);
     select('#clear-selection').disabled = !count;
+    paintSelected.hidden = !count;
+    paintSelected.disabled = busy || !count;
+    paintSelected.textContent = '選択した ' + count.toLocaleString('ja-JP') + ' 面を塗る';
     selectionCount.hidden = !count;
     selectionCount.textContent = count.toLocaleString('ja-JP') + ' 面を選択中';
   }
@@ -240,6 +244,14 @@ function start(renderer) {
   extend.addEventListener('click', () => extend.setAttribute('aria-pressed', String(extend.getAttribute('aria-pressed') !== 'true')));
   select('#clear-selection').addEventListener('click', () => changeSelection(null, null, false));
   select('#select-all').addEventListener('click', selectAllFaces);
+  paintSelected.addEventListener('click', () => {
+    if (!busy && !stroke && fillSelection()) {
+      // Keep the selection available for a second pass, while showing the
+      // applied color without the selection overlay.
+      selectionOverlay.visible = false;
+      requestRender();
+    }
+  });
   diameter.addEventListener('input', () => {
     select('#diameter-value').textContent = diameter.value === '1' ? '1 面' : diameter.value + ' px';
     brushOutline.hidden = true;
@@ -355,6 +367,8 @@ function start(renderer) {
     }
     record(changes);
     if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
+    else announce('選択した面には、この色と質感が適用済みです。');
+    return changes.length > 0;
   }
   function paintFaceAt(active, x, y) {
     const hit = faceAt(x, y);
