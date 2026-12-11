@@ -58,6 +58,8 @@ async function parseModel(i, preparedSource) {
   try {
     r = await s.parseAsync(source, "");
     let a = 0, o = /* @__PURE__ */ new Set();
+    const dataBuffers = new Set(), images = new Set();
+    let estimatedBytes=0;
     if (r.scene.traverse((l) => {
       for (const material of Array.isArray(l.material) ? l.material : l.material ? [l.material] : []) {
         const index = r.parser.associations.get(material)?.materials;
@@ -65,6 +67,21 @@ async function parseModel(i, preparedSource) {
         // GLTFLoader can resolve a failed texture as null and still return a white mesh.
         if (pbr?.baseColorTexture && !material.map) {
           throw Error("モデルの色を指定する画像を読み取れません。テクスチャを確認して書き出し直してください。");
+        }
+        for(const value of Object.values(material)){
+          const image=value?.isTexture && value.image;
+          if(!image || images.has(image))continue;
+          images.add(image);
+          estimatedBytes+=(image.width||0)*(image.height||0)*6;
+        }
+      }
+      const geometry=l.geometry;
+      if(geometry){
+        for(const attribute of [...Object.values(geometry.attributes),geometry.index,...Object.values(geometry.morphAttributes).flat()]){
+          const buffer=(attribute?.array || attribute?.data?.array)?.buffer;
+          if(!buffer || dataBuffers.has(buffer))continue;
+          dataBuffers.add(buffer);
+          estimatedBytes+=buffer.byteLength;
         }
       }
       let h = l.geometry?.attributes?.position;
@@ -77,7 +94,7 @@ async function parseModel(i, preparedSource) {
     }), a > 2e6) throw Error("モデルが大きすぎます。頂点数を200万以下に軽量化してください。");
     let c = new Box3().setFromObject(r.scene);
     if (c.isEmpty() || ![...c.min.toArray(), ...c.max.toArray()].every(Number.isFinite)) throw Error("表示できる形状がモデルにありません。");
-    return { scene: r.scene, box: c, dispose() {
+    return { scene: r.scene, box: c, estimatedBytes, dispose() {
       disposeScene(r.scene), releaseUrls();
     } };
   } catch (a) {
@@ -133,6 +150,7 @@ function watchGalleryViewer(viewer, controls) {
         location.reload();
       }
     },
+    resume: activity,
     dispose() {
       listeners.abort();
     }
@@ -199,13 +217,18 @@ function showGestureHint(host){
   return dismiss;
 }
 
-function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame}={}) {
-  let s;
+function createModelRenderer() {
   try {
-    s = new WebGLRenderer({ antialias: true, alpha: false });
+    return new WebGLRenderer({ antialias: true, alpha: false });
   } catch {
-    throw e.dispose(), Error("このブラウザーでは3D表示を利用できません。写真・モデル画像は引き続き確認できます。");
+    throw Error("このブラウザーでは3D表示を利用できません。写真・モデル画像は引き続き確認できます。");
   }
+}
+
+function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame,renderer}={}) {
+  let s;
+  try { s = renderer ?? createModelRenderer(); }
+  catch (error) { e.dispose(); throw error; }
   const modestGPU = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) ||
     (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2);
   const reducedResolution = modestGPU && i.closest("#work-detail");
@@ -350,7 +373,7 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
   const idle = watchGalleryViewer(i, f);
   let previousFrame = performance.now();
   let nextIdleCheck = 0;
-  return m.observe(i), x(), s.setAnimationLoop(() => {
+  function drawFrame() {
     const now = performance.now();
     if (now >= nextIdleCheck) {
       idle?.update();
@@ -363,7 +386,19 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
     if(onFirstFrame){onFirstFrame();onFirstFrame=null;}
     previousFrame = now;
     needsRender = moving;
-  }), { reset: g, setShadow, snapshot({ photo = false, framed = false } = {}) {
+  }
+  m.observe(i);
+  x();
+  s.setAnimationLoop(drawFrame);
+  return { reset: g, setShadow,
+    pause() { s.setAnimationLoop(null); },
+    resume() {
+      idle?.resume();
+      previousFrame=performance.now();
+      needsRender=true;
+      s.setAnimationLoop(drawFrame);
+    },
+    snapshot({ photo = false, framed = false } = {}) {
     if (framed) {
       const original=s.getSize(new Vector2());
       const ratio=s.getPixelRatio();
@@ -430,6 +465,7 @@ function createDemoModel(i) {
   return { root: i.id + ".gltf", files: [{ name: i.id + ".gltf", blob: d }], total: d.size };
 }
 export {
+  createModelRenderer,
   createDemoModel,
   parseModel,
   renderModel

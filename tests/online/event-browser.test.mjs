@@ -1239,8 +1239,9 @@ try{
   });
   assert.equal(capturedPhoto.width,2048);assert.equal(capturedPhoto.height,2048);
   assert.ok(capturedPhoto.span>35,JSON.stringify(capturedPhoto));
+  await page.locator('#model-photo').evaluate(input=>{window.priorModelImage=input.files[0]});
   await modelInput.setInputFiles({name:'updated.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
-  assert.equal(await page.locator('#model-photo').evaluate(input=>input.files.length),0);
+  assert.ok(await page.locator('#model-photo').evaluate(input=>input.files[0]!==window.priorModelImage));
   await page.waitForFunction(()=>document.querySelector('#model-photo').files[0]?.name==='model-view.png');
   choices.push(true,true);
   const updated=page.waitForResponse(r=>r.url().endsWith('/api/works/'+workId) && r.request().method()==='PUT');
@@ -1501,6 +1502,16 @@ try{
   const hintBounds=await touchHint.boundingBox();
   await visitor.touchscreen.tap(hintBounds.x+hintBounds.width/2,hintBounds.y+hintBounds.height/2);
   assert.equal(await touchHint.count(),0);
+  await visitor.locator('#viewer-status').waitFor({state:'hidden'});
+  await visitor.evaluate(()=>{window.previousDetailCanvas=document.querySelector('#viewer canvas')});
+  const readsBeforeReopen=seen.filter(route=>/\/model(?:-\d+)?$/.test(route)).length;
+  await visitor.keyboard.press('Escape');
+  await visitor.locator('#work-detail').waitFor({state:'hidden'});
+  await guestCard.click();
+  await visitor.locator('#viewer canvas').waitFor();
+  assert.ok(await visitor.evaluate(()=>window.previousDetailCanvas===document.querySelector('#viewer canvas')),
+    'Reopening a small work reuses the ready 3D view');
+  assert.equal(seen.filter(route=>/\/model(?:-\d+)?$/.test(route)).length,readsBeforeReopen);
   for(const selector of ['#edit-work','#work-visibility','#share-local-work']){
     assert.equal(await visitor.locator(selector).isVisible(),false,selector);
   }
@@ -1578,6 +1589,37 @@ try{
     await visitor.locator('#close-detail').click();
   }
   await visitor.close();
+  const coldDetail=await browser.newPage();
+  let releaseModel;
+  try{
+    await coldDetail.addInitScript(()=>{
+      const getContext=HTMLCanvasElement.prototype.getContext;
+      window.detailWebGLContexts=0;
+      HTMLCanvasElement.prototype.getContext=function(type,...options){
+        const context=getContext.call(this,type,...options);
+        if(type==="webgl2" && context)window.detailWebGLContexts++;
+        return context;
+      };
+    });
+    await coldDetail.goto(origin+'/spool/event/index.html');
+    const card=coldDetail.locator('.work-card').filter({hasText:'星'});
+    await card.waitFor();
+    const id=await card.getAttribute('data-work-id');
+    heldCover={path:'/api/files/'+id+'/model-0',promise:new Promise(resolve=>{releaseModel=resolve})};
+    await card.click();
+    await coldDetail.waitForFunction(()=>window.detailWebGLContexts>0);
+    assert.equal(await coldDetail.locator('#viewer canvas').count(),0,
+      'The WebGL context initializes while model data is still withheld');
+    releaseModel();
+    await coldDetail.locator('#viewer canvas').waitFor();
+    await coldDetail.locator('#viewer-status').waitFor({state:'hidden'});
+    assert.equal(await coldDetail.evaluate(()=>window.detailWebGLContexts),1,
+      'The first frame uses the pre-initialized WebGL context');
+  }finally{
+    releaseModel?.();
+    heldCover=undefined;
+    await coldDetail.close();
+  }
   const imageRecovery=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const savedContent=documents.get('settings/content.json');
   try{

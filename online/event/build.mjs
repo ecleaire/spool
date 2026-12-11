@@ -45,8 +45,10 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const styleVersion=createHash('sha256').update(css).digest('hex').slice(0,16);
   const viewer=await build({entryPoints:[fileURLToPath(new URL('model-viewer.mjs',source))],bundle:true,format:'esm',
     charset:'utf8',minify:true,write:false});
+  const viewerVersion=createHash('sha256').update(viewer.outputFiles[0].contents).digest('hex').slice(0,16);
   const gallery=await build({entryPoints:[fileURLToPath(new URL('gallery.js',source))],bundle:true,format:'esm',
-    external:['./viewer.js','./edit-access.js','./stl.js'],charset:'utf8',minify:true,write:false});
+    external:['./viewer.js','./edit-access.js','./stl.js'],charset:'utf8',minify:true,write:false,
+    define:{__EVENT_VIEWER_VERSION__:JSON.stringify(viewerVersion)}});
   const editAccess=await build({entryPoints:[fileURLToPath(new URL('edit-access.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const stl=await build({entryPoints:[fileURLToPath(new URL('stl.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});

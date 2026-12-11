@@ -223,6 +223,7 @@ var pn=null,od=new WeakSet;function gl(i){let e=i.closest("form");e?.dispatchEve
 function loadViewer() {
   if (!viewerModule) {
     const url = new URL("./viewer.js", import.meta.url);
+    if(typeof __EVENT_VIEWER_VERSION__==="string")url.searchParams.set("v",__EVENT_VIEWER_VERSION__);
     // A failed dynamic import stays cached for the same URL in some browsers.
     if (viewerAttempt) url.searchParams.set("retry", String(viewerAttempt));
     viewerModule = import(url.href).catch(() => {
@@ -842,7 +843,30 @@ function showLoadingPoster(card){
   drawDetailPoster(C("#detail-poster"),card?.querySelector("img"));
 }
 let detailOrigin;
+let parkedDetail, warmDetailRenderer, detailCacheable=false;
+function clearParkedDetail(){
+  if(!parkedDetail)return;
+  const {viewer,timer}=parkedDetail;
+  parkedDetail=null;
+  clearTimeout(timer);
+  viewer.dispose();
+}
+function clearWarmDetailRenderer(){
+  if(!warmDetailRenderer)return;
+  const {renderer}=warmDetailRenderer;
+  warmDetailRenderer=null;
+  renderer.dispose();
+  renderer.forceContextLoss();
+}
+function canParkDetail(work,manifest,estimatedBytes){
+  if(!work?.shared || work.visibility==="hidden" || !estimatedBytes || !manifest)return false;
+  const memory=navigator.deviceMemory;
+  if(memory>0 && memory<=2)return false;
+  return estimatedBytes + manifest.files.reduce((sum,file)=>sum+(file.blob?.size||0),0) <= previousModelByteLimit;
+}
 function sm(i,e,preferredMedia){
+  if(parkedDetail?.work!==i)clearParkedDetail();
+  clearWarmDetailRenderer();
   if(!Fn.open)detailOrigin={trigger:e,workId:e?.dataset.workId,x:scrollX,y:scrollY};
   On++;detailFastRoot=null;C("#viewer-help").open=false;clearDetailPhotos();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
   C("#viewer").style.backgroundColor=ps(i.backgroundColor);
@@ -868,6 +892,27 @@ async function loadDetailViewer() {
   const request = ++On;
   const status = C("#viewer-status"), retry = C("#retry-detail-model");
   detailModelDeferred=false;
+  if(parkedDetail?.work===work){
+    const {viewer,manifest,timer}=parkedDetail;
+    clearTimeout(timer);
+    parkedDetail=null;
+    Ua=manifest;
+    um(C("#detail-model-select"),manifest,manifest.root,Ie.canManage);
+    C("#detail-model-select-label").hidden=ll(manifest).length<2;
+    C("#detail-model-name").textContent=Ie.canManage?manifest.root:"";
+    $n=viewer;
+    detailCacheable=true;
+    C("#detail-poster").hidden=true;
+    status.hidden=true;
+    retry.hidden=true;
+    im("model");
+    viewer.resume();
+    C("#reset-view").disabled=false;
+    return;
+  }
+  clearParkedDetail();
+  clearWarmDetailRenderer();
+  detailCacheable=false;
   showLoadingPoster(ku);
   const poster=C("#detail-poster");
   if(poster.hidden){
@@ -883,8 +928,13 @@ async function loadDetailViewer() {
   C("#reset-view").disabled = true;
   status.textContent = "3Dモデルを読み込み中…";
   status.hidden = false;
+  let loading=true;
   try {
-    const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request), loadViewer()]);
+    const viewerRead=loadViewer().then(viewer=>{
+      if(loading && request===On)warmDetailRenderer={request,renderer:viewer.createModelRenderer()};
+      return viewer;
+    });
+    const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request), viewerRead]);
     if (request !== On) return;
     const parsed = await viewer.parseModel(prepared.model, prepared.source);
     if (request !== On) {
@@ -893,7 +943,9 @@ async function loadDetailViewer() {
     }
     const view = prepared.model.root === Ua.root ? work.modelView : null;
     const host = C("#viewer");
+    const renderer=warmDetailRenderer?.request===request?warmDetailRenderer.renderer:undefined;
     const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view, {
+      renderer,
       contactShadow:true,shadowStrength:work.modelView?.shadowStrength,gestureHint:true,
       onFirstFrame(){
         if(request!==On)return;
@@ -901,12 +953,16 @@ async function loadDetailViewer() {
         status.hidden=true;
       }
     });
+    if(warmDetailRenderer?.request===request)warmDetailRenderer=null;
     $n = activeViewer;
+    detailCacheable=prepared.model.root===Ua.root && canParkDetail(work,Ua,parsed.estimatedBytes);
     im("model");
     const canvas = host.querySelector("canvas");
     canvas.addEventListener("webglcontextlost", () => {
-      if (request !== On || $n !== activeViewer || !canvas.isConnected) return;
+      if(parkedDetail?.viewer===activeViewer){clearParkedDetail();return}
+      if ($n !== activeViewer || !canvas.isConnected) return;
       $n = null;
+      detailCacheable=false;
       activeViewer.dispose();
       showLoadingPoster(ku);
       C("#reset-view").disabled = true;
@@ -919,6 +975,9 @@ async function loadDetailViewer() {
     if (request !== On) return;
     status.textContent = error.message;
     retry.hidden = false;
+  } finally {
+    loading=false;
+    if(warmDetailRenderer?.request===request)clearWarmDetailRenderer();
   }
 }
 function Ba(){
@@ -927,7 +986,12 @@ function Ba(){
   clearDetailPhotos();
   detailFastRoot=null;
   On++;
-  $n?.dispose();
+  clearWarmDetailRenderer();
+  if($n && detailCacheable && C("#viewer-status").hidden){
+    clearParkedDetail();
+    $n.pause();
+    parkedDetail={work:wt,manifest:Ua,viewer:$n,timer:setTimeout(clearParkedDetail,30000)};
+  }else $n?.dispose();
   $n=null;
   wt=null;
   Ua=null;
@@ -943,6 +1007,8 @@ function Ba(){
 C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e=Fn.getBoundingClientRect();return i.clientX<e.left||i.clientX>e.right||i.clientY<e.top||i.clientY>e.bottom}Fn.addEventListener("pointerdown",i=>{cl=i.target===Fn&&rm(i)?i.pointerId:null});Fn.addEventListener("click",i=>{let e=cl!==null&&i.target===Fn&&rm(i);cl=null,e&&Ba()});Fn.addEventListener("pointercancel",()=>{cl=null});Fn.addEventListener("cancel",i=>{i.preventDefault(),Ba()});C("#reset-view").addEventListener("click",()=>$n?.reset());window.addEventListener("pagehide",event=>{
   // A suspended history entry still owns its canvases and blob URLs.
   if(event.persisted)return;
+  clearWarmDetailRenderer();
+  clearParkedDetail();
   bt?.dispose();
   $n?.dispose();
   xr(zu);
