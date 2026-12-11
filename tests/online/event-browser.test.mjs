@@ -124,7 +124,7 @@ try{
   browser=await chromium.launch({executablePath:process.env.SPOOL_CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
   const page=await browser.newPage();
   await page.addInitScript(()=>Object.defineProperty(navigator,'connection',{
-    configurable:true,value:{saveData:false,effectiveType:'4g'}
+    configurable:true,value:{saveData:false,effectiveType:'4g',downlink:4}
   }));
   const manifest=await (await page.request.get(origin+'/spool/event/manifest.webmanifest')).json();
   assert.equal(new URL(manifest.start_url,origin+'/spool/event/manifest.webmanifest').pathname,'/spool/event/index.html');
@@ -1612,6 +1612,12 @@ try{
     await card.waitFor();
     const id=await card.getAttribute('data-work-id');
     heldCover={path:'/api/files/'+id+'/model-0',promise:new Promise(resolve=>{releaseModel=resolve})};
+    const path=heldCover.path;
+    const readsBeforeHover=seen.filter(route=>route===path).length;
+    const intendedModel=coldDetail.waitForRequest(request=>new URL(request.url()).pathname===path);
+    await card.hover();
+    await intendedModel;
+    assert.ok(await coldDetail.locator('#work-detail').isHidden());
     await card.click();
     await coldDetail.waitForFunction(()=>window.detailWebGLContexts>0);
     assert.equal(await coldDetail.locator('#viewer canvas').count(),0,
@@ -1621,6 +1627,8 @@ try{
     await coldDetail.locator('#viewer-status').waitFor({state:'hidden'});
     assert.equal(await coldDetail.evaluate(()=>window.detailWebGLContexts),1,
       'The first frame uses the pre-initialized WebGL context');
+    assert.equal(seen.filter(route=>route===path).length,readsBeforeHover+1,
+      'Opening the hovered work reuses its in-flight model download');
   }finally{
     releaseModel?.();
     heldCover=undefined;

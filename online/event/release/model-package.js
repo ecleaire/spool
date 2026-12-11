@@ -1,6 +1,8 @@
 const modelIdleTimeout = 30000;
-async function downloadGalleryFile(url, compressed = false) {
+async function downloadGalleryFile(file, url, compressed = false) {
   const controller = new AbortController();
+  const speculation = file.prefetchController?.signal;
+  const signal = speculation ? AbortSignal.any([controller.signal,speculation]) : controller.signal;
   let timer;
   const resetTimeout = () => {
     clearTimeout(timer);
@@ -8,7 +10,7 @@ async function downloadGalleryFile(url, compressed = false) {
   };
   resetTimeout();
   try {
-    const response = await fetch(url, { credentials: "same-origin", signal: controller.signal });
+    const response = await fetch(url, { credentials: "same-origin", signal, priority:file.speculative?"low":"high" });
     if (!response.ok || !response.body) {
       const error=Error("モデルを取得できません。もう一度お試しください。");
       error.status=response.status;
@@ -16,8 +18,15 @@ async function downloadGalleryFile(url, compressed = false) {
     }
     // Restart the timeout as bytes arrive so large models can finish on slow connections.
     resetTimeout();
+    let received=0;
     const stream = response.body.pipeThrough(new TransformStream({
       transform(chunk, sink) {
+        received+=chunk.byteLength;
+        if(file.speculative && received>12*1024*1024){
+          file.prefetchController.abort();
+          sink.error(new DOMException("Stopped speculative model download","AbortError"));
+          return;
+        }
         resetTimeout();
         sink.enqueue(chunk);
       }
@@ -38,14 +47,18 @@ async function downloadGalleryFile(url, compressed = false) {
   }
 }
 async function downloadModelFile(file){
-  if(typeof DecompressionStream!=="function" || !/\.(glb|bin)$/i.test(file.name))return downloadGalleryFile(file.url);
+  const network=navigator.connection;
+  const slow=network?.saveData || ["slow-2g","2g","3g"].includes(network?.effectiveType) ||
+    (network?.downlink>0 && network.downlink<6);
+  if(!slow || typeof DecompressionStream!=="function" || !/\.(glb|bin)$/i.test(file.name))return downloadGalleryFile(file,file.url);
   const separator=file.url.includes("?")?"&":"?";
   try{
-    return await downloadGalleryFile(file.url+separator+"transfer=gzip",true);
+    return await downloadGalleryFile(file,file.url+separator+"transfer=gzip",true);
   }catch(error){
-    if(error.code==="model-idle-timeout" || (error.status>0 && error.status<500))throw error;
+    if(file.prefetchController?.signal.aborted || file.speculative || error.code==="model-idle-timeout" ||
+      (error.status>0 && error.status<500))throw error;
     // A failed compression stream still allows the ordinary download.
-    return downloadGalleryFile(file.url);
+    return downloadGalleryFile(file,file.url);
   }
 }
 async function loadGalleryFile(file) {

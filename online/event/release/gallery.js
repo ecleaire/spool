@@ -59,7 +59,7 @@ function galleryModel(work) {
   const entry={work};
   const root=work.model.root;
   const manifestRead=work.model.singleFile || work.model.singleGlb
-    ? Promise.resolve({root,files:[{name:root,url:"/api/files/"+encodeURIComponent(work.id)+"/model-0?v="+encodeURIComponent(work.version||1)}]})
+    ? Promise.resolve({root,files:[openedWarmFile?.url===workFileURL(work,"model-0") ? openedWarmFile : {name:root,url:workFileURL(work,"model-0")}]})
     : Ge("/works/"+work.id+"/model",{signal:AbortSignal.timeout(12000)}).catch(error=>{
       if(error.name==="TimeoutError")throw Error("3Dモデルのファイル一覧を取得できませんでした。もう一度お試しください。");
       throw error;
@@ -452,6 +452,12 @@ function Bn({retryThumbnails = false} = {}){
     placeholder.className="work-image-placeholder";
     placeholder.textContent="画像を表示できません";
     card.append(image,placeholder,title,author,jc(work.id,Xt,true));
+    card.addEventListener("pointerenter",event=>{
+      if(event.pointerType==="mouse")scheduleModelWarmup(work,card);
+    });
+    card.addEventListener("pointerleave",()=>{
+      if(warmingModel?.work===work)cancelModelWarmup();
+    });
     card.addEventListener("click",()=>sm(work,card));
     return card;
   });
@@ -710,6 +716,40 @@ function limitMediaDownloads() {
   const network = navigator.connection;
   return network?.saveData || ["slow-2g", "2g", "3g"].includes(network?.effectiveType);
 }
+let warmingModel, openedWarmFile;
+function cancelModelWarmup(){
+  if(!warmingModel)return;
+  clearTimeout(warmingModel.timer);
+  warmingModel.controller.abort();
+  warmingModel=null;
+}
+function scheduleModelWarmup(work,card){
+  if(limitMediaDownloads() || !work.shared || work.visibility==="hidden" ||
+    !(work.model.singleFile || work.model.singleGlb) ||
+    lastGalleryModel?.work===work || previousGalleryModel?.work===work)return;
+  cancelModelWarmup();
+  const controller=new AbortController();
+  const file={name:work.model.root,url:workFileURL(work,"model-0"),prefetchController:controller,speculative:true};
+  const timer=setTimeout(()=>{
+    if(!card.isConnected || document.hidden){cancelModelWarmup();return}
+    loadViewer().catch(()=>{});
+    loadGalleryFile(file).catch(()=>{
+      if(warmingModel?.file===file)cancelModelWarmup();
+    });
+  },160);
+  warmingModel={work,controller,file,timer};
+}
+function useModelWarmup(work){
+  if(warmingModel?.work!==work || warmingModel.controller.signal.aborted){
+    cancelModelWarmup();
+    return null;
+  }
+  const {file,timer}=warmingModel;
+  clearTimeout(timer);
+  warmingModel=null;
+  file.speculative=false;
+  return file;
+}
 let detailModelDeferred = false;
 let detailFastRoot;
 for (const tab of dn("[data-media=real],[data-media=image]")) {
@@ -865,6 +905,7 @@ function canParkDetail(work,manifest,estimatedBytes){
   return estimatedBytes + manifest.files.reduce((sum,file)=>sum+(file.blob?.size||0),0) <= previousModelByteLimit;
 }
 function sm(i,e,preferredMedia){
+  openedWarmFile=useModelWarmup(i);
   if(parkedDetail?.work!==i)clearParkedDetail();
   clearWarmDetailRenderer();
   if(!Fn.open)detailOrigin={trigger:e,workId:e?.dataset.workId,x:scrollX,y:scrollY};
@@ -985,6 +1026,7 @@ function Ba(){
   detailOrigin=null;
   clearDetailPhotos();
   detailFastRoot=null;
+  openedWarmFile=null;
   On++;
   clearWarmDetailRenderer();
   if($n && detailCacheable && C("#viewer-status").hidden){
@@ -1007,6 +1049,7 @@ function Ba(){
 C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e=Fn.getBoundingClientRect();return i.clientX<e.left||i.clientX>e.right||i.clientY<e.top||i.clientY>e.bottom}Fn.addEventListener("pointerdown",i=>{cl=i.target===Fn&&rm(i)?i.pointerId:null});Fn.addEventListener("click",i=>{let e=cl!==null&&i.target===Fn&&rm(i);cl=null,e&&Ba()});Fn.addEventListener("pointercancel",()=>{cl=null});Fn.addEventListener("cancel",i=>{i.preventDefault(),Ba()});C("#reset-view").addEventListener("click",()=>$n?.reset());window.addEventListener("pagehide",event=>{
   // A suspended history entry still owns its canvases and blob URLs.
   if(event.persisted)return;
+  cancelModelWarmup();
   clearWarmDetailRenderer();
   clearParkedDetail();
   bt?.dispose();
