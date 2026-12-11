@@ -11,7 +11,8 @@ const key=authStorageKey(config.url);
 function guestToken(){
   let id=crypto.randomUUID();
   try{
-    id=localStorage.getItem('spool-event-guest-v1')||id;
+    const saved=localStorage.getItem('spool-event-guest-v1');
+    if(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(saved))return 'guest:'+saved;
     localStorage.setItem('spool-event-guest-v1',id);
   }catch{/* Storage can be unavailable in private browsing. */}
   return 'guest:'+id;
@@ -70,10 +71,9 @@ async function start(){
   const invite=privateVisit ? location.hash.slice(1) : null;
   if(privateVisit){
     window.addEventListener('hashchange',()=>{
-      const fragment=location.hash.slice(1);
-      if(fragment===invite)return;
-      if(/^[a-f0-9-]{36}$/.test(fragment) || !invite)location.reload();
-      else if(document.querySelector('#works'))history.replaceState(history.state,'','#'+invite);
+      if(location.hash.slice(1)===invite)return;
+      document.body?.replaceChildren();
+      location.reload();
     });
     if(!/^[a-f0-9-]{36}$/.test(invite))throw Error('限定ページのURLを確認してください。');
   }
@@ -94,7 +94,20 @@ async function start(){
     const response=await fetch('/api/reaction-invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:invite})});
     if(!response.ok || (await response.json()).valid!==true)throw Error(response.status===403?'限定ページのURLを確認してください。':'限定リンクを確認できませんでした。もう一度お試しください。');
     await parsed;
+    if(location.hash.slice(1)!==invite)return;
     document.body.replaceChildren(document.querySelector('#invite-content').content);
+    // Keep the credential in place for in-page navigation and retries.
+    document.querySelector('.skip').addEventListener('click',event=>{
+      event.preventDefault();
+      const main=document.querySelector('#main');
+      main.tabIndex=-1;
+      main.focus({preventScroll:true});
+      main.scrollIntoView();
+    });
+    document.querySelector('#event-loading a').addEventListener('click',event=>{
+      event.preventDefault();
+      location.reload();
+    });
     await import('./install.js');
   }
   const directReads=directGuestToken ? startDirectGalleryReads(config,directGuestToken,workerReady) : authorization.then(async authorize=>{

@@ -1669,6 +1669,9 @@ try{
   assert.deepEqual(errors,[]);
   const invited=await browser.newPage();
   try{
+    await invited.addInitScript(()=>{
+      if(!localStorage.getItem('spool-event-guest-v1'))localStorage.setItem('spool-event-guest-v1','broken');
+    });
     const invalid=new URL(inviteUrl);
     invalid.hash=crypto.randomUUID();
     await invited.goto(invalid.href);
@@ -1680,6 +1683,11 @@ try{
     await invited.goto('about:blank');
     await invited.goto(inviteUrl);
     await galleryReady(invited);
+    const guestId=await invited.evaluate(()=>localStorage.getItem('spool-event-guest-v1'));
+    assert.match(guestId,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    await invited.locator('.skip').evaluate(link=>link.click());
+    assert.equal(await invited.evaluate(()=>document.activeElement.id),'main');
+    assert.ok(invited.url()===inviteUrl);
     await invited.locator('.work-card').first().click();
     const button=invited.locator('#detail-reactions button[data-reaction-work]').first();
     await button.waitFor();
@@ -1689,6 +1697,15 @@ try{
     await invited.waitForFunction(()=>!document.querySelector('#detail-reactions button').disabled);
     const work=await button.getAttribute('data-reaction-work'),type=await button.getAttribute('data-reaction');
     await invited.waitForFunction(async({work,type,before})=>(await (await fetch('/api/reactions')).json()).counts[work]?.[type]===before+16,{work,type,before});
+    for(const fragment of ['','#broken']){
+      await invited.evaluate(hash=>{location.hash=hash},fragment);
+      await invited.locator('#invite-gate').filter({hasText:'URLを確認'}).waitFor();
+      assert.equal(await invited.locator('#works').count(),0);
+      assert.equal(new URL(invited.url()).hash,fragment);
+      await invited.goto(inviteUrl);
+      await galleryReady(invited);
+      assert.equal(await invited.evaluate(()=>localStorage.getItem('spool-event-guest-v1')),guestId);
+    }
   }finally{await invited.close()}
   for(const touch of [false,true]){
     const logoPage=await browser.newPage({hasTouch:touch,viewport:{width:touch?390:1280,height:820}});
