@@ -164,6 +164,30 @@ try {
   const brush = await gltf();
   const brushPrimitive = brush.meshes[0].primitives.find(p => p.material === paintId(brush));
   assert.equal(brush.accessors[brushPrimitive.indices].count, 6, 'the brush paints visible faces and leaves the covered triangle unchanged');
+  for (const [failure, name, expected] of [['empty', '黄色', '#EFC33D'], ['throw', '紫', '#8054BD']]) {
+    await page.getByRole('button', {name, exact:true}).click();
+    await page.locator('canvas').scrollIntoViewIfNeeded();
+    const area = await page.locator('canvas').boundingBox();
+    await page.evaluate(mode => {
+      const prototype = WebGL2RenderingContext.prototype;
+      const original = prototype.readPixels;
+      window.restorePainterRead = () => { prototype.readPixels = original; };
+      window.painterTestReads = 0;
+      prototype.readPixels = function(...args) {
+        window.painterTestReads++;
+        if (mode === 'throw') throw new Error('Test readback failure');
+        args.at(-1).fill(0);
+      };
+    }, failure);
+    try {
+      await page.mouse.click(area.x + area.width / 2, area.y + area.height / 2);
+      assert.ok(await page.evaluate(() => window.painterTestReads > 0));
+      assert.equal(await page.locator('#recent-colors button').first().getAttribute('aria-label'), expected);
+      assert.equal(await page.locator('#undo').isEnabled(), true);
+    } finally {
+      await page.evaluate(() => window.restorePainterRead());
+    }
+  }
   await input.setInputFiles({name:'shape.stl', mimeType:'model/stl', buffer:Buffer.from(
     'solid test\nfacet normal 0 0 1\nouter loop\nvertex -1 -1 0\nvertex 1 -1 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid test\n'
   )});

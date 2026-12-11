@@ -356,19 +356,49 @@ function start(renderer) {
     record(changes);
     if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
   }
+  function paintFaceAt(active, x, y) {
+    const hit = faceAt(x, y);
+    if (hit) applyColor(active.changes, hit.entry, hit.face, active.value);
+  }
+  function paintWithRays(active, x0, y0, x1, y1) {
+    const {radius} = active;
+    const distance = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.min(8, Math.ceil(distance / Math.max(3, radius / 2))));
+    for (let step = 1; step <= steps; step++) {
+      const x = THREE.MathUtils.lerp(x0, x1, step / steps);
+      const y = THREE.MathUtils.lerp(y0, y1, step / steps);
+      paintFaceAt(active, x, y);
+      if (radius <= .5) continue;
+      for (let sample = 0; sample < 8; sample++) {
+        const angle = sample * Math.PI / 4;
+        const reach = radius * (sample % 2 ? .5 : .85);
+        paintFaceAt(active, x + Math.cos(angle) * reach, y + Math.sin(angle) * reach);
+      }
+    }
+  }
   function drawStroke() {
-    const [x, y] = stroke.next;
-    const [previousX, previousY] = stroke.last;
-    stroke.next = null;
-    stroke.last = [x, y];
-    if (x === previousX && y === previousY && stroke.radius <= .5) {
-      const hit = faceAt(x, y);
-      if (hit) applyColor(stroke.changes, hit.entry, hit.face, stroke.value);
+    const active = stroke;
+    const [x, y] = active.next;
+    const [previousX, previousY] = active.last;
+    active.next = null;
+    active.last = [x, y];
+    if (x === previousX && y === previousY && active.radius <= .5) {
+      paintFaceAt(active, x, y);
       return;
     }
-    facePicker.readStroke(previousX, previousY, x, y, stroke.radius, (entry, face) => {
-      applyColor(stroke.changes, entry, face, stroke.value);
-    });
+    if (!active.useRays) {
+      try {
+        const found = facePicker.readStroke(previousX, previousY, x, y, active.radius, (entry, face) => {
+          applyColor(active.changes, entry, face, active.value);
+        });
+        if (found) return;
+      } catch {
+        // Some rendering contexts cannot read back the offscreen buffer.
+        // Keep the rest of this stroke usable with CPU face picking.
+        active.useRays = true;
+      }
+    }
+    paintWithRays(active, previousX, previousY, x, y);
   }
   canvas.addEventListener('pointerdown', event => {
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
@@ -419,9 +449,12 @@ function start(renderer) {
   canvas.addEventListener('pointerleave', () => { brushOutline.hidden = true; });
   function endStroke(event) {
     if (stroke?.id !== event.pointerId) return;
-    if (stroke.next) drawStroke();
-    record(stroke.changes);
-    stroke = null;
+    try {
+      if (stroke.next) drawStroke();
+      record(stroke.changes);
+    } finally {
+      stroke = null;
+    }
   }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, endStroke);
   function history(from, to, redoing) {

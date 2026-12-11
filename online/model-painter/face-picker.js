@@ -89,7 +89,7 @@ export function createFacePicker(renderer, scene, camera, canvas) {
     const rect = canvas.getBoundingClientRect();
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    if (!width || !height) return;
+    if (!width || !height) return false;
     x0 -= rect.left;
     x1 -= rect.left;
     y0 = height - (y0 - rect.top);
@@ -98,7 +98,7 @@ export function createFacePicker(renderer, scene, camera, canvas) {
     const bottom = Math.max(0, Math.floor(Math.min(y0, y1) - radius));
     const areaWidth = Math.min(width, Math.ceil(Math.max(x0, x1) + radius)) - left;
     const areaHeight = Math.min(height, Math.ceil(Math.max(y0, y1) + radius)) - bottom;
-    if (areaWidth <= 0 || areaHeight <= 0) return;
+    if (areaWidth <= 0 || areaHeight <= 0) return false;
     if (!ready || target.width !== width || target.height !== height) renderIDs(width, height);
     const size = areaWidth * areaHeight * 4;
     if (pixels.length < size) pixels = new Uint8Array(size);
@@ -117,10 +117,14 @@ export function createFacePicker(renderer, scene, camera, canvas) {
         if ((x - projection * dx) ** 2 + (y - projection * dy) ** 2 <= radiusSquared) ids.add(id);
       }
     }
+    let found = false;
     for (const id of ids) {
       const record = resolve(id);
-      if (record) visit(record.entry, id - record.start);
+      if (!record) continue;
+      visit(record.entry, id - record.start);
+      found = true;
     }
+    return found;
   }
   return {reset, readStroke, invalidate: () => { ready = false; }};
 }
