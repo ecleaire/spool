@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
+import {IcosahedronGeometry} from 'three';
+import path from 'node:path';
 
 const output = new URL('../../out/', import.meta.url);
 const server = createServer(async (request, response) => {
@@ -61,13 +63,44 @@ try {
   assert.ok(painted.materials.some(material => material.name === 'copper'), 'the other triangle retains its original material');
   const colors = painted.accessors[primitive.attributes.COLOR_0];
   assert.ok(colors.min[1] < .1 && colors.max[1] === 1, 'red vertices coexist with original vertices');
-  await page.getByRole('button', {name:'元に戻す'}).click();
+  await page.locator('#undo').click();
   assert.equal(paintId(await gltf()), -1);
-  await page.getByRole('button', {name:'やり直す'}).click();
+  await page.locator('#redo').click();
   assert.ok(paintId(await gltf()) >= 0);
   const binary = await download('GLB');
   assert.equal(binary.toString('ascii', 0, 4), 'glTF');
   assert.ok(paintId(JSON.parse(binary.toString('utf8', 20, 20 + binary.readUInt32LE(12)))) >= 0);
+  await page.getByRole('button', {name:'スポイト', exact:true}).click();
+  await page.mouse.click(c.x + c.width*.5, c.y + c.height*.5);
+  assert.equal(await page.locator('#color').inputValue(), '#cd3b40');
+  await page.getByRole('button', {name:'面選択', exact:true}).click();
+  await page.locator('canvas').scrollIntoViewIfNeeded();
+  const selectionCanvas = await page.locator('canvas').boundingBox();
+  await page.mouse.click(selectionCanvas.x + selectionCanvas.width*.5, selectionCanvas.y + selectionCanvas.height*.5);
+  assert.equal(await page.locator('#selection-count').innerText(), '1 面を選択中');
+  await page.keyboard.down('Shift');
+  await page.mouse.click(selectionCanvas.x + selectionCanvas.width*.64, selectionCanvas.y + selectionCanvas.height*.47);
+  await page.keyboard.up('Shift');
+  assert.equal(await page.locator('#selection-count').innerText(), '2 面を選択中');
+  await page.getByRole('button', {name:'青', exact:true}).click();
+  await page.locator('#finish').selectOption('2');
+  await page.getByRole('button', {name:'バケツ', exact:true}).click();
+  const glossy = await gltf();
+  const gloss = glossy.materials.findIndex(m => m.name === 'SPOOL glossy paint');
+  const glossIndices = glossy.meshes[0].primitives.find(p => p.material === gloss).indices;
+  assert.equal(glossy.accessors[glossIndices].count, 6);
+  assert.equal(glossy.materials[gloss].pbrMetallicRoughness.roughnessFactor, .22);
+  await page.keyboard.press('Control+z');
+  assert.ok(paintId(await gltf()) >= 0);
+  await page.keyboard.press('Control+Shift+Z');
+  assert.ok((await gltf()).materials.some(m => m.name === 'SPOOL glossy paint'));
+  await page.getByRole('button', {name:'消しゴム', exact:true}).click();
+  await page.locator('#diameter').fill('96');
+  assert.equal(await page.locator('#diameter-value').innerText(), '96 px');
+  await page.locator('canvas').scrollIntoViewIfNeeded();
+  const eraserCanvas = await page.locator('canvas').boundingBox();
+  await page.mouse.click(eraserCanvas.x + eraserCanvas.width*.55, eraserCanvas.y + eraserCanvas.height*.47);
+  assert.ok((await gltf()).materials.some(m => m.name === 'copper'), 'wide eraser restores base material');
   page.on('dialog', dialog => dialog.accept());
   await input.setInputFiles({name:'roundtrip.glb', mimeType:'model/gltf-binary', buffer:binary});
   await opened('roundtrip.glb');
@@ -88,6 +121,38 @@ try {
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal((await page.locator('canvas').boundingBox()).width > 300, true);
+  if (process.env.SPOOL_PAINTER_SCREENSHOTS) {
+    const positions = new IcosahedronGeometry(1, 1).getAttribute('position');
+    const obj = ['mtllib sample.mtl'];
+    for (let i = 0; i < positions.count; i++) obj.push('v ' + [...positions.array.slice(i * 3, i * 3 + 3)].join(' '));
+    for (let i = 0; i < positions.count / 3; i++) {
+      obj.push('usemtl ' + (i % 7 === 0 ? 'gold' : i % 4 === 0 ? 'jade' : 'stone'));
+      obj.push('f ' + [i * 3 + 1, i * 3 + 2, i * 3 + 3].join(' '));
+    }
+    await page.setViewportSize({width:1440,height:980});
+    await input.setInputFiles([
+      {name:'サンプル・オーナメント.obj', mimeType:'text/plain', buffer:Buffer.from(obj.join('\n'))},
+      {name:'sample.mtl', mimeType:'text/plain', buffer:Buffer.from('newmtl gold\nKd 0.9 0.48 0.1\nnewmtl jade\nKd 0.06 0.51 0.35\nnewmtl stone\nKd 0.25 0.35 0.41\n')},
+    ]);
+    await opened('サンプル・オーナメント.obj');
+    await page.getByRole('button', {name:'青', exact:true}).click();
+    const demo = await page.locator('canvas').boundingBox();
+    await page.mouse.click(demo.x + demo.width / 2 - 60, demo.y + demo.height / 2 - 25);
+    await page.mouse.click(demo.x + demo.width / 2 + 45, demo.y + demo.height / 2 + 15);
+    await page.locator('#undo').click();
+    await page.locator('#diameter').fill('30');
+    await page.locator('#finish').selectOption('2');
+    await page.getByRole('button', {name:'面選択', exact:true}).click();
+    const box = await page.locator('canvas').boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(box.x + box.width / 2 + 25, box.y + box.height / 2 + 30);
+    await page.keyboard.up('Shift');
+    await page.screenshot({path:path.join(process.env.SPOOL_PAINTER_SCREENSHOTS, 'SPOOL-model-painter-PC.png'), fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(() => document.querySelector('canvas').clientWidth < 390);
+    await page.screenshot({path:path.join(process.env.SPOOL_PAINTER_SCREENSHOTS, 'SPOOL-model-painter-mobile.png'), fullPage:true});
+  }
   assert.deepEqual(errors, []);
   assert.deepEqual(remote, []);
   assert.doesNotMatch(await (await page.request.get(site + '/spool/index.html')).text(), /model-painter/);

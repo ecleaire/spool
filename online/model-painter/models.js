@@ -110,9 +110,13 @@ export async function readModel(files) {
   }
 }
 
-const paintMaterial = new THREE.MeshStandardMaterial({
-  name: 'SPOOL face paint', vertexColors: true, roughness: .78, side: THREE.DoubleSide,
-});
+const paintMaterials = [
+  {name: 'SPOOL face paint', roughness: .66},
+  {name: 'SPOOL matte paint', roughness: 1},
+  {name: 'SPOOL glossy paint', roughness: .22},
+].map(options => new THREE.MeshStandardMaterial({
+  ...options, vertexColors: true, side: THREE.DoubleSide,
+}));
 
 export function prepareFaces(root) {
   const originals = new Set();
@@ -148,7 +152,7 @@ export function prepareFaces(root) {
       geometry.clearGroups();
       mesh.geometry = geometry;
       originals.add(source);
-      mesh.material = [...materials, paintMaterial];
+      mesh.material = [...materials, ...paintMaterials];
       const entry = {mesh, count, base, materials, index, colors, stride, paint: new Map()};
       groupFaces(entry);
       entries.set(mesh, entry);
@@ -161,11 +165,11 @@ export function prepareFaces(root) {
 }
 
 const mixedColor = new THREE.Color();
-export function setFace({mesh, colors, stride, paint}, face, hex) {
+export function setFace({mesh, colors, stride, paint}, face, value) {
   const attribute = mesh.geometry.getAttribute('color');
-  if (hex) {
-    paint.set(face, hex);
-    mixedColor.set(hex);
+  if (value) {
+    paint.set(face, value);
+    mixedColor.set(value.hex);
     for (let vertex = face * 3; vertex < face * 3 + 3; vertex++) {
       if (stride === 4) attribute.setXYZW(vertex, mixedColor.r, mixedColor.g, mixedColor.b, 1);
       else attribute.setXYZ(vertex, mixedColor.r, mixedColor.g, mixedColor.b);
@@ -182,8 +186,11 @@ export function setFace({mesh, colors, stride, paint}, face, hex) {
 export function groupFaces({mesh, count, base, materials, index, paint}) {
   const geometry = mesh.geometry;
   const last = materials.length;
-  const materialIndex = face => paint.has(face) ? last : base[face];
-  const sizes = new Uint32Array(last + 1);
+  const materialIndex = face => {
+    const coating = paint.get(face);
+    return coating ? last + coating.finish : base[face];
+  };
+  const sizes = new Uint32Array(last + paintMaterials.length);
   for (let face = 0; face < count; face++) sizes[materialIndex(face)] += 3;
   const offsets = new Uint32Array(sizes.length);
   geometry.clearGroups();
@@ -202,4 +209,45 @@ export function groupFaces({mesh, count, base, materials, index, paint}) {
     offsets[slot] += 3;
   }
   geometry.index.needsUpdate = true;
+}
+
+const sampleCanvas = document.createElement('canvas');
+sampleCanvas.width = sampleCanvas.height = 1;
+const sampleContext = sampleCanvas.getContext('2d', {willReadFrequently:true});
+const uv = new THREE.Vector2(), vertices = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const barycentric = new THREE.Vector3();
+export function sampleFace(entry, face, hit) {
+  const painted = entry.paint.get(face);
+  if (painted) return painted.hex;
+  const {mesh, base, materials, colors, stride} = entry;
+  const material = materials[base[face]];
+  const result = material.color?.clone() ?? new THREE.Color(0xffffff);
+  if (material.vertexColors) {
+    for (let i = 0; i < 3; i++) mesh.getVertexPosition(face * 3 + i, vertices[i]);
+    THREE.Triangle.getBarycoord(mesh.worldToLocal(hit.point.clone()), ...vertices, barycentric);
+    if (barycentric.x >= 0 && barycentric.y >= 0 && barycentric.z >= 0) {
+      const start = face * 3 * stride;
+      const channel = i => colors[start + i] * barycentric.x +
+        colors[start + stride + i] * barycentric.y + colors[start + 2 * stride + i] * barycentric.z;
+      result.multiply(mixedColor.setRGB(channel(0), channel(1), channel(2)));
+    }
+  }
+  const map = material.map;
+  const mapUV = map?.channel === 1 ? hit.uv1 : hit.uv;
+  if (map?.image && mapUV && sampleContext) {
+    try {
+      map.updateMatrix();
+      map.transformUv(uv.copy(mapUV));
+      const {width, height} = map.image;
+      const x = THREE.MathUtils.clamp(Math.floor(uv.x * width), 0, width - 1);
+      const y = THREE.MathUtils.clamp(Math.floor(uv.y * height), 0, height - 1);
+      sampleContext.clearRect(0, 0, 1, 1);
+      sampleContext.drawImage(map.image, x, y, 1, 1, 0, 0, 1, 1);
+      const [r, g, b] = sampleContext.getImageData(0, 0, 1, 1).data;
+      result.multiply(mixedColor.setRGB(r / 255, g / 255, b / 255, map.colorSpace || THREE.SRGBColorSpace));
+    } catch {
+      // Some texture formats are GPU-only. The material's base color is still available.
+    }
+  }
+  return '#' + result.getHexString();
 }

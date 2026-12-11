@@ -27,31 +27,53 @@
           <p class="formats">STL · OBJ · GLB · glTF</p>
         </div>
         <div class="view-actions" id="view-actions" hidden>
+          <span id="selection-count" hidden></span>
           <button id="fit" type="button">全体を表示</button>
         </div>
       </section>
       <aside aria-label="編集と書き出し">
         <section class="panel">
           <h2>モデル</h2>
-          <p id="model-name">未読み込み</p>
+          <div class="model-row"><p id="model-name">未読み込み</p><button type="button" data-open>ファイルを選択</button></div>
           <p id="face-count" hidden></p>
-          <button type="button" data-open>ファイルを選択</button>
           <input id="files" aria-label="モデルと関連ファイル" type="file" multiple hidden>
           <details><summary>対応ファイル</summary><p>外部のテクスチャや .bin がある glTF、.mtl がある OBJ は、関連ファイルも一緒に選択してください。上限は50万面、合計200 MBです。ファイルは端末内で処理します。</p></details>
         </section>
         <section class="panel">
-          <h2>着色</h2>
-          <div class="mode" role="group" aria-label="操作モード">
+          <div class="panel-heading">
+            <h2>編集ツール</h2>
+            <div class="history">
+              <button type="button" id="undo" disabled title="元に戻す (Ctrl+Z)">↶ 戻る</button>
+              <button type="button" id="redo" disabled title="やり直す (Ctrl+Shift+Z)">↷ 進む</button>
+            </div>
+          </div>
+          <div class="mode" role="group" aria-label="編集ツール">
             <button type="button" data-mode="rotate" aria-pressed="true">回転</button>
-            <button type="button" data-mode="paint" aria-pressed="false">塗る</button>
-            <button type="button" data-mode="erase" aria-pressed="false">消す</button>
+            <button type="button" data-mode="paint" aria-pressed="false">筆</button>
+            <button type="button" data-mode="select" aria-pressed="false">面選択</button>
+            <button type="button" data-mode="bucket" aria-pressed="false">バケツ</button>
+            <button type="button" data-mode="pick" aria-pressed="false">スポイト</button>
+            <button type="button" data-mode="erase" aria-pressed="false">消しゴム</button>
           </div>
           <p id="mode-hint">ドラッグで回転。ホイールやピンチで拡大・縮小。</p>
-          <label class="color-picker">色 <input type="color" id="color" value="#1c795d"><span id="hex">#1C795D</span></label>
+          <div class="selection-tools" id="selection-tools" hidden>
+            <button type="button" id="extend-selection" aria-pressed="false">追加選択</button>
+            <button type="button" id="clear-selection" disabled>選択を解除</button>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>色と筆</h2>
+          <label class="color-picker">カラーピッカー <input type="color" id="color" value="#1c795d"><span id="hex">#1C795D</span></label>
           <div id="palettes" class="palettes" aria-label="色見本"></div>
-          <div class="history">
-            <button type="button" id="undo" disabled>元に戻す</button>
-            <button type="button" id="redo" disabled>やり直す</button>
+          <div class="brush-settings">
+            <label for="diameter">筆のサイズ <output for="diameter" id="diameter-value">1 面</output></label>
+            <input type="range" id="diameter" min="1" max="96" value="1">
+            <label for="finish">質感</label>
+            <select id="finish">
+              <option value="0">標準</option>
+              <option value="1">マット</option>
+              <option value="2">光沢</option>
+            </select>
           </div>
         </section>
         <section class="panel">

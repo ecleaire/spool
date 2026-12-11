@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
-import {readModel, disposeModel, prepareFaces, setFace, groupFaces} from './models.js';
+import {readModel, disposeModel, prepareFaces, setFace, groupFaces, sampleFace} from './models.js';
 
 const select = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -16,14 +16,24 @@ function start(renderer) {
   const stage = select('.stage');
   const canvas = renderer.domElement;
   viewport.append(canvas);
+  const brushOutline = document.createElement('div');
+  brushOutline.className = 'brush-outline';
+  brushOutline.hidden = true;
+  viewport.append(brushOutline);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 1, .02, 100);
   const wrapper = new THREE.Group();
+  const selectionOverlay = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+    color: 0x36bff2, opacity: .5, transparent: true, depthWrite: false,
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  }));
+  selectionOverlay.frustumCulled = false;
+  selectionOverlay.renderOrder = 5;
   const key = new THREE.DirectionalLight(0xfff7eb, 2.15);
   key.position.set(3, 5, 4);
   const fill = new THREE.DirectionalLight(0xe4ecff, 1.0);
   fill.position.set(-4, 2, -3);
-  scene.add(wrapper, key, fill, new THREE.HemisphereLight(0xfffcf1, 0xd6e2d7, 1.7));
+  scene.add(wrapper, selectionOverlay, key, fill, new THREE.HemisphereLight(0xfffcf1, 0xd6e2d7, 1.7));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const controls = new OrbitControls(camera, canvas);
   controls.minDistance = .15;
@@ -37,17 +47,28 @@ function start(renderer) {
     requestRender();
   }).observe(viewport);
 
-  let root, fileName, entries, mode, pendingFrame, stroke;
+  let root, fileName, entries, mode, pendingFrame, stroke, totalFaces = 0;
+  let paintMeshes = [];
+  let selectionDirty = false;
   let busy = false;
   const undo = [], redo = [], modified = new Set();
+  const selected = new Map();
+  const vertex = new THREE.Vector3();
   const cursor = new THREE.Vector2();
   const ray = new THREE.Raycaster();
   const color = select('#color');
+  const diameter = select('#diameter');
+  const finish = select('#finish');
+  const extend = select('#extend-selection');
+  const selectionCount = select('#selection-count');
+  const isBrush = () => mode === 'paint' || mode === 'erase';
   function requestRender() {
     if (pendingFrame) return;
     pendingFrame = requestAnimationFrame(() => {
       pendingFrame = null;
+      if (stroke?.next) drawStroke();
       flushFaces();
+      if (selectionDirty) rebuildSelection();
       renderer.render(scene, camera);
     });
   }
@@ -67,7 +88,50 @@ function start(renderer) {
     for (const button of all('[data-open], [data-mode]')) button.disabled = busy;
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
+    const count = [...selected.values()].reduce((sum, faces) => sum + faces.size, 0);
+    select('#clear-selection').disabled = !count;
+    selectionCount.hidden = !count;
+    selectionCount.textContent = count.toLocaleString('ja-JP') + ' 面を選択中';
   }
+  function rebuildSelection() {
+    selectionDirty = false;
+    selectionOverlay.geometry.dispose();
+    const geometry = new THREE.BufferGeometry();
+    const points = [];
+    scene.updateMatrixWorld(true);
+    for (const [entry, faces] of selected) {
+      for (const face of faces) {
+        for (let i = 0; i < 3; i++) {
+          entry.mesh.getVertexPosition(face * 3 + i, vertex).applyMatrix4(entry.mesh.matrixWorld);
+          points.push(vertex.x, vertex.y, vertex.z);
+        }
+      }
+    }
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    selectionOverlay.geometry = geometry;
+    selectionOverlay.visible = points.length > 0 && (mode === 'select' || mode === 'bucket');
+  }
+  function changeSelection(entry, face, additive) {
+    if (!additive) selected.clear();
+    if (entry) {
+      const faces = selected.get(entry) ?? new Set();
+      if (faces.has(face)) faces.delete(face);
+      else faces.add(face);
+      if (faces.size) selected.set(entry, faces);
+      else selected.delete(entry);
+    }
+    selectionDirty = true;
+    updateButtons();
+    requestRender();
+  }
+  const hints = {
+    rotate: 'ドラッグで回転。ホイールやピンチで拡大・縮小。',
+    paint: 'クリック、またはなぞって着色。右ドラッグで回転。',
+    erase: '面をなぞって元の色と質感に戻します。',
+    select: 'Shift＋クリック、または「追加選択」で面を増やせます。',
+    bucket: '選択した面を一括で着色します。選択がないときは押した面を着色します。',
+    pick: '面をクリックして、その面の色を取得します。',
+  };
   function setMode(value) {
     mode = value;
     canvas.dataset.mode = value;
@@ -75,11 +139,11 @@ function start(renderer) {
     controls.mouseButtons.RIGHT = value === 'rotate' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     controls.touches.ONE = value === 'rotate' ? THREE.TOUCH.ROTATE : null;
     for (const button of all('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === value));
-    select('#mode-hint').textContent = value === 'rotate'
-      ? 'ドラッグで回転。ホイールやピンチで拡大・縮小。'
-      : value === 'paint'
-        ? '面をクリック、またはなぞって塗ります。'
-        : '面をクリック、またはなぞると元の色に戻ります。';
+    select('#mode-hint').textContent = hints[value];
+    select('#selection-tools').hidden = value !== 'select';
+    selectionOverlay.visible = selected.size > 0 && (value === 'select' || value === 'bucket');
+    brushOutline.hidden = true;
+    requestRender();
   }
   function showColor() {
     select('#hex').textContent = color.value.toUpperCase();
@@ -100,12 +164,24 @@ function start(renderer) {
     button.addEventListener('click', () => {
       color.value = value;
       showColor();
-      setMode('paint');
+      if (mode !== 'select' && mode !== 'bucket') setMode('paint');
     });
     select('#palettes').append(button);
   }
-  color.addEventListener('input', () => { showColor(); setMode('paint'); });
-  for (const button of all('[data-mode]')) button.addEventListener('click', () => setMode(button.dataset.mode));
+  color.addEventListener('input', () => {
+    showColor();
+    if (mode !== 'select' && mode !== 'bucket') setMode('paint');
+  });
+  for (const button of all('[data-mode]')) button.addEventListener('click', () => {
+    setMode(button.dataset.mode);
+    if (mode === 'bucket' && selected.size) fillSelection();
+  });
+  extend.addEventListener('click', () => extend.setAttribute('aria-pressed', String(extend.getAttribute('aria-pressed') !== 'true')));
+  select('#clear-selection').addEventListener('click', () => changeSelection(null, null, false));
+  diameter.addEventListener('input', () => {
+    select('#diameter-value').textContent = diameter.value === '1' ? '1 面' : diameter.value + ' px';
+    brushOutline.hidden = true;
+  });
   select('#fit').addEventListener('click', fit);
   canvas.addEventListener('contextmenu', event => event.preventDefault());
 
@@ -132,8 +208,12 @@ function start(renderer) {
       candidate = null;
       fileName = model.name;
       entries = painted.entries;
+      totalFaces = painted.total;
+      paintMeshes = [...entries.keys()];
       undo.length = redo.length = 0;
       modified.clear();
+      selected.clear();
+      selectionDirty = true;
       const scale = 2 / length;
       wrapper.scale.setScalar(scale);
       wrapper.position.copy(center.multiplyScalar(-scale));
@@ -177,41 +257,117 @@ function start(renderer) {
     load([...event.dataTransfer.files]);
   });
 
-  function applyColor(x, y) {
+  function faceAt(x, y) {
     const bounds = canvas.getBoundingClientRect();
     cursor.set((x - bounds.left) / bounds.width * 2 - 1, -(y - bounds.top) / bounds.height * 2 + 1);
-    if (Math.abs(cursor.x) > 1 || Math.abs(cursor.y) > 1) return;
+    if (Math.abs(cursor.x) > 1 || Math.abs(cursor.y) > 1) return null;
     scene.updateMatrixWorld(true);
     ray.setFromCamera(cursor, camera);
-    const hit = ray.intersectObjects([...entries.keys()], false)[0];
-    if (!hit?.face) return;
-    const entry = entries.get(hit.object);
-    const face = Math.floor(hit.face.a / 3);
+    const hit = ray.intersectObjects(paintMeshes, false)[0];
+    if (!hit?.face) return null;
+    return {entry: entries.get(hit.object), face: Math.floor(hit.face.a / 3), hit};
+  }
+  function paintValue() {
+    return {hex: color.value, finish: Number(finish.value)};
+  }
+  function applyColor(changes, entry, face, value) {
     const before = entry.paint.get(face);
-    if (before === stroke.value) return;
-    stroke.changes.push({entry, face, before, after: stroke.value});
-    setFace(entry, face, stroke.value);
+    if (before?.hex === value?.hex && before?.finish === value?.finish) return;
+    changes.push({entry, face, before, after: value});
+    setFace(entry, face, value);
     modified.add(entry);
     requestRender();
+  }
+  function record(changes) {
+    if (!changes.length) return;
+    undo.push(changes);
+    redo.length = 0;
+    updateButtons();
+  }
+  function fillSelection() {
+    const changes = [];
+    const value = paintValue();
+    for (const [entry, faces] of selected) {
+      for (const face of faces) applyColor(changes, entry, face, value);
+    }
+    record(changes);
+    if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
+  }
+  function brushAt(x, y) {
+    const hit = faceAt(x, y);
+    if (hit) applyColor(stroke.changes, hit.entry, hit.face, stroke.value);
+    if (stroke.radius < 2) return;
+    // Sample visible surfaces within the projected brush, keeping the ray count
+    // bounded for meshes with many triangles.
+    const samples = totalFaces > 80000 ? 4 : 8;
+    for (let i = 0; i < samples; i++) {
+      const angle = i * 2 * Math.PI / samples;
+      const radius = stroke.radius * (i % 2 ? .55 : .9);
+      const point = faceAt(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+      if (point) applyColor(stroke.changes, point.entry, point.face, stroke.value);
+    }
+  }
+  function drawStroke() {
+    const [x, y] = stroke.next;
+    const [previousX, previousY] = stroke.last;
+    stroke.next = null;
+    stroke.last = [x, y];
+    const step = Math.max(3, stroke.radius * .7);
+    const samples = Math.max(1, Math.min(totalFaces > 80000 ? 2 : 5, Math.ceil(Math.hypot(x - previousX, y - previousY) / step)));
+    for (let i = 1; i <= samples; i++) brushAt(
+      THREE.MathUtils.lerp(previousX, x, i / samples),
+      THREE.MathUtils.lerp(previousY, y, i / samples)
+    );
   }
   canvas.addEventListener('pointerdown', event => {
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
+    if (!isBrush()) {
+      const point = faceAt(event.clientX, event.clientY);
+      if (mode === 'select') changeSelection(point?.entry, point?.face, event.shiftKey || extend.getAttribute('aria-pressed') === 'true');
+      if (mode === 'pick' && point) {
+        color.value = sampleFace(point.entry, point.face, point.hit);
+        showColor();
+        setMode('paint');
+        announce(color.value.toUpperCase() + ' を取得しました。');
+      }
+      if (mode === 'bucket') {
+        if (selected.size) fillSelection();
+        else if (point) {
+          const changes = [];
+          applyColor(changes, point.entry, point.face, paintValue());
+          record(changes);
+        }
+      }
+      return;
+    }
     canvas.setPointerCapture(event.pointerId);
-    stroke = {id: event.pointerId, value: mode === 'paint' ? color.value : undefined, changes: []};
-    applyColor(event.clientX, event.clientY);
+    stroke = {
+      id: event.pointerId, value: mode === 'paint' ? paintValue() : undefined, changes: [],
+      radius: Number(diameter.value) / 2, last: [event.clientX, event.clientY], next: null,
+    };
+    brushAt(event.clientX, event.clientY);
   }, true);
   canvas.addEventListener('pointermove', event => {
-    if (stroke?.id === event.pointerId) applyColor(event.clientX, event.clientY);
+    const size = Number(diameter.value);
+    brushOutline.hidden = !isBrush() || !root || size === 1 || event.pointerType === 'touch';
+    if (!brushOutline.hidden) {
+      const bounds = canvas.getBoundingClientRect();
+      Object.assign(brushOutline.style, {
+        left: (event.clientX - bounds.left) + 'px', top: (event.clientY - bounds.top) + 'px',
+        width: size + 'px', height: size + 'px',
+      });
+    }
+    if (stroke?.id !== event.pointerId) return;
+    stroke.next = [event.clientX, event.clientY];
+    requestRender();
   });
+  canvas.addEventListener('pointerleave', () => { brushOutline.hidden = true; });
   function endStroke(event) {
     if (stroke?.id !== event.pointerId) return;
-    if (stroke.changes.length) {
-      undo.push(stroke.changes);
-      redo.length = 0;
-    }
+    if (stroke.next) drawStroke();
+    record(stroke.changes);
     stroke = null;
-    updateButtons();
   }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, endStroke);
   function history(from, to, redoing) {
@@ -228,7 +384,12 @@ function start(renderer) {
   select('#undo').addEventListener('click', () => history(undo, redo, false));
   select('#redo').addEventListener('click', () => history(redo, undo, true));
   window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && selected.size) changeSelection(null, null, false);
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target.matches?.('input,textarea,[contenteditable]')) return;
+    if (event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      history(redo, undo, true);
+    }
     if (event.key.toLowerCase() === 'z') {
       event.preventDefault();
       if (event.shiftKey) history(redo, undo, true);
