@@ -63,7 +63,19 @@
         </section>
         <section class="panel">
           <h2>色と筆</h2>
-          <label class="color-picker">カラーピッカー <input type="color" id="color" value="#1c795d"><span id="hex">#1C795D</span></label>
+          <button class="color-picker" id="open-color-picker" type="button" popovertarget="color-picker">
+            <span>カラーピッカー</span><span class="current-swatch" aria-hidden="true"></span><span id="hex">#1C795D</span><span aria-hidden="true">▾</span>
+          </button>
+          <div id="color-picker" popover aria-labelledby="picker-heading">
+            <h3 id="picker-heading">カラーピッカー</h3>
+            <label class="picker-input">カスタム色 <input type="color" id="color" value="#1c795d"></label>
+            <button type="button" id="picker-eyedropper">スポイト</button>
+          </div>
+          <section class="recent-colors" aria-labelledby="recent-colors-heading">
+            <h3 id="recent-colors-heading">最近使った色</h3>
+            <p id="recent-colors-empty">モデルを塗ると、ここに色が表示されます。</p>
+            <div id="recent-colors" class="palettes" hidden></div>
+          </section>
           <div id="palettes" class="palettes" aria-label="色見本"></div>
           <div class="brush-settings">
             <label for="diameter">筆のサイズ <output for="diameter" id="diameter-value">1 面</output></label>

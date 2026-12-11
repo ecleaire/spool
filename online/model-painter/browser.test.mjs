@@ -50,9 +50,12 @@ try {
   ]);
   await opened('sample.obj');
   assert.equal(await page.locator('#face-count').innerText(), '2 面');
+  assert.equal(await page.locator('#recent-colors-empty').isVisible(), true);
   await page.getByRole('button', {name:'赤', exact:true}).click();
+  assert.equal(await page.locator('#recent-colors button').count(), 0);
   const c = await page.locator('canvas').boundingBox();
   await page.mouse.click(c.x + c.width*.5, c.y + c.height*.5);
+  assert.equal(await page.locator('#recent-colors button').first().getAttribute('aria-label'), '#CD3B40');
   const paintId = json => json.materials.findIndex(material => material.name === 'SPOOL face paint');
   const gltf = async () => JSON.parse(await download('glTF'));
   const painted = await gltf();
@@ -70,7 +73,11 @@ try {
   const binary = await download('GLB');
   assert.equal(binary.toString('ascii', 0, 4), 'glTF');
   assert.ok(paintId(JSON.parse(binary.toString('utf8', 20, 20 + binary.readUInt32LE(12)))) >= 0);
-  await page.getByRole('button', {name:'スポイト', exact:true}).click();
+  await page.locator('#open-color-picker').click();
+  await page.locator('#color-picker:popover-open').waitFor();
+  await page.locator('#picker-eyedropper').click();
+  assert.equal(await page.locator('#color-picker:popover-open').count(), 0);
+  await page.locator('canvas').scrollIntoViewIfNeeded();
   await page.mouse.click(c.x + c.width*.5, c.y + c.height*.5);
   assert.equal(await page.locator('#color').inputValue(), '#cd3b40');
   await page.getByRole('button', {name:'面選択', exact:true}).click();
@@ -86,6 +93,7 @@ try {
   await page.locator('#finish').selectOption('2');
   await page.getByRole('button', {name:'バケツ', exact:true}).click();
   const glossy = await gltf();
+  assert.deepEqual(await page.locator('#recent-colors button').evaluateAll(buttons => buttons.map(button => button.title)), ['#285AC9', '#CD3B40']);
   const gloss = glossy.materials.findIndex(m => m.name === 'SPOOL glossy paint');
   const glossIndices = glossy.meshes[0].primitives.find(p => p.material === gloss).indices;
   assert.equal(glossy.accessors[glossIndices].count, 6);
@@ -156,6 +164,12 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(remote, []);
   assert.doesNotMatch(await (await page.request.get(site + '/spool/index.html')).text(), /model-painter/);
+  await page.reload();
+  await page.locator('#recent-colors button').first().waitFor();
+  const recentRed = page.locator('#recent-colors').getByRole('button', {name:'#CD3B40'});
+  await recentRed.click();
+  assert.equal(await page.locator('#color').inputValue(), '#cd3b40');
+  assert.equal(await recentRed.getAttribute('aria-pressed'), 'true');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();

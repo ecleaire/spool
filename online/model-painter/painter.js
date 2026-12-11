@@ -57,6 +57,18 @@ function start(renderer) {
   const cursor = new THREE.Vector2();
   const ray = new THREE.Raycaster();
   const color = select('#color');
+  const colorPicker = select('#color-picker');
+  const openPicker = select('#open-color-picker');
+  const recentPalette = select('#recent-colors');
+  const recentKey = 'spool-model-painter-recent-colors-v1';
+  const validColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value);
+  let recentColors = [];
+  try {
+    const stored = JSON.parse(localStorage.getItem(recentKey));
+    if (Array.isArray(stored)) recentColors = [...new Set(stored.filter(validColor))].slice(0, 12);
+  } catch {
+    // The palette remains usable with storage blocked.
+  }
   const diameter = select('#diameter');
   const finish = select('#finish');
   const extend = select('#extend-selection');
@@ -147,14 +159,15 @@ function start(renderer) {
   }
   function showColor() {
     select('#hex').textContent = color.value.toUpperCase();
-    for (const button of all('#palettes button')) button.setAttribute('aria-pressed', String(button.dataset.color === color.value));
+    select('.current-swatch').style.setProperty('--swatch', color.value);
+    for (const button of all('.palettes button')) button.setAttribute('aria-pressed', String(button.dataset.color === color.value));
   }
   const palette = [
     ['緑','#1c795d'],['赤','#cd3b40'],['オレンジ','#e57b38'],['黄色','#efc33d'],
     ['ライム','#9abd51'],['水色','#60b5d3'],['青','#285ac9'],['紫','#8054bd'],
     ['ピンク','#de6ea1'],['白','#ffffff'],['グレー','#85939a'],['黒','#202629'],
   ];
-  for (const [name, value] of palette) {
+  function swatch(name, value) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.color = value;
@@ -166,8 +179,36 @@ function start(renderer) {
       showColor();
       if (mode !== 'select' && mode !== 'bucket') setMode('paint');
     });
-    select('#palettes').append(button);
+    return button;
   }
+  select('#palettes').append(...palette.map(([name, value]) => swatch(name, value)));
+  function renderRecentColors() {
+    recentPalette.replaceChildren(...recentColors.map(value => swatch(value.toUpperCase(), value)));
+    recentPalette.hidden = !recentColors.length;
+    select('#recent-colors-empty').hidden = !!recentColors.length;
+    showColor();
+  }
+  function rememberColor(value) {
+    if (!value || recentColors[0] === value) return;
+    recentColors = [value, ...recentColors.filter(color => color !== value)].slice(0, 12);
+    try { localStorage.setItem(recentKey, JSON.stringify(recentColors)); } catch {}
+    renderRecentColors();
+  }
+  function positionColorPicker() {
+    if (!colorPicker.matches(':popover-open')) return;
+    const anchor = openPicker.getBoundingClientRect();
+    const {offsetWidth: width, offsetHeight: height} = colorPicker;
+    const below = anchor.bottom + height + 16 <= innerHeight;
+    colorPicker.style.left = Math.max(8, Math.min(anchor.left, innerWidth - width - 8)) + 'px';
+    colorPicker.style.top = Math.max(8, below ? anchor.bottom + 8 : anchor.top - height - 8) + 'px';
+  }
+  colorPicker.addEventListener('toggle', positionColorPicker);
+  window.addEventListener('resize', positionColorPicker);
+  window.addEventListener('scroll', positionColorPicker, {passive: true});
+  select('#picker-eyedropper').addEventListener('click', () => {
+    colorPicker.hidePopover();
+    setMode('pick');
+  });
   color.addEventListener('input', () => {
     showColor();
     if (mode !== 'select' && mode !== 'bucket') setMode('paint');
@@ -282,6 +323,7 @@ function start(renderer) {
     if (!changes.length) return;
     undo.push(changes);
     redo.length = 0;
+    rememberColor(changes[0].after?.hex);
     updateButtons();
   }
   function fillSelection() {
@@ -424,7 +466,7 @@ function start(renderer) {
     }
   });
   setMode('rotate');
-  showColor();
+  renderRecentColors();
   fit();
   updateButtons();
 }
