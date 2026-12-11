@@ -80,6 +80,19 @@ try {
   await page.locator('canvas').scrollIntoViewIfNeeded();
   await page.mouse.click(c.x + c.width*.5, c.y + c.height*.5);
   assert.equal(await page.locator('#color').inputValue(), '#cd3b40');
+  await page.keyboard.press('Control+a');
+  assert.equal(await page.locator('button[data-mode=select]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#selection-count').innerText(), '2 面を選択中');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#selection-count').isVisible(), false);
+  await page.keyboard.press('Meta+a');
+  assert.equal(await page.locator('#selection-count').innerText(), '2 面を選択中');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('i');
+  assert.equal(await page.locator('button[data-mode=pick]').getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('b');
+  assert.equal(await page.locator('button[data-mode=paint]').getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('v');
   await page.getByRole('button', {name:'面選択', exact:true}).click();
   await page.locator('canvas').scrollIntoViewIfNeeded();
   const selectionCanvas = await page.locator('canvas').boundingBox();
@@ -91,7 +104,7 @@ try {
   assert.equal(await page.locator('#selection-count').innerText(), '2 面を選択中');
   await page.getByRole('button', {name:'青', exact:true}).click();
   await page.locator('#finish').selectOption('2');
-  await page.getByRole('button', {name:'バケツ', exact:true}).click();
+  await page.keyboard.press('g');
   const glossy = await gltf();
   assert.deepEqual(await page.locator('#recent-colors button').evaluateAll(buttons => buttons.map(button => button.title)), ['#285AC9', '#CD3B40']);
   const gloss = glossy.materials.findIndex(m => m.name === 'SPOOL glossy paint');
@@ -101,6 +114,9 @@ try {
   await page.keyboard.press('Control+z');
   assert.ok(paintId(await gltf()) >= 0);
   await page.keyboard.press('Control+Shift+Z');
+  assert.ok((await gltf()).materials.some(m => m.name === 'SPOOL glossy paint'));
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+y');
   assert.ok((await gltf()).materials.some(m => m.name === 'SPOOL glossy paint'));
   await page.getByRole('button', {name:'消しゴム', exact:true}).click();
   await page.locator('#diameter').fill('96');

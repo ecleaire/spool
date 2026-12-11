@@ -14,6 +14,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .mode{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.mode button{padding-inline:.25rem}
 .panel-heading,.model-row{display:flex;justify-content:space-between;align-items:center;gap:.55rem}.panel-heading .history{margin:0;flex-shrink:0}.panel-heading .history button{white-space:nowrap;padding-inline:.6rem}.model-row button{flex-shrink:0}
 .selection-tools{display:flex;gap:6px;margin-top:.6rem}.selection-tools>*{flex:1;padding-inline:.35rem}
+.shortcuts dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.45rem .7rem;font-size:.88rem}
+.shortcuts dd{margin:0}.shortcuts kbd{display:inline-block;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:0 .24rem;font:inherit;font-weight:650;white-space:nowrap}
 .brush-settings{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem .65rem;align-items:center}
 .brush-settings label:first-child{grid-column:1/-1;display:flex;justify-content:space-between;font-weight:650}
 .brush-settings input{grid-column:1/-1;width:100%;accent-color:var(--green);margin:0 0 .3rem}

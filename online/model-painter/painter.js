@@ -97,9 +97,10 @@ function start(renderer) {
   }
   function updateButtons() {
     for (const button of all('[data-format]')) button.disabled = busy || !root;
-    for (const button of all('[data-open], [data-mode]')) button.disabled = busy;
+    for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
+    select('#select-all').disabled = busy || !root;
     const count = [...selected.values()].reduce((sum, faces) => sum + faces.size, 0);
     select('#clear-selection').disabled = !count;
     selectionCount.hidden = !count;
@@ -109,17 +110,20 @@ function start(renderer) {
     selectionDirty = false;
     selectionOverlay.geometry.dispose();
     const geometry = new THREE.BufferGeometry();
-    const points = [];
+    const count = [...selected.values()].reduce((sum, faces) => sum + faces.size, 0);
+    const points = new Float32Array(count * 9);
+    let offset = 0;
     scene.updateMatrixWorld(true);
     for (const [entry, faces] of selected) {
       for (const face of faces) {
         for (let i = 0; i < 3; i++) {
           entry.mesh.getVertexPosition(face * 3 + i, vertex).applyMatrix4(entry.mesh.matrixWorld);
-          points.push(vertex.x, vertex.y, vertex.z);
+          vertex.toArray(points, offset);
+          offset += 3;
         }
       }
     }
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
     selectionOverlay.geometry = geometry;
     selectionOverlay.visible = points.length > 0 && (mode === 'select' || mode === 'bucket');
   }
@@ -136,6 +140,18 @@ function start(renderer) {
     updateButtons();
     requestRender();
   }
+  function selectAllFaces() {
+    if (!root || busy || stroke) return;
+    selected.clear();
+    for (const entry of entries.values()) {
+      const faces = new Set();
+      for (let face = 0; face < entry.count; face++) faces.add(face);
+      selected.set(entry, faces);
+    }
+    selectionDirty = true;
+    setMode('select');
+    updateButtons();
+  }
   const hints = {
     rotate: 'ドラッグで回転。ホイールやピンチで拡大・縮小。',
     paint: 'クリック、またはなぞって着色。右ドラッグで回転。',
@@ -150,7 +166,7 @@ function start(renderer) {
     controls.mouseButtons.LEFT = value === 'rotate' ? THREE.MOUSE.ROTATE : null;
     controls.mouseButtons.RIGHT = value === 'rotate' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     controls.touches.ONE = value === 'rotate' ? THREE.TOUCH.ROTATE : null;
-    for (const button of all('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === value));
+    for (const button of all('button[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === value));
     select('#mode-hint').textContent = hints[value];
     select('#selection-tools').hidden = value !== 'select';
     selectionOverlay.visible = selected.size > 0 && (value === 'select' || value === 'bucket');
@@ -213,12 +229,14 @@ function start(renderer) {
     showColor();
     if (mode !== 'select' && mode !== 'bucket') setMode('paint');
   });
-  for (const button of all('[data-mode]')) button.addEventListener('click', () => {
-    setMode(button.dataset.mode);
+  function activateTool(value) {
+    setMode(value);
     if (mode === 'bucket' && selected.size) fillSelection();
-  });
+  }
+  for (const button of all('button[data-mode]')) button.addEventListener('click', () => activateTool(button.dataset.mode));
   extend.addEventListener('click', () => extend.setAttribute('aria-pressed', String(extend.getAttribute('aria-pressed') !== 'true')));
   select('#clear-selection').addEventListener('click', () => changeSelection(null, null, false));
+  select('#select-all').addEventListener('click', selectAllFaces);
   diameter.addEventListener('input', () => {
     select('#diameter-value').textContent = diameter.value === '1' ? '1 面' : diameter.value + ' px';
     brushOutline.hidden = true;
@@ -425,18 +443,25 @@ function start(renderer) {
   }
   select('#undo').addEventListener('click', () => history(undo, redo, false));
   select('#redo').addEventListener('click', () => history(redo, undo, true));
+  const toolKeys = {h:'rotate', b:'paint', v:'select', g:'bucket', i:'pick', e:'erase'};
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && selected.size) changeSelection(null, null, false);
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target.matches?.('input,textarea,[contenteditable]')) return;
-    if (event.key.toLowerCase() === 'y') {
-      event.preventDefault();
-      history(redo, undo, true);
+    if (!root || busy || stroke || event.defaultPrevented || event.isComposing || event.altKey ||
+        event.target.closest?.('input, textarea, select, [contenteditable]') ||
+        colorPicker.matches(':popover-open')) return;
+    const key = event.key.toLowerCase();
+    let action;
+    if (event.ctrlKey || event.metaKey) {
+      if (key === 'a' && !event.shiftKey) action = selectAllFaces;
+      if (key === 'z') action = event.shiftKey ? () => history(redo, undo, true) : () => history(undo, redo, false);
+      if (key === 'y' && !event.shiftKey) action = () => history(redo, undo, true);
+    } else if (!event.shiftKey) {
+      if (key === 'escape' && selected.size) action = () => changeSelection(null, null, false);
+      if (key === 'f') action = fit;
+      if (Object.hasOwn(toolKeys, key)) action = () => activateTool(toolKeys[key]);
     }
-    if (event.key.toLowerCase() === 'z') {
-      event.preventDefault();
-      if (event.shiftKey) history(redo, undo, true);
-      else history(undo, redo, false);
-    }
+    if (!action) return;
+    event.preventDefault();
+    if (!event.repeat) action();
   });
 
   for (const button of all('[data-format]')) button.addEventListener('click', async () => {
