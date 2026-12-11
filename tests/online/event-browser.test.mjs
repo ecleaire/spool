@@ -918,6 +918,16 @@ try{
   const detailColors = await visibleSwatches(detailCanvas,await detailCanvas.screenshot());
   assert.ok(detailColors.every(count => count > 100),'Published work RGB pixel counts: '+detailColors);
   assert.equal(reads(),failedReads+1);
+  const beforeRecovery=await detailCanvas.elementHandle();
+  await detailCanvas.evaluate(canvas=>{
+    canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+  });
+  await page.waitForFunction(canvas=>{
+    const current=document.querySelector('#viewer canvas');
+    return current && current!==canvas && !document.querySelector('#reset-view').disabled;
+  },beforeRecovery);
+  await beforeRecovery.dispose();
+  assert.equal(reads(),failedReads+1,'Automatic recovery should reuse the downloaded model');
   await detailCanvas.evaluate(canvas=>{
     canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
   });
@@ -1479,6 +1489,9 @@ try{
   assert.ok(await visitor.locator('#retry-detail-model').isHidden());
   assert.deepEqual(await visitor.evaluate(()=>performance.getEntriesByType('resource')
     .filter(entry=>/\/(model-package|stl)\.js$/.test(new URL(entry.name).pathname)).map(entry=>entry.name)),[]);
+  assert.equal(await visitor.locator('[data-media=real]').getAttribute('aria-pressed'),'true',
+    'A model finishing in the background must not interrupt viewing a photo');
+  await modelTab.click();
   await visitor.locator('#viewer-status').waitFor({state:'hidden'});
   assert.equal(await modelTab.getAttribute('aria-pressed'),'true');
   await visitor.locator('[data-media=real]').click();
@@ -1597,12 +1610,25 @@ try{
     await visitor.locator('#close-detail').click();
   }
   await visitor.close();
-  const coldDetail=await browser.newPage();
+  const coldDetail=await browser.newPage({deviceScaleFactor:2});
   let releaseModel;
   try{
     await coldDetail.addInitScript(()=>{
+      Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,value:8});
+      Object.defineProperty(navigator,'deviceMemory',{configurable:true,value:8});
       const getContext=HTMLCanvasElement.prototype.getContext;
       window.detailWebGLContexts=0;
+      window.detailPixelRatios=[];
+      for(const name of ['drawArrays','drawElements']){
+        const draw=WebGL2RenderingContext.prototype[name];
+        WebGL2RenderingContext.prototype[name]=function(...args){
+          if(this.canvas.closest('#viewer') && this.canvas.clientWidth>0){
+            const ratio=this.canvas.width/this.canvas.clientWidth;
+            if(window.detailPixelRatios.at(-1)!==ratio)window.detailPixelRatios.push(ratio);
+          }
+          return draw.apply(this,args);
+        };
+      }
       HTMLCanvasElement.prototype.getContext=function(type,...options){
         const context=getContext.call(this,type,...options);
         if(type==="webgl2" && context)window.detailWebGLContexts++;
@@ -1629,6 +1655,9 @@ try{
     await coldDetail.locator('#viewer-status').waitFor({state:'hidden'});
     assert.equal(await coldDetail.evaluate(()=>window.detailWebGLContexts),1,
       'The first frame uses the pre-initialized WebGL context');
+    await coldDetail.waitForFunction(()=>window.detailPixelRatios.some(ratio=>ratio>1.8));
+    assert.ok(await coldDetail.evaluate(()=>window.detailPixelRatios[0]<1.2),
+      'A high-DPI screen paints its first frame at lower cost before sharpening');
     assert.equal(seen.filter(route=>route===path).length,readsBeforeHover+1,
       'Opening the hovered work reuses its in-flight model download');
   }finally{

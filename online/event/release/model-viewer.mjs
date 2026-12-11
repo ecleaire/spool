@@ -232,7 +232,10 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
   const modestGPU = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) ||
     (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2);
   const reducedResolution = modestGPU && i.closest("#work-detail");
-  s.setPixelRatio(Math.min(window.devicePixelRatio || 1, reducedResolution ? 1 : 2)), s.setClearColor(normalizeBackground(t)), s.outputColorSpace = SRGBColorSpace, i.replaceChildren(s.domElement);
+  const fullPixelRatio=Math.min(window.devicePixelRatio || 1,reducedResolution?1:2);
+  // Paint the first interactive frame at CSS resolution, then sharpen it.
+  let sharpenAt=onFirstFrame && fullPixelRatio>1 ? Infinity : null;
+  s.setPixelRatio(sharpenAt===null?fullPixelRatio:1), s.setClearColor(normalizeBackground(t)), s.outputColorSpace = SRGBColorSpace, i.replaceChildren(s.domElement);
   const dismissGestureHint=gestureHint ? showGestureHint(i) : null;
   let r = new Scene(), a = new Group();
   let reflections, hasAuthoredLight=false;
@@ -379,11 +382,21 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
       idle?.update();
       nextIdleCheck = now + 200;
     }
-    if ((!needsRender && !f.autoRotate) || document.hidden || !i.offsetParent) return;
+    if (document.hidden || !i.offsetParent) return;
+    if(sharpenAt!==null && now>=sharpenAt){
+      sharpenAt=null;
+      s.setPixelRatio(fullPixelRatio);
+      needsRender=true;
+    }
+    if(!needsRender && !f.autoRotate)return;
     if (modestGPU && now - previousFrame < 1000 / 30) return;
     const moving = f.update(Math.min((now - previousFrame) / 1e3, 0.1));
     s.render(r, d);
-    if(onFirstFrame){onFirstFrame();onFirstFrame=null;}
+    if(onFirstFrame){
+      onFirstFrame();
+      onFirstFrame=null;
+      if(sharpenAt!==null)sharpenAt=now+90;
+    }
     previousFrame = now;
     needsRender = moving;
   }
@@ -396,6 +409,7 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
       idle?.resume();
       previousFrame=performance.now();
       needsRender=true;
+      x();
       s.setAnimationLoop(drawFrame);
     },
     snapshot({ photo = false, framed = false } = {}) {

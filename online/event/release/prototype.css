@@ -736,6 +736,7 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
   display: grid; justify-items: start; gap: 4px; pointer-events: none;
 }
 .prototype #work-detail #viewer-status { padding: 4px 10px; font-size: 14px; }
+.prototype #work-detail #viewer-progress { margin: 0; padding: 4px 10px; border-radius: 8px; background: #fffefbe8; color: #244735; font-size: 14px; }
 .prototype #work-detail #retry-detail-model { pointer-events: auto; }
 .prototype #work-detail .work-description { margin-bottom: 20px; border-bottom: 1px solid #dbe3d6; padding-bottom: 8px; }
 .prototype #work-detail #detail-author { color: #476054; font-size: 15px; font-weight: 600; margin-bottom: 4px; }

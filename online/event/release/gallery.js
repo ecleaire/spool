@@ -777,14 +777,20 @@ function showDetailPhoto(media) {
   drawDetailPoster(C("#detail-photo-poster"),cover?.dataset.photoKind === (media === "real" ? "real" : "model") ? cover : null);
   updateDetailPhotoState(image);
 }
+function detailModelIsSelected(){return C('[data-media="model"]').getAttribute("aria-pressed")==="true"}
 function im(i){dn("[data-media]").forEach(e=>e.setAttribute("aria-pressed",String(e.dataset.media===i))),C("#viewer-panel").hidden=i!=="model",C("#detail-photo").hidden=i==="model",C("#reset-view").hidden=i!=="model",C("#viewer-help").hidden=i!=="model",C("#detail-photo-caption").hidden=i==="model",i!=="model"&&wt&&(showDetailPhoto(i),C("#detail-photo-img").alt=wt.title+(i==="real"?"\u306E\u5B9F\u7269\u5199\u771F":"\u306E\u30E2\u30C7\u30EB\u753B\u50CF"),C("#detail-photo-caption").textContent=i==="real"?wt.isDemo?"\u30C7\u30E2\u7528\u30A4\u30E1\u30FC\u30B8\uFF08\u5B9F\u7269\u5199\u771F\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":"\u5B9F\u7269\u5199\u771F":"\u30E2\u30C7\u30EB\u753B\u50CF")}dn("[data-media]").forEach(tab=>tab.addEventListener("click",()=>{
+  const wasModel=detailModelIsSelected();
   im(tab.dataset.media);
   if (tab.dataset.media === "model" && detailModelDeferred) loadDetailViewer();
+  else if (wasModel!==detailModelIsSelected()) {
+    if(detailModelIsSelected())$n?.resume();
+    else $n?.pause();
+  }
   const body=Fn.querySelector(".dialog-body");
   if(body.querySelector(".media-stage").getBoundingClientRect().top<body.getBoundingClientRect().top){
     body.scrollTop=0;
   }
-}));async function prepareDetailModel(work, request, signal) {
+}));async function prepareDetailModel(work, request, signal,onProgress) {
   if (!Ua) {
     const manifestRead = work.shared ? galleryModel(work,signal) : localModel(work);
     // Multi-file works can download the default model while its file list is in flight.
@@ -796,7 +802,7 @@ function im(i){dn("[data-media]").forEach(e=>e.setAttribute("aria-pressed",Strin
         openedWarmFile?.url===url ? openedWarmFile : {name:work.model.root,url};
       root = detailFastRoot;
     }
-    const rootRead = root && !lastGalleryModel?.manifest ? loadGalleryFile(root,{signal}) : null;
+    const rootRead = root && !lastGalleryModel?.manifest ? loadGalleryFile(root,{signal,onProgress}) : null;
     rootRead?.catch(()=>{});
     const manifest = await manifestRead;
     if (request !== On) return;
@@ -810,7 +816,7 @@ function im(i){dn("[data-media]").forEach(e=>e.setAttribute("aria-pressed",Strin
   const root = C("#detail-model-select").value || Ua.root;
   const model = {...Ua, root};
   C("#detail-model-name").textContent = Ie.canManage ? root : "";
-  return {model, source: await readModelBytes(model, {parsedGltf:true,signal})};
+  return {model, source: await readModelBytes(model, {parsedGltf:true,signal,onProgress})};
 }
 async function renderModelImage(viewer,parsed,background,view){
   const host=document.createElement("div");
@@ -894,6 +900,11 @@ function showLoadingPoster(card){
 }
 let detailOrigin;
 let parkedDetail, warmDetailRenderer, detailTransfer, detailCacheable=false;
+let detailAutoRecovery=false, detailRecoveryTimer;
+function clearDetailRecovery(){
+  clearTimeout(detailRecoveryTimer);
+  detailRecoveryTimer=null;
+}
 function cancelDetailTransfer(){
   detailTransfer?.abort();
   detailTransfer=null;
@@ -919,6 +930,8 @@ function canParkDetail(work,manifest,estimatedBytes){
   return estimatedBytes + manifest.files.reduce((sum,file)=>sum+(file.blob?.size||0),0) <= previousModelByteLimit;
 }
 function sm(i,e,preferredMedia){
+  clearDetailRecovery();
+  detailAutoRecovery=false;
   cancelDetailTransfer();
   openedWarmFile=useModelWarmup(i);
   if(parkedDetail?.work!==i)clearParkedDetail();
@@ -935,6 +948,7 @@ function sm(i,e,preferredMedia){
     ? preferredMedia : "model";
   detailModelDeferred=true;
   C("#viewer-status").hidden=true;
+  C("#viewer-progress").hidden=true;
   C("#reset-view").disabled=true;
   const start=C("#retry-detail-model");
   start.textContent="3Dモデルを表示";
@@ -946,8 +960,11 @@ async function loadDetailViewer() {
   const work = wt;
   if (!work) return;
   const request = ++On;
+  clearDetailRecovery();
   cancelDetailTransfer();
   const status = C("#viewer-status"), retry = C("#retry-detail-model");
+  const progress=C("#viewer-progress");
+  progress.hidden=true;
   detailModelDeferred=false;
   if(parkedDetail?.work===work){
     const {viewer,manifest,timer}=parkedDetail;
@@ -988,13 +1005,28 @@ async function loadDetailViewer() {
   const transfer=new AbortController();
   detailTransfer=transfer;
   let loading=true;
+  const received=new Map();
+  let lastProgress=-Infinity;
+  const updateProgress=(file,bytes)=>{
+    if(request!==On)return;
+    received.set(file,bytes);
+    const total=[...received.values()].reduce((sum,value)=>sum+value,0);
+    if(!total){progress.hidden=true;return}
+    const now=performance.now();
+    if(now-lastProgress<180)return;
+    lastProgress=now;
+    progress.textContent="受信済み "+(total<1024?total+" B":total<1024*1024?Math.round(total/1024)+" KB":(total/(1024*1024)).toFixed(1)+" MB");
+    progress.hidden=false;
+  };
   try {
     const viewerRead=loadViewer().then(viewer=>{
       if(loading && request===On)warmDetailRenderer={request,renderer:viewer.createModelRenderer()};
       return viewer;
     });
-    const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request,transfer.signal), viewerRead]);
+    const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request,transfer.signal,updateProgress), viewerRead]);
     if (request !== On) return;
+    progress.hidden=true;
+    status.textContent="3D表示を準備中…";
     const parsed = await viewer.parseModel(prepared.model, prepared.source);
     if (request !== On) {
       parsed.dispose();
@@ -1015,7 +1047,7 @@ async function loadDetailViewer() {
     if(warmDetailRenderer?.request===request)warmDetailRenderer=null;
     $n = activeViewer;
     detailCacheable=prepared.model.root===Ua.root && canParkDetail(work,Ua,parsed.estimatedBytes);
-    im("model");
+    if(!detailModelIsSelected())activeViewer.pause();
     const canvas = host.querySelector("canvas");
     canvas.addEventListener("webglcontextlost", () => {
       if(parkedDetail?.viewer===activeViewer){clearParkedDetail();return}
@@ -1027,6 +1059,21 @@ async function loadDetailViewer() {
       C("#reset-view").disabled = true;
       status.textContent = "3D表示が中断されました。モデルを再読み込みできます。";
       status.hidden = false;
+      if(!detailAutoRecovery){
+        detailAutoRecovery=true;
+        if(!detailModelIsSelected()){
+          detailModelDeferred=true;
+          return;
+        }
+        const interruptedRequest=On;
+        status.textContent="3D表示を復旧中…";
+        detailRecoveryTimer=setTimeout(()=>{
+          if(interruptedRequest!==On || !Fn.open)return;
+          if(detailModelIsSelected())loadDetailViewer();
+          else detailModelDeferred=true;
+        },250);
+        return;
+      }
       retry.hidden = false;
     }, {once:true});
     C("#reset-view").disabled = false;
@@ -1036,11 +1083,13 @@ async function loadDetailViewer() {
     retry.hidden = false;
   } finally {
     loading=false;
+    if(request===On)progress.hidden=true;
     if(detailTransfer===transfer)cancelDetailTransfer();
     if(warmDetailRenderer?.request===request)clearWarmDetailRenderer();
   }
 }
 function Ba(){
+  clearDetailRecovery();
   const origin=detailOrigin;
   detailOrigin=null;
   clearDetailPhotos();
@@ -1070,6 +1119,7 @@ C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e
   // A suspended history entry still owns its canvases and blob URLs.
   if(event.persisted)return;
   cancelModelWarmup();
+  clearDetailRecovery();
   cancelDetailTransfer();
   clearWarmDetailRenderer();
   clearParkedDetail();
@@ -1391,7 +1441,10 @@ var tm=[];async function _i(){if(!scannedImages && Ie.canManage && C("#admin-pan
   " · リアクション "+tu(r.id)+"件",l.append(h,o,c,u);let d=document.createElement("span");d.className="admin-status "+(r.visibility==="hidden"?"is-hidden":"is-public"),d.textContent=r.visibility==="hidden"?"\u975E\u516C\u958B":"\u516C\u958B\u4E2D";let f=document.createElement("button");f.type="button",f.className="secondary",f.textContent=r.visibility==="hidden"?"\u516C\u958B\u3059\u308B":"\u975E\u516C\u958B\u306B\u3059\u308B",f.addEventListener("click",async()=>{f.disabled=!0;try{let p=r.visibility==="hidden"?"public":"hidden";await Ge("/works/"+r.id+"/visibility",{method:"PUT",body:JSON.stringify({visibility:p})}),r.visibility=p,Bn(),await _i()}catch(p){C("#admin-error").textContent=p.message}finally{f.disabled=!1}});let g=document.createElement("button");g.type="button",g.className="primary admin-edit",g.textContent="\u5185\u5BB9\u3092\u7DE8\u96C6",g.addEventListener("click",async()=>{g.disabled=!0,wt=r,On++;try{await lm(r)}finally{g.disabled=!1}});let x=document.createElement("button");x.type="button",x.className="danger",x.textContent="\u524A\u9664",x.addEventListener("click",async()=>{if(confirm("\u300C"+r.title+"\u300D\u3092\u524A\u9664\u3057\u307E\u3059\u304B\uFF1F\u7BA1\u7406\u753B\u9762\u306E\u300C\u524A\u9664\u6E08\u307F\u300D\u304B\u3089\u5FA9\u5143\u3067\u304D\u307E\u3059\u3002")){x.disabled=!0;try{await Ge("/works/"+r.id,{method:"DELETE"}),Un=Un.filter(p=>p.id!==r.id),Bn(),await _i(),Xt("\u4F5C\u54C1\u3092\u524A\u9664\u3057\u307E\u3057\u305F\u3002")}catch(p){C("#admin-error").textContent=p.message,x.disabled=!1}}});let m=document.createElement("div");m.className="admin-work-actions",m.append(g,f,x),a.append(l,d,m),i.append(a)}}async function hm(i){if(!Ie.canManage)return;if(Fi.pending&&!await Fi.flush()||i!=="content"&&!C("#admin-content").hidden&&!kp())return;C("#reaction-settings-footer").hidden=i!=="reactions",C("#event-content-footer").hidden=i!=="content";for(let t of["content","works","reactions","history","trash","backups","access"])C("#admin-"+t).hidden=t!==i;dn("[data-admin-tab]").forEach(t=>t.setAttribute("aria-pressed",String(t.dataset.adminTab===i)));let e={access:["作品の編集権限","公開作品を編集できるアカウントと編集用パスワードを設定します。"],works:["\u4F5C\u54C1","\u6295\u7A3F\u306E\u78BA\u8A8D\u30FB\u7DE8\u96C6\u3001\u516C\u958B\u72B6\u614B\u306E\u5909\u66F4\u3092\u884C\u3044\u307E\u3059\u3002"],content:["\u30A4\u30D9\u30F3\u30C8\u5185\u5BB9","\u5909\u66F4\u3057\u305F\u5185\u5BB9\u3092\u30D7\u30EC\u30D3\u30E5\u30FC\u3067\u78BA\u8A8D\u3057\u3066\u304B\u3089\u53CD\u6620\u3057\u307E\u3059\u3002"],reactions:["\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3","\u7A2E\u985E\u3092\u7DE8\u96C6\u3067\u304D\u307E\u3059\u3002\u4E26\u3079\u66FF\u3048\u30CF\u30F3\u30C9\u30EB\u3092\u30C9\u30E9\u30C3\u30B0\u3059\u308B\u3068\u8868\u793A\u9806\u3092\u5909\u66F4\u3067\u304D\u307E\u3059\u3002"],trash:["\u524A\u9664\u6E08\u307F","\u524A\u9664\u3057\u305F\u4F5C\u54C1\u3092\u975E\u516C\u958B\u3067\u5FA9\u5143\u3067\u304D\u307E\u3059\u3002"],history:["\u5909\u66F4\u5C65\u6B74","\u5909\u66F4\u5185\u5BB9\u3092\u6BD4\u8F03\u3057\u3001\u4EE5\u524D\u306E\u72B6\u614B\u306B\u623B\u305B\u307E\u3059\u3002"],backups:["\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7","\u73FE\u5728\u306E\u5185\u5BB9\u3092\u4FDD\u5B58\u3057\u3001\u5FC5\u8981\u306A\u3068\u304D\u306B\u5FA9\u5143\u3067\u304D\u307E\u3059\u3002"]};C("#admin-screen-title").textContent=e[i][0],C("#admin-screen-description").textContent=e[i][1],C(".admin-main").scrollTop=0,C("#admin-error").textContent="";try{if(i==="reactions"){let t=C("#reaction-settings-form");t.inert=!0,Fi.beginLoad();let n=!1;try{await iu(),Fi.load(Ie.reactions),n=!0}finally{Fi.endLoad(n)}}if(i==="content"){C("#event-content-fields").replaceChildren(),C("#event-content-save").disabled=!0,C("#start-live-edit").disabled=!0;try{let t=await Ge("/session");Ie.operations=t.operations,Ie.content=t.content,Fp()}finally{C("#event-content-save").disabled=!1,C("#start-live-edit").disabled=!1}}i==="content"&&openRules(),i==="access"&&await (await loadEditAccess()).loadEditAccounts(),i==="works"&&await _i(),i==="history"&&await Rp(sl),i==="trash"&&await Yh(sl),i==="backups"&&await Gc(sl)}catch(t){C("#admin-error").textContent=t.message}}ki.addEventListener("click",async()=>{if(Ie.canManage){if(document.body.classList.contains("live-editing")){C("#live-editor-save").focus();return}C("#admin-panel").showModal(),await hm("works")}});C("#admin-close").addEventListener("click",async()=>{await Fi.flush()&&C("#admin-panel").close()});C("#admin-panel").addEventListener("cancel",async i=>{Fi.pending&&(i.preventDefault(),await Fi.flush()&&C("#admin-panel").close())});dn("[data-admin-tab]").forEach(i=>i.addEventListener("click",()=>hm(i.dataset.adminTab)));C("#admin-filter").addEventListener("change",_i);function ll(i){return i.files.filter(e=>/\.(gltf|glb)$/i.test(e.name)).map(e=>e.name)}function um(i,e,t,showNames=true){i.replaceChildren(...ll(e).map((n,index)=>{let s=document.createElement("option");return s.value=n,s.textContent=showNames?n:"モデル "+(index+1),s})),i.value=t}C("#preview-model-select").addEventListener("change",()=>{forgetModelSnapshot();bt?.dispose(),bt=null,Wt=null,Yu()});C("#detail-model-select").addEventListener("change", () => {
   loadDetailViewer();
 });
-C("#retry-detail-model").addEventListener("click", loadDetailViewer);
+C("#retry-detail-model").addEventListener("click",()=>{
+  detailAutoRecovery=false;
+  loadDetailViewer();
+});
 window.addEventListener("uploadprogress",i=>{xs&&(C("#save-progress").textContent="\u5171\u6709\u30B5\u30FC\u30D0\u30FC\u3078\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u4E2D\u2026 "+i.detail+"%",C("#upload-meter").value=i.detail)});function dm(){let i=new Map((Ye?.model.files||[]).map(t=>[t.name,new File([t.blob],t.name,{type:t.blob.type})])),e=new Set;for(let t of C("#model-files").files){let n=t.webkitRelativePath||t.name;if(e.has(n))throw Error("\u8FFD\u52A0\u3057\u305F\u30E2\u30C7\u30EB\u95A2\u9023\u30D5\u30A1\u30A4\u30EB\u306B\u540C\u3058\u540D\u524D\u304C\u3042\u308A\u307E\u3059\u3002\u540D\u524D\u3092\u5909\u3048\u3066\u9078\u3073\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002");e.add(n),i.set(n,t)}return[...i.values()]}let originalModelFileCount=0;
 let entryPackage=null;
 let renderedEntry=null;

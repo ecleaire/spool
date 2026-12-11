@@ -80,3 +80,23 @@ test('switching away aborts the stale model transfer and allows the same file to
   assert.equal(await file.blob.text(),'fresh model');
   assert.equal(reads,2);
 });
+
+test('opening a prefetched model starts progress reporting at bytes already received',async t=>{
+  let stream,reads=0,firstChunk;
+  const delivered=new Promise(resolve=>{firstChunk=resolve});
+  t.mock.method(globalThis,'fetch',async()=>{
+    reads++;
+    return new Response(new ReadableStream({start(controller){stream=controller}}));
+  });
+  const file={name:'model.glb',url:'/api/files/work/model-0'};
+  const prefetch=loadGalleryFile(file,{onProgress:(f,bytes)=>{if(bytes)firstChunk()}});
+  stream.enqueue(new Uint8Array(1024));
+  await delivered;
+  const amounts=[];
+  const selected=loadGalleryFile(file,{onProgress:(f,bytes)=>amounts.push(bytes)});
+  stream.enqueue(new Uint8Array(2048));
+  stream.close();
+  await Promise.all([prefetch,selected]);
+  assert.deepEqual(amounts,[1024,3072]);
+  assert.equal(reads,1);
+});
