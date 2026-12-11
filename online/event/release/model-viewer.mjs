@@ -125,7 +125,11 @@ function watchGalleryViewer(viewer, controls) {
       controls.autoRotate = elapsed >= 8e3 && !reducedMotion.matches;
       if (elapsed >= 18e4) {
         activity();
-        history.replaceState(history.state, "", "#works");
+        if(location.pathname.endsWith("/reaction-invite.html")){
+          history.replaceState({...history.state,returnToEventWorks:true},"");
+        }else{
+          history.replaceState(history.state,"","#works");
+        }
         location.reload();
       }
     },

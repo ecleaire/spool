@@ -424,7 +424,7 @@ function galleryCard(workId) {
 function Bn({retryThumbnails = false} = {}){
   const gallery = C("#gallery");
   const galleryTop = gallery.getBoundingClientRect().top;
-  const approaching = (galleryAnchorWatch && !galleryAnchorWatch.signal.aborted && location.hash==="#works") ||
+  const approaching = (galleryAnchorWatch && !galleryAnchorWatch.signal.aborted && (reactionInvite || location.hash==="#works")) ||
     (galleryTop > -innerHeight && galleryTop < innerHeight);
   const columns = approaching
     ? getComputedStyle(gallery).gridTemplateColumns.split(" ").filter(track=>track.endsWith("px")).length : 0;
@@ -469,7 +469,7 @@ function revealGallery({settingsPending=false}={}) {
   document.body.removeAttribute("data-gallery-loading");
   const loading=C("#event-loading");
   if (loading) loading.hidden=true;
-  if (galleryAnchorWatch && !galleryAnchorWatch.signal.aborted && location.hash==="#works") {
+  if (galleryAnchorWatch && !galleryAnchorWatch.signal.aborted && (reactionInvite || location.hash==="#works")) {
     C("#works").scrollIntoView({block:"start",behavior:"instant"});
   }
   if(!settingsPending)galleryAnchorWatch?.abort();
@@ -989,7 +989,60 @@ function invalidateEntryPreview(){
   previewPending=false;
   syncEntrySubmit();
 }
-async function Yu(){let i=++xi;entryModelIssue="";previewPending=true;syncEntrySubmit();Wt=bt?.getView()||Wt,bt?.dispose(),bt=null,C("#preview-status").textContent="\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026",C("#preview-model").disabled=!0;try{let e=await fm(C("#preview-model-select").value);if(i!==xi)return;let t=C("#preview-model-select").value;um(C("#preview-model-select"),e,ll(e).includes(t)?t:e.root),C("#preview-model-select-label").hidden=ll(e).length<2;updateEntryMetadata();let n=C("#preview-model-select").value,viewer=await loadViewer(),s=await viewer.parseModel({...e,root:n});if(i!==xi){s.dispose();return}C("#submission-viewer").hidden=!1,C("#preview-tools").hidden=!1,bt=viewer.renderModel(C("#submission-viewer"),s,nm(),Wt,{contactShadow:true,shadowStrength:C("#entry-shadow").value,gestureHint:true}),renderedEntry={files:e.files,root:n,viewer:bt},C("#preview-status").textContent="モデル画像を準備中…";await showModelPhotoPreview(bt,i);if(i===xi)C("#preview-status").textContent=""}catch(e){if(i===xi && e.code==="missing-model-resource")entryModelIssue=e.message;i===xi&&(C("#preview-status").textContent=e.message,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0)}finally{if(i===xi){previewPending=false;syncEntrySubmit();C("#preview-model").disabled=false}pm.update()}}C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
+async function Yu(){
+  const revision=++xi;
+  entryModelIssue="";
+  previewPending=true;
+  syncEntrySubmit();
+  Wt=bt?.getView()||Wt;
+  bt?.dispose();
+  bt=null;
+  const status=C("#preview-status"), button=C("#preview-model"), select=C("#preview-model-select");
+  status.textContent="モデルを確認しています…";
+  button.disabled=true;
+  try{
+    const model=await fm(select.value);
+    if(revision!==xi)return;
+    const roots=ll(model);
+    um(select,model,roots.includes(select.value)?select.value:model.root);
+    C("#preview-model-select-label").hidden=roots.length<2;
+    updateEntryMetadata();
+    const root=select.value;
+    const viewer=await loadViewer();
+    let parsed;
+    try{
+      parsed=await viewer.parseModel({...model,root});
+    }catch(error){
+      if(revision===xi)entryModelIssue=error.message;
+      throw error;
+    }
+    if(revision!==xi){parsed.dispose();return}
+    C("#submission-viewer").hidden=false;
+    C("#preview-tools").hidden=false;
+    bt=viewer.renderModel(C("#submission-viewer"),parsed,nm(),Wt,{
+      contactShadow:true,shadowStrength:C("#entry-shadow").value,gestureHint:true
+    });
+    renderedEntry={files:model.files,root,viewer:bt};
+    status.textContent="モデル画像を準備中…";
+    await showModelPhotoPreview(bt,revision);
+    if(revision===xi)status.textContent="";
+  }catch(error){
+    if(revision===xi){
+      if(error.code==="missing-model-resource")entryModelIssue=error.message;
+      status.textContent=error.message;
+      C("#submission-viewer").hidden=true;
+      C("#preview-tools").hidden=true;
+    }
+  }finally{
+    if(revision===xi){
+      previewPending=false;
+      syncEntrySubmit();
+      button.disabled=false;
+    }
+    pm.update();
+  }
+}
+C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
   if (C("#model-files").files.length) void Yu();
 });
 C("#work-visibility").addEventListener("click",async event=>{
@@ -1264,7 +1317,13 @@ export async function startGallery(reads,invite=null) {
   initialThumbnails=reads?.initialThumbnails;
   reactionInvite=invite;
   Bi.disabled=true;
-  if (location.hash==="#works") {
+  const returnFromInviteViewer=invite && history.state?.returnToEventWorks===true;
+  if(returnFromInviteViewer){
+    const state={...history.state};
+    delete state.returnToEventWorks;
+    history.replaceState(state,"");
+  }
+  if (location.hash==="#works" || returnFromInviteViewer) {
     galleryAnchorWatch=new AbortController();
     for (const type of ["wheel","touchmove","pointerdown","keydown"]) {
       window.addEventListener(type,()=>galleryAnchorWatch.abort(),{passive:true,signal:galleryAnchorWatch.signal});

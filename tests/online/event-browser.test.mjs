@@ -547,6 +547,11 @@ try{
   broken.fill(0,pngSignature,pngSignature+8);
   await modelInput.setInputFiles({...glossy,buffer:broken});
   await page.waitForFunction(() => document.querySelector('#preview-status').textContent.includes('モデルの色を指定する画像'));
+  const damagedModelMessage=await page.locator('#preview-status').textContent();
+  assert.equal(await modelInput.evaluate(input=>input.validationMessage),damagedModelMessage);
+  await page.locator('#post-button').click();
+  await missing.getByRole('button',{name:/モデルの色を指定する画像/}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'model-files');
   await modelInput.setInputFiles(glossy);
   await page.waitForFunction(previous => {
     const img=document.querySelector('.file-drop:has(#model-photo) img');
@@ -1726,6 +1731,20 @@ try{
     await invited.waitForFunction(()=>!document.querySelector('#detail-reactions button').disabled);
     const work=await button.getAttribute('data-reaction-work'),type=await button.getAttribute('data-reaction');
     await invited.waitForFunction(async({work,type,before})=>(await (await fetch('/api/reactions')).json()).counts[work]?.[type]===before+16,{work,type,before});
+    await invited.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
+    await Promise.all([
+      invited.waitForEvent('load'),
+      invited.evaluate(()=>{
+        const now=performance.now.bind(performance);
+        performance.now=()=>now()+181000;
+      })
+    ]);
+    assert.ok(invited.url()===inviteUrl,'Idle reload preserves the invitation');
+    await galleryReady(invited);
+    await invited.waitForFunction(()=>{
+      const top=document.querySelector('#works').getBoundingClientRect().top;
+      return Math.abs(top)<=30 || scrollY+innerHeight>=document.documentElement.scrollHeight-2;
+    });
     for(const fragment of ['','#broken']){
       await invited.evaluate(hash=>{location.hash=hash},fragment);
       await invited.locator('#invite-gate').filter({hasText:'URLを確認'}).waitFor();
