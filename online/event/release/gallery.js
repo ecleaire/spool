@@ -734,7 +734,7 @@ function scheduleModelWarmup(work,card,delay=160){
   const index=work.model.singleFile || work.model.singleGlb?0:work.model.rootIndex;
   if(limitMediaDownloads() || !work.shared || work.visibility==="hidden" ||
     !Number.isInteger(index) || index<0 ||
-    lastGalleryModel?.work===work || previousGalleryModel?.work===work)return;
+    lastGalleryModel?.work===work || previousGalleryModel?.work===work || parkedDetails.has(work))return;
   cancelModelWarmup();
   const controller=new AbortController();
   const file={name:work.model.root,url:workFileURL(work,"model-"+index),prefetchController:controller,speculative:true};
@@ -745,7 +745,7 @@ function scheduleModelWarmup(work,card,delay=160){
       if(warmingModel?.file===file)cancelModelWarmup();
     });
   },delay);
-  warmingModel={work,controller,file,timer,expiry:setTimeout(cancelModelWarmup,4000)};
+  warmingModel={work,target:card,controller,file,timer,expiry:setTimeout(cancelModelWarmup,4000)};
 }
 function useModelWarmup(work){
   if(warmingModel?.work!==work || warmingModel.controller.signal.aborted){
@@ -899,7 +899,10 @@ function showLoadingPoster(card){
   drawDetailPoster(C("#detail-poster"),card?.querySelector("img"));
 }
 let detailOrigin;
-let parkedDetail, warmDetailRenderer, detailTransfer, detailCacheable=false;
+const parkedDetails=new Map();
+const parkedViewLifetime=30000;
+const parkedViewLimit=2;
+let warmDetailRenderer, detailTransfer, detailCacheBytes=0;
 let detailAutoRecovery=false, detailRecoveryTimer;
 function clearDetailRecovery(){
   clearTimeout(detailRecoveryTimer);
@@ -909,12 +912,35 @@ function cancelDetailTransfer(){
   detailTransfer?.abort();
   detailTransfer=null;
 }
-function clearParkedDetail(){
-  if(!parkedDetail)return;
-  const {viewer,timer}=parkedDetail;
-  parkedDetail=null;
-  clearTimeout(timer);
-  viewer.dispose();
+function takeParkedDetail(work){
+  const entry=parkedDetails.get(work);
+  if(!entry)return null;
+  parkedDetails.delete(work);
+  clearTimeout(entry.timer);
+  return entry;
+}
+function clearParkedDetail(work){
+  takeParkedDetail(work)?.viewer.dispose();
+}
+function parkActiveDetail(){
+  if(!$n)return;
+  if(wt && detailCacheBytes && wt.visibility!=="hidden" && C("#viewer-status").hidden){
+    clearParkedDetail(wt);
+    const work=wt;
+    $n.detach();
+    parkedDetails.set(work,{
+      viewer:$n,manifest:Ua,bytes:detailCacheBytes,
+      timer:setTimeout(()=>clearParkedDetail(work),parkedViewLifetime)
+    });
+    let bytes=[...parkedDetails.values()].reduce((sum,entry)=>sum+entry.bytes,0);
+    for(const [older,entry] of parkedDetails){
+      if(parkedDetails.size<=parkedViewLimit && bytes<=previousModelByteLimit)break;
+      clearParkedDetail(older);
+      bytes-=entry.bytes;
+    }
+  }else $n.dispose();
+  $n=null;
+  detailCacheBytes=0;
 }
 function clearWarmDetailRenderer(){
   if(!warmDetailRenderer)return;
@@ -923,18 +949,19 @@ function clearWarmDetailRenderer(){
   renderer.dispose();
   renderer.forceContextLoss();
 }
-function canParkDetail(work,manifest,estimatedBytes){
-  if(!work?.shared || work.visibility==="hidden" || !estimatedBytes || !manifest)return false;
+function cacheableDetailBytes(work,manifest,estimatedBytes){
+  if(!work?.shared || work.visibility==="hidden" || !estimatedBytes || !manifest)return 0;
   const memory=navigator.deviceMemory;
-  if(memory>0 && memory<=2)return false;
-  return estimatedBytes + manifest.files.reduce((sum,file)=>sum+(file.blob?.size||0),0) <= previousModelByteLimit;
+  if(memory>0 && memory<=2)return 0;
+  const bytes=estimatedBytes + manifest.files.reduce((sum,file)=>sum+(file.blob?.size||0),0);
+  return bytes<=previousModelByteLimit?bytes:0;
 }
 function sm(i,e,preferredMedia){
   clearDetailRecovery();
   detailAutoRecovery=false;
   cancelDetailTransfer();
   openedWarmFile=useModelWarmup(i);
-  if(parkedDetail?.work!==i)clearParkedDetail();
+  parkActiveDetail();
   clearWarmDetailRenderer();
   if(!Fn.open)detailOrigin={trigger:e,workId:e?.dataset.workId,x:scrollX,y:scrollY};
   On++;detailFastRoot=null;C("#viewer-help").open=false;clearDetailPhotos();xr(ol);$n?.dispose(),$n=null,Ua=null,C("#detail-model-select-label").hidden=!0,C("#detail-model-select").replaceChildren(),ku=e,wt=i;am(),C("#detail-title").textContent=i.title,C("#detail-author").textContent=i.author?"作者："+i.author:"",C("#detail-comment").textContent=i.comment,C("#detail-reactions").replaceChildren(jc(i.id,Xt)),updateDetailManagement(i,Ie.canManage),C("[data-media=image]").hidden=!photoAsset(i,"model"),C(".local-only").hidden=!!(i.shared&&!i.isDemo&&Ie.environment==="production"),C(".local-only").textContent=i.isDemo?"\u30C7\u30E2\u4F5C\u54C1\uFF08\u5B9F\u969B\u306E\u5FDC\u52DF\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09":i.shared?Ie.environment==="production"?"\u6295\u7A3F\u4F5C\u54C1":"\u5171\u6709\u30C6\u30B9\u30C8\u6295\u7A3F":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u5185\u306E\u30C6\u30B9\u30C8\u6295\u7A3F",document.querySelector("[data-media=real]").textContent=i.isDemo?"\u30C7\u30E2\u753B\u50CF":"\u5B9F\u7269\u5199\u771F";
@@ -966,16 +993,15 @@ async function loadDetailViewer() {
   const progress=C("#viewer-progress");
   progress.hidden=true;
   detailModelDeferred=false;
-  if(parkedDetail?.work===work){
-    const {viewer,manifest,timer}=parkedDetail;
-    clearTimeout(timer);
-    parkedDetail=null;
+  const parked=takeParkedDetail(work);
+  if(parked){
+    const {viewer,manifest,bytes}=parked;
     Ua=manifest;
     um(C("#detail-model-select"),manifest,manifest.root,Ie.canManage);
     C("#detail-model-select-label").hidden=ll(manifest).length<2;
     C("#detail-model-name").textContent=Ie.canManage?manifest.root:"";
     $n=viewer;
-    detailCacheable=true;
+    detailCacheBytes=bytes;
     C("#detail-poster").hidden=true;
     status.hidden=true;
     retry.hidden=true;
@@ -984,9 +1010,8 @@ async function loadDetailViewer() {
     C("#reset-view").disabled=false;
     return;
   }
-  clearParkedDetail();
   clearWarmDetailRenderer();
-  detailCacheable=false;
+  detailCacheBytes=0;
   showLoadingPoster(ku);
   const poster=C("#detail-poster");
   if(poster.hidden){
@@ -1046,14 +1071,14 @@ async function loadDetailViewer() {
     });
     if(warmDetailRenderer?.request===request)warmDetailRenderer=null;
     $n = activeViewer;
-    detailCacheable=prepared.model.root===Ua.root && canParkDetail(work,Ua,parsed.estimatedBytes);
+    detailCacheBytes=prepared.model.root===Ua.root?cacheableDetailBytes(work,Ua,parsed.estimatedBytes):0;
     if(!detailModelIsSelected())activeViewer.pause();
     const canvas = host.querySelector("canvas");
     canvas.addEventListener("webglcontextlost", () => {
-      if(parkedDetail?.viewer===activeViewer){clearParkedDetail();return}
+      if(parkedDetails.get(work)?.viewer===activeViewer){clearParkedDetail(work);return}
       if ($n !== activeViewer || !canvas.isConnected) return;
       $n = null;
-      detailCacheable=false;
+      detailCacheBytes=0;
       activeViewer.dispose();
       showLoadingPoster(ku);
       C("#reset-view").disabled = true;
@@ -1098,12 +1123,7 @@ function Ba(){
   On++;
   cancelDetailTransfer();
   clearWarmDetailRenderer();
-  if($n && detailCacheable && C("#viewer-status").hidden){
-    clearParkedDetail();
-    $n.pause();
-    parkedDetail={work:wt,manifest:Ua,viewer:$n,timer:setTimeout(clearParkedDetail,30000)};
-  }else $n?.dispose();
-  $n=null;
+  parkActiveDetail();
   wt=null;
   Ua=null;
   xr(ol);
@@ -1122,7 +1142,7 @@ C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e
   clearDetailRecovery();
   cancelDetailTransfer();
   clearWarmDetailRenderer();
-  clearParkedDetail();
+  for(const work of parkedDetails.keys())clearParkedDetail(work);
   bt?.dispose();
   $n?.dispose();
   xr(zu);
@@ -1130,16 +1150,37 @@ C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e
   Da.forEach(url=>URL.revokeObjectURL(url));
 });
 function am(){let i=Xu();C(".detail-navigation").hidden=i.length<2;let e=i.findIndex(t=>t.id===wt?.id);C("#previous-work").disabled=e<=0,C("#next-work").disabled=e<0||e>=i.length-1,C("#work-position").textContent=e>=0?e+1+" / "+i.length:""}
-function om(direction) {
+function detailNeighbor(direction) {
   const works = Xu();
   const index = works.findIndex(work => work.id === wt?.id);
-  const neighbor = works[index + direction];
-  if (index < 0 || !neighbor) return;
+  return index<0?null:works[index + direction];
+}
+function om(direction) {
+  const neighbor=detailNeighbor(direction);
+  if(!neighbor)return;
   const activeMedia=C('[data-media][aria-pressed="true"]')?.dataset.media;
   sm(neighbor, galleryCard(neighbor.id),activeMedia==="model" && detailModelDeferred ? null : activeMedia);
   C('[data-media][aria-pressed="true"]').focus({preventScroll:true});
 }
-C("#previous-work").addEventListener("click",()=>om(-1));C("#next-work").addEventListener("click",()=>om(1));function setCapturedPhoto(blob){
+for(const [id,direction] of [["#previous-work",-1],["#next-work",1]]){
+  const button=C(id);
+  button.addEventListener("click",()=>om(direction));
+  button.addEventListener("pointerenter",event=>{
+    const neighbor=detailNeighbor(direction);
+    if(event.pointerType==="mouse" && detailModelIsSelected() && neighbor)scheduleModelWarmup(neighbor,button);
+  });
+  button.addEventListener("pointerdown",event=>{
+    const neighbor=detailNeighbor(direction);
+    if(event.isPrimary && event.pointerType==="touch" && detailModelIsSelected() && neighbor)scheduleModelWarmup(neighbor,button,0);
+  });
+  button.addEventListener("pointerleave",event=>{
+    if(event.pointerType==="mouse" && warmingModel?.target===button)cancelModelWarmup();
+  });
+  button.addEventListener("pointercancel",()=>{
+    if(warmingModel?.target===button)cancelModelWarmup();
+  });
+}
+function setCapturedPhoto(blob){
   const input=C("#model-photo"),transfer=new DataTransfer();
   transfer.items.add(new File([blob],"model-view.png",{type:"image/png"}));
   input.files=transfer.files;

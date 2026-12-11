@@ -405,7 +405,17 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
   s.setAnimationLoop(drawFrame);
   return { reset: g, setShadow,
     pause() { s.setAnimationLoop(null); },
+    detach() {
+      s.setAnimationLoop(null);
+      m.unobserve(i);
+      dismissGestureHint?.();
+      s.domElement.remove();
+    },
     resume() {
+      if(s.domElement.parentNode!==i){
+        i.replaceChildren(s.domElement);
+        m.observe(i);
+      }
       idle?.resume();
       previousFrame=performance.now();
       needsRender=true;
@@ -445,7 +455,7 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
       shadow.material.map.dispose();
       shadow.material.dispose();
     }
-    idle?.dispose(), m.disconnect(), s.setAnimationLoop(null), f.dispose(), e.dispose(), s.dispose(), s.forceContextLoss(), i.replaceChildren();
+    idle?.dispose(), m.disconnect(), s.setAnimationLoop(null), f.dispose(), e.dispose(), s.dispose(), s.forceContextLoss(), s.domElement.remove();
   } };
 }
 function demoShapes(i) {

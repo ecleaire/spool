@@ -1548,6 +1548,24 @@ try{
   await visitor.locator(returnPhoto).click();
   assert.equal(await visitor.locator('[data-media=image]').getAttribute('aria-pressed'),'true');
   assert.equal(seen.filter(path=>/\/model(?:-\d+)?$/.test(path)).length,modelReadsWhileViewingPhotos);
+  await visitor.locator('[data-media=model]').click();
+  await visitor.locator('#viewer-status').waitFor({state:'hidden'});
+  const initialCanvas=await visitor.locator('#viewer canvas').elementHandle();
+  await nextPhoto.click();
+  await visitor.locator('#viewer-status').waitFor({state:'hidden'});
+  const neighborCanvas=await visitor.locator('#viewer canvas').elementHandle();
+  assert.ok(await visitor.evaluate(initial=>!initial.isConnected,initialCanvas));
+  const readsBeforeBack=seen.filter(path=>/\/model(?:-\d+)?$/.test(path)).length;
+  await visitor.locator(returnPhoto).click();
+  assert.ok(await visitor.evaluate(initial=>document.querySelector('#viewer canvas')===initial,initialCanvas),
+    'Returning to a recent work reattaches the existing 3D view');
+  await nextPhoto.click();
+  assert.ok(await visitor.evaluate(neighbor=>document.querySelector('#viewer canvas')===neighbor,neighborCanvas),
+    'Both recent works are ready when navigating back and forth');
+  await visitor.locator(returnPhoto).click();
+  assert.equal(seen.filter(path=>/\/model(?:-\d+)?$/.test(path)).length,readsBeforeBack);
+  await initialCanvas.dispose();
+  await neighborCanvas.dispose();
   const like=visitor.locator('#detail-reactions button').first();
   const before=Number(await like.locator('.reaction-count').innerText());
   unavailableRoute='/api/works/'+workId+'/reactions';
