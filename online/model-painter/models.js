@@ -1,0 +1,205 @@
+import * as THREE from 'three';
+import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
+import {MTLLoader} from 'three/addons/loaders/MTLLoader.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+
+export const extension = name => name.split('.').at(-1).toLowerCase();
+const modelTypes = new Set(['stl', 'obj', 'glb', 'gltf']);
+const supportedMaterials = /\.mtl$/i;
+
+export function disposeModel(root) {
+  const resources = new Set();
+  root?.traverse(node => {
+    if (node.geometry) resources.add(node.geometry);
+    for (const material of [node.material].flat().filter(Boolean)) {
+      resources.add(material);
+      for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
+    }
+  });
+  for (const resource of resources) resource.dispose();
+}
+
+export async function readModel(files) {
+  const models = files.filter(file => modelTypes.has(extension(file.name)));
+  if (models.length !== 1) throw Error('STL・OBJ・GLB・glTFから、着色するモデルを1つ選んでください。');
+  if (files.reduce((bytes, file) => bytes + file.size, 0) > 200 * 1024 ** 2) {
+    throw Error('ファイルの合計を200 MB以下にしてください。');
+  }
+  const [file] = models;
+  const urls = new Map();
+  const manager = new THREE.LoadingManager();
+  let missingFile;
+  let failedAsset = false;
+  manager.onError = () => { failedAsset = true; };
+  manager.setURLModifier(url => {
+    if (/^(blob:|data:)/i.test(url)) return url;
+    const filename = decodeURIComponent(url.split(/[?#]/)[0]).replaceAll('\\','/').split('/').at(-1);
+    const matches = files.filter(asset => asset !== file && asset.name.normalize('NFC') === filename.normalize('NFC'));
+    if (matches.length !== 1) {
+      missingFile ??= filename;
+      return 'data:application/octet-stream,';
+    }
+    const [asset] = matches;
+    if (!urls.has(asset)) urls.set(asset, URL.createObjectURL(asset));
+    return urls.get(asset);
+  });
+  let root;
+  try {
+    const format = extension(file.name);
+    if (format === 'stl') {
+      const geometry = new STLLoader(manager).parse(await file.arrayBuffer());
+      const material = new THREE.MeshStandardMaterial({color: geometry.hasColors ? 0xffffff : 0xc0cbc6, vertexColors: !!geometry.hasColors, side: THREE.DoubleSide});
+      root = new THREE.Mesh(geometry, material);
+      root.rotation.x = -Math.PI / 2;
+    } else if (format === 'obj') {
+      const source = await file.text();
+      const loader = new OBJLoader(manager);
+      const libraries = [...source.matchAll(/^\s*mtllib[ \t]+([^\r\n]+)/gm)].map(match => match[1].trim());
+      const available = files.filter(asset => supportedMaterials.test(asset.name));
+      if (libraries.length && available.length) {
+        const ready = new Promise(resolve => { manager.onLoad = resolve; });
+        manager.itemStart('obj');
+        try {
+          const mtl = new MTLLoader(manager);
+          const material = new Map();
+          for (const library of libraries) {
+            const name = library.replaceAll('\\','/').split('/').at(-1);
+            const asset = available.find(item => item.name.normalize('NFC') === name.normalize('NFC'));
+            if (!asset) throw Error('関連ファイル「' + name + '」も一緒に選択してください。');
+            const parsed = mtl.parse(await asset.text(), '');
+            for (const key of Object.keys(parsed.materialsInfo)) material.set(key, parsed);
+          }
+          loader.setMaterials({create: name => material.get(name)?.create(name)});
+          root = loader.parse(source);
+        } finally {
+          manager.itemEnd('obj');
+          await ready;
+        }
+      } else {
+        root = loader.parse(source);
+      }
+      root.traverse(node => {
+        if (!node.isMesh) return;
+        const original = [node.material].flat();
+        const converted = original.map(material => new THREE.MeshStandardMaterial({
+          name: material.name, color: material.color, map: material.map ?? null,
+          opacity: material.opacity, transparent: material.transparent, vertexColors: material.vertexColors,
+          side: material.side, roughness: .78,
+        }));
+        for (const material of original) material.dispose();
+        node.material = Array.isArray(node.material) ? converted : converted[0];
+      });
+    } else {
+      const result = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(await file.arrayBuffer(), '');
+      root = result.scene;
+      root.animations = result.animations;
+    }
+    if (failedAsset || missingFile) throw Error('関連ファイルを読み込めませんでした。');
+    return {root, name: file.name};
+  } catch (error) {
+    disposeModel(root);
+    if (missingFile) throw Error('関連ファイル「' + missingFile + '」を1つ、一緒に選択してください。');
+    if (/DRACOLoader|KTX2Loader/.test(error.message)) {
+      throw Error('Draco・KTX2で圧縮されたモデルは、圧縮を解除してから読み込んでください。');
+    }
+    throw error;
+  } finally {
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+  }
+}
+
+const paintMaterial = new THREE.MeshStandardMaterial({
+  name: 'SPOOL face paint', vertexColors: true, roughness: .78, side: THREE.DoubleSide,
+});
+
+export function prepareFaces(root) {
+  const originals = new Set();
+  const entries = new Map();
+  let total = 0;
+  try {
+    root.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      if (mesh.isInstancedMesh) throw Error('インスタンス化されたモデルは、通常のメッシュに変換してから読み込んでください。');
+      const source = mesh.geometry;
+      const count = (source.index?.count ?? source.attributes.position?.count ?? 0) / 3;
+      if (!Number.isInteger(count) || !count) return;
+      total += count;
+      if (total > 500000) throw Error('最大50万面まで編集できます。モデルの面数を減らしてください。');
+      const geometry = source.index ? source.toNonIndexed() : source.clone();
+      const materials = [mesh.material].flat();
+      const base = new Uint32Array(count);
+      if (materials.length > 1) {
+        for (const group of source.groups) base.fill(group.materialIndex, group.start / 3, (group.start + group.count) / 3);
+      }
+      const originalColor = geometry.getAttribute('color');
+      const stride = originalColor?.itemSize === 4 ? 4 : 3;
+      const colors = new Float32Array(count * 3 * stride).fill(1);
+      for (let i = 0; originalColor && i < originalColor.count; i++) {
+        colors[i * stride] = originalColor.getX(i);
+        colors[i * stride + 1] = originalColor.getY(i);
+        colors[i * stride + 2] = originalColor.getZ(i);
+        if (stride === 4) colors[i * stride + 3] = originalColor.getW(i);
+      }
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors.slice(), stride));
+      const index = new Uint32Array(count * 3);
+      geometry.setIndex(new THREE.BufferAttribute(index, 1));
+      geometry.clearGroups();
+      mesh.geometry = geometry;
+      originals.add(source);
+      mesh.material = [...materials, paintMaterial];
+      const entry = {mesh, count, base, materials, index, colors, stride, paint: new Map()};
+      groupFaces(entry);
+      entries.set(mesh, entry);
+    });
+  } finally {
+    for (const geometry of originals) geometry.dispose();
+  }
+  if (!entries.size) throw Error('着色できる三角形の面が見つかりませんでした。');
+  return {entries, total};
+}
+
+const mixedColor = new THREE.Color();
+export function setFace({mesh, colors, stride, paint}, face, hex) {
+  const attribute = mesh.geometry.getAttribute('color');
+  if (hex) {
+    paint.set(face, hex);
+    mixedColor.set(hex);
+    for (let vertex = face * 3; vertex < face * 3 + 3; vertex++) {
+      if (stride === 4) attribute.setXYZW(vertex, mixedColor.r, mixedColor.g, mixedColor.b, 1);
+      else attribute.setXYZ(vertex, mixedColor.r, mixedColor.g, mixedColor.b);
+    }
+  } else {
+    paint.delete(face);
+    const start = face * 3 * stride;
+    attribute.array.set(colors.subarray(start, start + 3 * stride), start);
+  }
+  attribute.needsUpdate = true;
+}
+
+// Keep the three vertices of each original face stable while grouping draw calls by material.
+export function groupFaces({mesh, count, base, materials, index, paint}) {
+  const geometry = mesh.geometry;
+  const last = materials.length;
+  const materialIndex = face => paint.has(face) ? last : base[face];
+  const sizes = new Uint32Array(last + 1);
+  for (let face = 0; face < count; face++) sizes[materialIndex(face)] += 3;
+  const offsets = new Uint32Array(sizes.length);
+  geometry.clearGroups();
+  let start = 0;
+  for (let i = 0; i < sizes.length; i++) {
+    offsets[i] = start;
+    if (sizes[i]) geometry.addGroup(start, sizes[i], i);
+    start += sizes[i];
+  }
+  for (let face = 0; face < count; face++) {
+    const slot = materialIndex(face);
+    const offset = offsets[slot];
+    index[offset] = face * 3;
+    index[offset + 1] = face * 3 + 1;
+    index[offset + 2] = face * 3 + 2;
+    offsets[slot] += 3;
+  }
+  geometry.index.needsUpdate = true;
+}

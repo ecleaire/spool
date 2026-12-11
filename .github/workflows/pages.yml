@@ -53,6 +53,7 @@ jobs:
         run: |
           node tools/run-browser-tests.mjs
           node tests/online/event-browser.test.mjs
+          node online/model-painter/browser.test.mjs
       - name: Configure Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - name: Upload public files only

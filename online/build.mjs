@@ -1,3 +1,4 @@
+import {buildModelPainter} from './model-painter/build.mjs';
 import {buildEvent} from './event/build.mjs';
 import {writeWebAppAssets} from './pwa-build.mjs';
 import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from 'node:fs';
@@ -107,7 +108,8 @@ writeFileSync(path.join(out,'favicon.svg'),readFileSync(path.join(root,'public/f
 writeFileSync(path.join(out,'event-christmas-2026.png'),readFileSync(path.join(root,'public/event-christmas-2026.png')));
 const publicFiles=[...webAppAssets.files,'event-christmas-2026.png','favicon.svg','index.html','online.js','online.css','config.json','offline.html',catalogFile];
 if(lstatSync(hosted).isSymbolicLink())throw Error('Public output must be a regular directory');
-if(readdirSync(hosted).some(name=>name!=='event'&&((!publicFiles.includes(name)&&!/^catalog-images-[a-f0-9]{16}\.json$/.test(name))||!lstatSync(path.join(hosted,name)).isFile())))throw Error('Unexpected files in public output; review them before publication');
+if(readdirSync(hosted).some(name=>!['event','model-painter'].includes(name)&&((!publicFiles.includes(name)&&!/^catalog-images-[a-f0-9]{16}\.json$/.test(name))||!lstatSync(path.join(hosted,name)).isFile())))throw Error('Unexpected files in public output; review them before publication');
 for(const name of publicFiles)writeFileSync(path.join(hosted,name),readFileSync(path.join(out,name)));
 await buildEvent([out,hosted],config,eventEnabled,version);
+await buildModelPainter(hosted);
 console.log('Built online-dist (separate from offline dist). Public connection config included; no service secrets.');

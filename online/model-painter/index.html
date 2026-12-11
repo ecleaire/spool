@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src blob: data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>モデル着色 | SPOOL</title>
+  <link rel="icon" href="../favicon.svg">
+  <link rel="stylesheet" href="./painter.css">
+  <script type="module" src="./painter.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
+    <h1>モデル着色</h1>
+  </header>
+  <main>
+    <div class="workspace">
+      <section class="stage" aria-label="モデルのプレビュー">
+        <div id="viewport"></div>
+        <div id="empty">
+          <h2>モデルを読み込む</h2>
+          <p>ここにファイルをドロップ</p>
+          <button class="primary" type="button" data-open>ファイルを選択</button>
+          <p class="formats">STL · OBJ · GLB · glTF</p>
+        </div>
+        <div class="view-actions" id="view-actions" hidden>
+          <button id="fit" type="button">全体を表示</button>
+        </div>
+      </section>
+      <aside aria-label="編集と書き出し">
+        <section class="panel">
+          <h2>モデル</h2>
+          <p id="model-name">未読み込み</p>
+          <p id="face-count" hidden></p>
+          <button type="button" data-open>ファイルを選択</button>
+          <input id="files" aria-label="モデルと関連ファイル" type="file" multiple hidden>
+          <details><summary>対応ファイル</summary><p>外部のテクスチャや .bin がある glTF、.mtl がある OBJ は、関連ファイルも一緒に選択してください。上限は50万面、合計200 MBです。ファイルは端末内で処理します。</p></details>
+        </section>
+        <section class="panel">
+          <h2>着色</h2>
+          <div class="mode" role="group" aria-label="操作モード">
+            <button type="button" data-mode="rotate" aria-pressed="true">回転</button>
+            <button type="button" data-mode="paint" aria-pressed="false">塗る</button>
+            <button type="button" data-mode="erase" aria-pressed="false">消す</button>
+          </div>
+          <p id="mode-hint">ドラッグで回転。ホイールやピンチで拡大・縮小。</p>
+          <label class="color-picker">色 <input type="color" id="color" value="#1c795d"><span id="hex">#1C795D</span></label>
+          <div id="palettes" class="palettes" aria-label="色見本"></div>
+          <div class="history">
+            <button type="button" id="undo" disabled>元に戻す</button>
+            <button type="button" id="redo" disabled>やり直す</button>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>書き出し</h2>
+          <div class="export">
+            <button class="primary" type="button" data-format="glb" disabled>GLB</button>
+            <button type="button" data-format="gltf" disabled>glTF</button>
+          </div>
+          <p>色とテクスチャを含むファイルを保存します。</p>
+        </section>
+      </aside>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
