@@ -47,20 +47,20 @@ function rememberGalleryModel(entry){
   const snapshot={...manifest,files};
   return {work:entry.work,manifest:snapshot,read:Promise.resolve(snapshot)};
 }
-function galleryModel(work) {
+function galleryModel(work,signal) {
   if (work.model.files?.length) return work.model;
-  if (lastGalleryModel?.work===work) return lastGalleryModel.read;
+  if (lastGalleryModel?.work===work && (lastGalleryModel.manifest || !lastGalleryModel.signal?.aborted)) return lastGalleryModel.read;
   const returning=previousGalleryModel?.work===work ? previousGalleryModel : null;
   previousGalleryModel=rememberGalleryModel(lastGalleryModel);
   if(returning){
     lastGalleryModel=returning;
     return returning.read;
   }
-  const entry={work};
+  const entry={work,signal};
   const root=work.model.root;
   const manifestRead=work.model.singleFile || work.model.singleGlb
     ? Promise.resolve({root,files:[openedWarmFile?.url===workFileURL(work,"model-0") ? openedWarmFile : {name:root,url:workFileURL(work,"model-0")}]})
-    : Ge("/works/"+work.id+"/model",{signal:AbortSignal.timeout(12000)}).catch(error=>{
+    : Ge("/works/"+work.id+"/model",{signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])}).catch(error=>{
       if(error.name==="TimeoutError")throw Error("3Dモデルのファイル一覧を取得できませんでした。もう一度お試しください。");
       throw error;
     });
@@ -72,7 +72,7 @@ function galleryModel(work) {
   entry.read.catch(()=>{if(lastGalleryModel===entry)lastGalleryModel=null});
   return entry.read;
 }
-async function pl(i,signal){if(i.model.files?.length)return i.model;let e=await (lastGalleryModel?.work===i?lastGalleryModel.read:Ge("/works/"+i.id+"/model",{signal})),t=await Promise.all(e.files.map(async n=>{let s=await fetch(n.url,{credentials:"same-origin",signal});if(!s.ok)throw Error("\u30E2\u30C7\u30EB\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3002");return{name:n.name,blob:await s.blob()}}));return{root:e.root,files:t,total:t.reduce((n,s)=>n+s.blob.size,0)}}var Va=null;function sd(){Va?.abort()}function Sm(i,e,t,n){return new Promise((s,r)=>{let a=new XMLHttpRequest;a.open(e,"/api"+i),a.withCredentials=!0,a.upload.onprogress=l=>{l.lengthComputable&&(window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(l.loaded/l.total*100)})),l.loaded===l.total&&window.dispatchEvent(new Event("uploadcommitting")))};let o=()=>a.abort();n.addEventListener("abort",o,{once:!0});let c=()=>n.removeEventListener("abort",o);if(a.onload=()=>{c();let l;try{l=JSON.parse(a.responseText)}catch{r(Object.assign(Error("\u30B5\u30FC\u30D0\u30FC\u306E\u5FDC\u7B54\u3092\u78BA\u8A8D\u3067\u304D\u307E\u305B\u3093\u3002"),{status:a.status}));return}if(a.status>=200&&a.status<300)s(l);else{let h=Error(l.error||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002");h.status=a.status,r(h)}},a.onerror=()=>{c(),r(Error("\u901A\u4FE1\u304C\u9014\u5207\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u518D\u8A66\u884C\u3067\u304D\u307E\u3059\u3002"))},a.onabort=()=>{c(),r(new DOMException("\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002","AbortError"))},n.aborted){c(),r(new DOMException("\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002","AbortError"));return}a.send(t)})}async function saveGalleryWork(work,editing){
+async function pl(i,signal){if(i.model.files?.length)return i.model;let e=await (lastGalleryModel?.work===i&&lastGalleryModel.manifest?lastGalleryModel.read:Ge("/works/"+i.id+"/model",{signal})),t=await Promise.all(e.files.map(async n=>{let s=await fetch(n.url,{credentials:"same-origin",signal});if(!s.ok)throw Error("\u30E2\u30C7\u30EB\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3002");return{name:n.name,blob:await s.blob()}}));return{root:e.root,files:t,total:t.reduce((n,s)=>n+s.blob.size,0)}}var Va=null;function sd(){Va?.abort()}function Sm(i,e,t,n){return new Promise((s,r)=>{let a=new XMLHttpRequest;a.open(e,"/api"+i),a.withCredentials=!0,a.upload.onprogress=l=>{l.lengthComputable&&(window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(l.loaded/l.total*100)})),l.loaded===l.total&&window.dispatchEvent(new Event("uploadcommitting")))};let o=()=>a.abort();n.addEventListener("abort",o,{once:!0});let c=()=>n.removeEventListener("abort",o);if(a.onload=()=>{c();let l;try{l=JSON.parse(a.responseText)}catch{r(Object.assign(Error("\u30B5\u30FC\u30D0\u30FC\u306E\u5FDC\u7B54\u3092\u78BA\u8A8D\u3067\u304D\u307E\u305B\u3093\u3002"),{status:a.status}));return}if(a.status>=200&&a.status<300)s(l);else{let h=Error(l.error||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002");h.status=a.status,r(h)}},a.onerror=()=>{c(),r(Error("\u901A\u4FE1\u304C\u9014\u5207\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u518D\u8A66\u884C\u3067\u304D\u307E\u3059\u3002"))},a.onabort=()=>{c(),r(new DOMException("\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002","AbortError"))},n.aborted){c(),r(new DOMException("\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002","AbortError"));return}a.send(t)})}async function saveGalleryWork(work,editing){
   if(editing && !Ie.canManage && !editingPassword){
     editingPassword=await (await loadEditAccess()).unlockEditing(work.id);
     if(!editingPassword)throw Error("編集用パスワードを入力してから保存してください。");
@@ -455,7 +455,13 @@ function Bn({retryThumbnails = false} = {}){
     card.addEventListener("pointerenter",event=>{
       if(event.pointerType==="mouse")scheduleModelWarmup(work,card);
     });
-    card.addEventListener("pointerleave",()=>{
+    card.addEventListener("pointerdown",event=>{
+      if(event.isPrimary && event.pointerType==="touch")scheduleModelWarmup(work,card,0);
+    });
+    card.addEventListener("pointerleave",event=>{
+      if(event.pointerType==="mouse" && warmingModel?.work===work)cancelModelWarmup();
+    });
+    card.addEventListener("pointercancel",()=>{
       if(warmingModel?.work===work)cancelModelWarmup();
     });
     card.addEventListener("click",()=>sm(work,card));
@@ -720,32 +726,35 @@ let warmingModel, openedWarmFile;
 function cancelModelWarmup(){
   if(!warmingModel)return;
   clearTimeout(warmingModel.timer);
+  clearTimeout(warmingModel.expiry);
   warmingModel.controller.abort();
   warmingModel=null;
 }
-function scheduleModelWarmup(work,card){
+function scheduleModelWarmup(work,card,delay=160){
+  const index=work.model.singleFile || work.model.singleGlb?0:work.model.rootIndex;
   if(limitMediaDownloads() || !work.shared || work.visibility==="hidden" ||
-    !(work.model.singleFile || work.model.singleGlb) ||
+    !Number.isInteger(index) || index<0 ||
     lastGalleryModel?.work===work || previousGalleryModel?.work===work)return;
   cancelModelWarmup();
   const controller=new AbortController();
-  const file={name:work.model.root,url:workFileURL(work,"model-0"),prefetchController:controller,speculative:true};
+  const file={name:work.model.root,url:workFileURL(work,"model-"+index),prefetchController:controller,speculative:true};
   const timer=setTimeout(()=>{
     if(!card.isConnected || document.hidden){cancelModelWarmup();return}
     loadViewer().catch(()=>{});
     loadGalleryFile(file).catch(()=>{
       if(warmingModel?.file===file)cancelModelWarmup();
     });
-  },160);
-  warmingModel={work,controller,file,timer};
+  },delay);
+  warmingModel={work,controller,file,timer,expiry:setTimeout(cancelModelWarmup,4000)};
 }
 function useModelWarmup(work){
   if(warmingModel?.work!==work || warmingModel.controller.signal.aborted){
     cancelModelWarmup();
     return null;
   }
-  const {file,timer}=warmingModel;
+  const {file,timer,expiry}=warmingModel;
   clearTimeout(timer);
+  clearTimeout(expiry);
   warmingModel=null;
   file.speculative=false;
   return file;
@@ -775,18 +784,19 @@ function im(i){dn("[data-media]").forEach(e=>e.setAttribute("aria-pressed",Strin
   if(body.querySelector(".media-stage").getBoundingClientRect().top<body.getBoundingClientRect().top){
     body.scrollTop=0;
   }
-}));async function prepareDetailModel(work, request) {
+}));async function prepareDetailModel(work, request, signal) {
   if (!Ua) {
-    const manifestRead = work.shared ? galleryModel(work) : localModel(work);
+    const manifestRead = work.shared ? galleryModel(work,signal) : localModel(work);
     // Multi-file works can download the default model while its file list is in flight.
     const rootIndex = work.model.rootIndex;
     let root = null;
     if (work.shared && Number.isInteger(rootIndex) && !work.model.singleFile && !work.model.singleGlb) {
       const url = workFileURL(work,`model-${rootIndex}`);
-      detailFastRoot = detailFastRoot?.url===url ? detailFastRoot : {name:work.model.root,url};
+      detailFastRoot = detailFastRoot?.url===url ? detailFastRoot :
+        openedWarmFile?.url===url ? openedWarmFile : {name:work.model.root,url};
       root = detailFastRoot;
     }
-    const rootRead = root && !lastGalleryModel?.manifest ? loadGalleryFile(root) : null;
+    const rootRead = root && !lastGalleryModel?.manifest ? loadGalleryFile(root,{signal}) : null;
     rootRead?.catch(()=>{});
     const manifest = await manifestRead;
     if (request !== On) return;
@@ -800,7 +810,7 @@ function im(i){dn("[data-media]").forEach(e=>e.setAttribute("aria-pressed",Strin
   const root = C("#detail-model-select").value || Ua.root;
   const model = {...Ua, root};
   C("#detail-model-name").textContent = Ie.canManage ? root : "";
-  return {model, source: await readModelBytes(model, {parsedGltf:true})};
+  return {model, source: await readModelBytes(model, {parsedGltf:true,signal})};
 }
 async function renderModelImage(viewer,parsed,background,view){
   const host=document.createElement("div");
@@ -883,7 +893,11 @@ function showLoadingPoster(card){
   drawDetailPoster(C("#detail-poster"),card?.querySelector("img"));
 }
 let detailOrigin;
-let parkedDetail, warmDetailRenderer, detailCacheable=false;
+let parkedDetail, warmDetailRenderer, detailTransfer, detailCacheable=false;
+function cancelDetailTransfer(){
+  detailTransfer?.abort();
+  detailTransfer=null;
+}
 function clearParkedDetail(){
   if(!parkedDetail)return;
   const {viewer,timer}=parkedDetail;
@@ -905,6 +919,7 @@ function canParkDetail(work,manifest,estimatedBytes){
   return estimatedBytes + manifest.files.reduce((sum,file)=>sum+(file.blob?.size||0),0) <= previousModelByteLimit;
 }
 function sm(i,e,preferredMedia){
+  cancelDetailTransfer();
   openedWarmFile=useModelWarmup(i);
   if(parkedDetail?.work!==i)clearParkedDetail();
   clearWarmDetailRenderer();
@@ -931,6 +946,7 @@ async function loadDetailViewer() {
   const work = wt;
   if (!work) return;
   const request = ++On;
+  cancelDetailTransfer();
   const status = C("#viewer-status"), retry = C("#retry-detail-model");
   detailModelDeferred=false;
   if(parkedDetail?.work===work){
@@ -969,13 +985,15 @@ async function loadDetailViewer() {
   C("#reset-view").disabled = true;
   status.textContent = "3Dモデルを読み込み中…";
   status.hidden = false;
+  const transfer=new AbortController();
+  detailTransfer=transfer;
   let loading=true;
   try {
     const viewerRead=loadViewer().then(viewer=>{
       if(loading && request===On)warmDetailRenderer={request,renderer:viewer.createModelRenderer()};
       return viewer;
     });
-    const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request), viewerRead]);
+    const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request,transfer.signal), viewerRead]);
     if (request !== On) return;
     const parsed = await viewer.parseModel(prepared.model, prepared.source);
     if (request !== On) {
@@ -1018,6 +1036,7 @@ async function loadDetailViewer() {
     retry.hidden = false;
   } finally {
     loading=false;
+    if(detailTransfer===transfer)cancelDetailTransfer();
     if(warmDetailRenderer?.request===request)clearWarmDetailRenderer();
   }
 }
@@ -1028,6 +1047,7 @@ function Ba(){
   detailFastRoot=null;
   openedWarmFile=null;
   On++;
+  cancelDetailTransfer();
   clearWarmDetailRenderer();
   if($n && detailCacheable && C("#viewer-status").hidden){
     clearParkedDetail();
@@ -1050,6 +1070,7 @@ C("#close-detail").addEventListener("click",Ba);var cl=null;function rm(i){let e
   // A suspended history entry still owns its canvases and blob URLs.
   if(event.persisted)return;
   cancelModelWarmup();
+  cancelDetailTransfer();
   clearWarmDetailRenderer();
   clearParkedDetail();
   bt?.dispose();

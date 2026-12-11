@@ -1,8 +1,7 @@
 const modelIdleTimeout = 30000;
-async function downloadGalleryFile(file, url, compressed = false) {
+async function downloadGalleryFile(file, url, compressed, callerSignal) {
   const controller = new AbortController();
-  const speculation = file.prefetchController?.signal;
-  const signal = speculation ? AbortSignal.any([controller.signal,speculation]) : controller.signal;
+  const signal = AbortSignal.any([controller.signal,callerSignal]);
   let timer;
   const resetTimeout = () => {
     clearTimeout(timer);
@@ -46,41 +45,61 @@ async function downloadGalleryFile(file, url, compressed = false) {
     clearTimeout(timer);
   }
 }
-async function downloadModelFile(file){
+async function downloadModelFile(file,signal){
   const network=navigator.connection;
   const slow=network?.saveData || ["slow-2g","2g","3g"].includes(network?.effectiveType) ||
     (network?.downlink>0 && network.downlink<6);
-  if(!slow || typeof DecompressionStream!=="function" || !/\.(glb|bin)$/i.test(file.name))return downloadGalleryFile(file,file.url);
-  const separator=file.url.includes("?")?"&":"?";
+  const compressed=!!slow && typeof DecompressionStream==="function" && /\.(glb|bin)$/i.test(file.name);
+  const firstUrl=compressed?file.url+(file.url.includes("?")?"&":"?")+"transfer=gzip":file.url;
   try{
-    return await downloadGalleryFile(file,file.url+separator+"transfer=gzip",true);
+    return await downloadGalleryFile(file,firstUrl,compressed,signal);
   }catch(error){
-    if(file.prefetchController?.signal.aborted || file.speculative || error.code==="model-idle-timeout" ||
-      (error.status>0 && error.status<500))throw error;
-    // A failed compression stream still allows the ordinary download.
-    return downloadGalleryFile(file,file.url);
+    signal.throwIfAborted();
+    const temporary=error instanceof TypeError || [408, 502, 503, 504].includes(error.status);
+    const failedCompression=compressed && !error.status && error.code!=="model-idle-timeout";
+    if(file.speculative || (!temporary && !failedCompression))throw error;
+    // Retry a short network interruption once. A damaged gzip stream retries
+    // using the ordinary model, so a single transfer format cannot block viewing.
+    await new Promise(resolve=>setTimeout(resolve,200));
+    signal.throwIfAborted();
+    return downloadGalleryFile(file,file.url,false,signal);
   }
 }
-async function loadGalleryFile(file) {
+async function loadGalleryFile(file,{signal}={}) {
+  signal?.throwIfAborted();
   if (file.blob) return;
-  file.pending ??= downloadModelFile(file).then(blob => {
-    file.blob = blob;
-  }).finally(() => {
-    delete file.pending;
-  });
-  await file.pending;
+  if (!file.pending || file.pending.controller.signal.aborted) {
+    const controller=new AbortController();
+    const pending={controller};
+    const speculation=file.prefetchController?.signal;
+    const readSignal=speculation ? AbortSignal.any([controller.signal,speculation]) : controller.signal;
+    pending.read=downloadModelFile(file,readSignal).then(blob=>{
+      readSignal.throwIfAborted();
+      file.blob=blob;
+    }).finally(()=>{
+      if(file.pending===pending)delete file.pending;
+    });
+    file.pending=pending;
+  }
+  const {controller,read}=file.pending;
+  const cancel=()=>controller.abort(signal.reason);
+  signal?.addEventListener("abort",cancel,{once:true});
+  try { await read; }
+  finally { signal?.removeEventListener("abort",cancel); }
 }
-async function readModelBytes(model, {parsedGltf = false} = {}) {
+async function readModelBytes(model, {parsedGltf = false,signal} = {}) {
   const root = model.files.find(file => file.name === model.root);
   if (!root) throw Error("3Dモデル本体が見つかりません。");
-  if (model.remoteFiles) await loadGalleryFile(root);
+  if (model.remoteFiles) await loadGalleryFile(root,{signal});
+  signal?.throwIfAborted();
   const binary = /\.glb$/i.test(root.name) ? await root.blob.arrayBuffer() : null;
   const metadata = await inspectModel(model, binary);
+  signal?.throwIfAborted();
   if (model.remoteFiles) {
     const resources = [...(metadata.buffers || []), ...(metadata.images || [])];
     await Promise.all(resources
       .filter(resource => resource.uri && !resource.uri.startsWith("data:"))
-      .map(resource => loadGalleryFile(resolveModelFile(model, resource.uri))));
+      .map(resource => loadGalleryFile(resolveModelFile(model, resource.uri),{signal})));
   }
   return binary ?? (parsedGltf ? metadata : root.blob.arrayBuffer());
 }

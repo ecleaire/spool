@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {startDirectGalleryReads} from '../../online/event/release/gallery-requests.js';
-import {packageModelFiles,resolveModelFile} from '../../online/event/release/model-package.js';
+import {loadGalleryFile,packageModelFiles,resolveModelFile} from '../../online/event/release/model-package.js';
 import {validEntryPhotoFile,prepareEntryPhoto} from '../../online/event/release/entry-photo.js';
 
 test('expired initial member credential retries reads with the current page identity',async t=>{
@@ -39,4 +39,44 @@ test('glTF matches equivalent Japanese filenames without changing upload names',
   const nearby={name:'models/'+bin.name},other={name};
   assert.equal(resolveModelFile({root:'models/star.gltf',files:[other,nearby]},name),nearby);
   await assert.rejects(packageModelFiles([root]),/一緒に選んで/);
+});
+
+test('model download retries a transient response but preserves permission errors',async t=>{
+  for(const status of [403,503]){
+    let reads=0;
+    const file={name:'model.glb',url:'/api/files/work/model-0'};
+    t.mock.method(globalThis,'fetch',async()=>{
+      if(++reads===1)return new Response(null,{status});
+      return new Response('mesh data');
+    });
+    if(status===503){
+      await loadGalleryFile(file);
+      assert.equal(await file.blob.text(),'mesh data');
+      assert.equal(reads,2);
+    }else{
+      await assert.rejects(loadGalleryFile(file),{status});
+      assert.equal(reads,1);
+    }
+    t.mock.restoreAll();
+  }
+});
+
+test('switching away aborts the stale model transfer and allows the same file to reopen',async t=>{
+  let reads=0,firstSignal;
+  const file={name:'model.glb',url:'/api/files/work/model-0'};
+  t.mock.method(globalThis,'fetch',async(url,{signal})=>{
+    if(++reads!==1)return new Response('fresh model');
+    firstSignal=signal;
+    return new Promise((resolve,reject)=>{
+      signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    });
+  });
+  const current=new AbortController();
+  const stopped=loadGalleryFile(file,{signal:current.signal});
+  const rejected=assert.rejects(stopped,{name:'AbortError'});
+  current.abort();
+  assert.equal(firstSignal.aborted,true);
+  await Promise.all([loadGalleryFile(file),rejected]);
+  assert.equal(await file.blob.text(),'fresh model');
+  assert.equal(reads,2);
 });
