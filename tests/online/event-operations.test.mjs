@@ -45,8 +45,20 @@ for(const slots of [[],['thumb'],['real'],['image'],['real','image'],['image','t
 }
 const key='works/entry.json';
 await bucket.put(key,JSON.stringify({id:'entry',title:'作品',visibility:'public',assets:['model.glb']}));
+const testModel=new Uint8Array(512*1024).fill(65);
+await bucket.put('files/entry/model-0',testModel,{httpMetadata:{contentType:'model/gltf-binary'}});
+const rawModel=await request('/files/entry/model-0');
+assert.deepEqual(new Uint8Array(await rawModel.arrayBuffer()),testModel);
+const compressedModel=await request('/files/entry/model-0?v=1&transfer=gzip','GET',undefined,false);
+assert.equal(compressedModel.headers.get('Content-Type'),'application/gzip');
+assert.match(compressedModel.headers.get('Cache-Control'),/no-store/);
+const compressedBytes=await compressedModel.blob();
+assert.ok(compressedBytes.size<testModel.byteLength/10);
+const expanded=new Response(compressedBytes.stream().pipeThrough(new DecompressionStream('gzip')));
+assert.deepEqual(new Uint8Array(await expanded.arrayBuffer()),testModel);
 // Exercise the production list projection across page boundaries.
 await bucket.put('works/hidden.json',JSON.stringify({id:'hidden',visibility:'hidden',assets:[]}));
+assert.equal((await request('/files/hidden/model-0?transfer=gzip','GET',undefined,false)).status,404);
 const listWorks=async admin=>(await (await request('/works','GET',undefined,admin)).json());
 const expectedPublic=await listWorks(false),expectedAdmin=await listWorks(true);
 assert.ok(expectedPublic.works.some(work=>work.id==='entry'));

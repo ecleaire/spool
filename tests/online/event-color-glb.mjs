@@ -13,7 +13,8 @@ export async function colorGlb(page) {
   });
   const positions = new Float32Array([-1,-1,0, 1,-1,0, -1,1,0, -1,1,0, 1,-1,0, 1,1,0]);
   const uv = new Float32Array([0,1, 1,1, 0,0, 0,0, 1,1, 1,0]);
-  const parts = [Buffer.from(positions.buffer), Buffer.from(uv.buffer), Buffer.from(png,'base64')];
+  // Include an unused buffer view so the same fixture exercises model transfer compression.
+  const parts = [Buffer.from(positions.buffer), Buffer.from(uv.buffer), Buffer.from(png,'base64'), Buffer.alloc(192*1024)];
   return packGlb('second.glb',parts,{
     asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0}],
     meshes:[{primitives:[{attributes:{POSITION:0,TEXCOORD_0:1}, material:0}]}],

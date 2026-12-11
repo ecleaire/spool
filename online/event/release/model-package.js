@@ -1,5 +1,5 @@
 const modelIdleTimeout = 30000;
-async function downloadGalleryFile(url) {
+async function downloadGalleryFile(url, compressed = false) {
   const controller = new AbortController();
   let timer;
   const resetTimeout = () => {
@@ -9,7 +9,11 @@ async function downloadGalleryFile(url) {
   resetTimeout();
   try {
     const response = await fetch(url, { credentials: "same-origin", signal: controller.signal });
-    if (!response.ok || !response.body) throw Error("モデルを取得できません。もう一度お試しください。");
+    if (!response.ok || !response.body) {
+      const error=Error("モデルを取得できません。もう一度お試しください。");
+      error.status=response.status;
+      throw error;
+    }
     // Restart the timeout as bytes arrive so large models can finish on slow connections.
     resetTimeout();
     const stream = response.body.pipeThrough(new TransformStream({
@@ -18,17 +22,35 @@ async function downloadGalleryFile(url) {
         sink.enqueue(chunk);
       }
     }));
+    if(compressed && response.headers.get("Content-Type")?.split(";")[0].trim()==="application/gzip"){
+      return await new Response(stream.pipeThrough(new DecompressionStream("gzip")),{
+        headers:{"Content-Type":"application/octet-stream"}
+      }).blob();
+    }
     return await new Response(stream, {headers:response.headers}).blob();
   } catch (error) {
-    if (controller.signal.aborted) throw Error("3Dモデルの受信が止まりました。通信状態を確認して、もう一度お試しください。");
+    if (controller.signal.aborted) {
+      throw Object.assign(Error("3Dモデルの受信が止まりました。通信状態を確認して、もう一度お試しください。"),{code:"model-idle-timeout"});
+    }
     throw error;
   } finally {
     clearTimeout(timer);
   }
 }
+async function downloadModelFile(file){
+  if(typeof DecompressionStream!=="function" || !/\.(glb|bin)$/i.test(file.name))return downloadGalleryFile(file.url);
+  const separator=file.url.includes("?")?"&":"?";
+  try{
+    return await downloadGalleryFile(file.url+separator+"transfer=gzip",true);
+  }catch(error){
+    if(error.code==="model-idle-timeout" || (error.status>0 && error.status<500))throw error;
+    // A failed compression stream still allows the ordinary download.
+    return downloadGalleryFile(file.url);
+  }
+}
 async function loadGalleryFile(file) {
   if (file.blob) return;
-  file.pending ??= downloadGalleryFile(file.url).then(blob => {
+  file.pending ??= downloadModelFile(file).then(blob => {
     file.blob = blob;
   }).finally(() => {
     delete file.pending;

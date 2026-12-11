@@ -85,7 +85,7 @@ const server=http.createServer(async(req,res)=>{
       if(permissionSave && route==='/api/admin/edit-access/accounts' && req.method==='PUT')await permissionSave;
       if(passwordSave && route==='/api/admin/edit-access/passwords' && req.method==='PUT')await passwordSave;
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
-      const result=await release.fetch(new Request('https://example.invalid'+route,{method:req.method,
+      const result=await release.fetch(new Request('https://example.invalid'+route+url.search,{method:req.method,
         headers:{Authorization:'Bearer '+token,...(req.headers['content-type']?{'Content-Type':req.headers['content-type']}:{})},
         body:chunks.length?Buffer.concat(chunks):undefined}),
         {BUCKET:bucket,listEditAccounts:async()=>[{email:'another-member',is_admin:false}],SPOOL_EVENT_DEMOS:String(demosEnabled),EVENT_IDENTITY:{fetch:async()=>Response.json({id:guest?req.headers.authorization.slice(7):currentAccount,guest,allowed:true,canManageEvents:!guest&&administrator})}});
@@ -903,7 +903,13 @@ try{
     await page.evaluate(()=>window.restoreModelTimer());
   }
   const failedReads=reads();
+  const compressedDetail=page.waitForResponse(response=>{
+    const url=new URL(response.url());
+    return url.pathname==='/api/files/'+workId+'/model-1' && url.searchParams.get('transfer')==='gzip' &&
+      response.headers()['content-type']==='application/gzip';
+  });
   await retryModel.click();
+  await compressedDetail;
   await page.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
   assert.equal(await page.locator('#detail-model-select').inputValue(),'second.glb');
   const detailCanvas = page.locator('#viewer canvas');
