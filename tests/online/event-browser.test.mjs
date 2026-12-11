@@ -1602,7 +1602,7 @@ try{
       };
     });
     await coldDetail.goto(origin+'/spool/event/index.html');
-    const card=coldDetail.locator('.work-card').filter({hasText:'星'});
+    const card=coldDetail.locator(`[data-work-id="${originalStar.id}"]`);
     await card.waitFor();
     const id=await card.getAttribute('data-work-id');
     heldCover={path:'/api/files/'+id+'/model-0',promise:new Promise(resolve=>{releaseModel=resolve})};
