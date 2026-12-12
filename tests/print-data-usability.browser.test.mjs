@@ -48,8 +48,11 @@ try{for(const width of [1440,390,320]){
  await page.evaluate(async id=>{await updateModelProgress(id,0,null,'印刷途中')},id);assert.equal(await page.evaluate(()=>reservations[0].printStatus),'印刷途中');assert.equal(await page.evaluate(()=>printProgressSummary(reservations[0]).status),'印刷途中');
  await page.evaluate(async id=>{for(const i of [0,1,2])await updateModelProgress(id,i,null,'印刷済み')},id);assert.equal(await page.evaluate(()=>printProgressSummary(reservations[0]).status),'完了');assert.equal(await page.evaluate(()=>reservations[0].printStatus),'印刷途中','whole completion must still confirm consumption');
  const root=page.locator(width>760?'#bookingRows':'#bookingCards');await root.locator('[data-booking-details="'+id+'"]').evaluate(x=>x.open=true);assert.equal(await root.locator('[data-progress-finish]').isVisible(),true);assert.match(await root.locator('.booking-metadata-state').innerText(),/更新済み/);
- // Failed existing-file backfill keeps prior values and can be retried in place.
+ // Failed manual re-reading keeps prior values and can be retried in place.
  await page.evaluate(()=>{const b=structuredClone(reservations[0]);b.id='broken';b.title='読み取り失敗';b.filamentUsage=null;b.printMinutes=123;b.attachments=[{...b.attachments[0],id:'broken-file',data:'data:application/octet-stream;base64,YmFk',size:3}];saveBookings([...reservations,b])});
+ const brokenDetails=root.locator('[data-booking-details="broken"]');
+ await brokenDetails.locator(':scope > summary').click();
+ await brokenDetails.locator('[data-progress-read="broken"]').click();
  await page.waitForFunction(()=>bookingMetadataStates.get('broken')?.state==='error');assert.equal(await page.evaluate(()=>reservations.find(b=>b.id==='broken').printMinutes),123);
  await page.evaluate(data=>{const b=reservations.find(b=>b.id==='broken');b.attachments[0].data='data:application/octet-stream;base64,'+data;b.attachments[0].size=atob(data).length},first.toString('base64'));
  await page.evaluate(()=>readSavedPrintData('broken'));await page.waitForFunction(()=>['updated','error'].includes(bookingMetadataStates.get('broken')?.state)&&!bookingProgressBusy.has('broken'));assert.equal(await page.evaluate(()=>bookingMetadataStates.get('broken').state),'updated',await page.evaluate(()=>bookingMetadataStates.get('broken').message));assert.equal(await page.evaluate(()=>reservations.find(b=>b.id==='broken').printMinutes),30);assert.match(await page.evaluate(()=>bookingMetadataStates.get('broken').changes.join(' ')),/2時間3分 → 30分/);
