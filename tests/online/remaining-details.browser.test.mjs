@@ -12,6 +12,11 @@ try{for(const width of [390,1440]){const page=await browser.newPage({viewport:{w
  else if(path.endsWith('/rpc/get_my_library_permissions'))data={...grants,_admin:true};
  else if(path.endsWith('/rpc/save_library_state')){writes.push(req.postDataJSON());if(saveFailed){await route.abort('failed');return;}state=req.postDataJSON().next_state;data=++revision;}
  else if(path.endsWith('/rpc/get_spool_feature_support')){healthWrites++;if(diagnostic==='absent'){await route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST202',message:'function not found'})});return;}data={version:1,features:{filament_sharing:diagnostic==='ready',booking_sharing:diagnostic==='ready',shared_edit:diagnostic==='ready',consumption:diagnostic==='ready',booking_deletion:diagnostic==='ready',permissions:true,printing_status:diagnostic==='ready'}};}
+ else if(width===1440&&path.endsWith('/rpc/get_shared_delta')){
+   const digest='stock-'+revision;
+   const entry={source_id:lib,source_name:'個人テスト',source_item_id:'one',source_revision:revision,can_edit_owned:true,can_use_owned:true,item:state.items[0]};
+   data={version:1,rows:sharedNative?[]:[req.postDataJSON().known.includes(digest)?[1,digest]:[1,digest,entry]]};
+ }
  else if(path.endsWith('/rpc/get_shared_filaments')){sharedReads++;data=sharedNative?[]:[{source_id:lib,source_name:'個人テスト',source_item_id:'one',source_revision:revision,can_edit_owned:true,can_use_owned:true,item:state.items[0]}];}
  else if(path.endsWith('/rpc/update_shared_filament')){sharedWrites++;state.items[0]={...state.items[0],...req.postDataJSON().changes};data=++revision;}
  else if(path.endsWith('/rpc/get_booking_sharing_summary'))data={bookings:[]};

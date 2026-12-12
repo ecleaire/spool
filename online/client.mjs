@@ -211,16 +211,16 @@ async function readSharedInventory(id,fresh){
      const {data,error}=await client.rpc('get_shared_delta',{shared_lib:id,known:[...previous.keys()]});
      if(error?.code==='PGRST202'||error?.code==='42883')deltaAvailable=false;
      else if(error)throw error;
-     else if(Array.isArray(data)){
+     else if(data?.version===1&&Array.isArray(data.rows)){
        const rows=new Map(),result=[{data:[]},{data:[]}];
-       for(const [kind,hash,value] of data){
+       for(const [kind,hash,value] of data.rows){
          const row=value??previous.get(hash);
          if(!row||!result[kind-1])throw Error('共有データを再読み込みしてください。');
          rows.set(hash,row);result[kind-1].data.push(row);
        }
        if(epoch===authEpoch)sharedCache={id,epoch,rows};
        return result;
-     }
+     }else deltaAvailable=false;
    }catch(error){return [{error},{error}]}
  }
  const options=fresh?{get:true}:undefined;return Promise.all(['get_shared_filaments','get_shared_bookings'].map(async name=>{try{return await client.rpc(name,{shared_lib:id},options)}catch(error){return {error}}}));}

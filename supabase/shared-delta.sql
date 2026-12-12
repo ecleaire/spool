@@ -10,9 +10,9 @@ returns jsonb language sql stable security invoker set search_path='' as $$
    select kind,ord,value,encode(sha256(convert_to(value::text,'UTF8')),'hex') as digest
    from source cross join lateral jsonb_array_elements(rows) with ordinality a(value,ord)
  ), seen as (select distinct unnest(known) as digest)
- select coalesce(jsonb_agg(case when seen.digest is null
+ select jsonb_build_object('version',1,'rows',coalesce(jsonb_agg(case when seen.digest is null
      then jsonb_build_array(kind,e.digest,e.value) else jsonb_build_array(kind,e.digest) end
-     order by kind,ord),'[]'::jsonb)
+     order by kind,ord),'[]'::jsonb))
  from entries e left join seen using(digest);
 $$;
 revoke all on function public.get_shared_delta(uuid,text[]) from public,anon;

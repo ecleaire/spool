@@ -7,7 +7,11 @@ try{
  create function public.get_shared_filaments(uuid) returns jsonb language sql as $$select '[{"id":"stock"}]'::jsonb$$;
  create function public.get_shared_bookings(uuid) returns jsonb language sql as $$select '[{"id":"job"}]'::jsonb$$;`);
  await db.exec(readFileSync(new URL('../../supabase/shared-delta.sql',import.meta.url),'utf8'));
- const read=async known=>(await db.query("select public.get_shared_delta(null,$1::text[]) as rows",[known])).rows[0].rows;
+ const read=async known=>{
+   const payload=(await db.query("select public.get_shared_delta(null,$1::text[]) as payload",[known])).rows[0].payload;
+   assert.equal(payload.version,1);
+   return payload.rows;
+ };
  const rows=await read([]);
  assert.deepEqual(rows.map(r=>r[2].id),['stock','job']);
  const known=rows.map(r=>r[1]);
