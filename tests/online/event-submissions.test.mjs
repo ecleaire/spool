@@ -19,6 +19,38 @@ try{
     await assert.rejects(db.query('select * from public.spool_event_records'),/permission denied/);
     await db.exec('reset role');
   }
+  const historySql=await readFile(new URL('../../supabase/event-reaction-history.sql',import.meta.url),'utf8');
+  await db.exec(`insert into public.spool_event_records(key,value) values
+    ('reactions/older-work.json','{"counts":{"like":14}}'),
+    ('reactions/other-work.json','{"counts":{"like":7}}')`);
+  await db.exec(historySql);
+  await db.exec(historySql);
+  await db.exec(`update public.spool_event_records set value='{"counts":{"like":15},"reactionReceipt":"receipt-1"}' where key='reactions/older-work.json';
+    update public.spool_event_records set value='{"counts":{"like":16},"reactionReceipt":"receipt-2"}' where key='reactions/older-work.json';
+    update public.spool_event_records set value='{"counts":{"like":17}}' where key='reactions/older-work.json';
+    insert into public.spool_event_records(key,value) values('reactions/new-work.json','{"counts":{"like":1},"reactionReceipt":"receipt-3"}');`);
+  for(const role of ['anon','authenticated']){
+    await db.exec('set role '+role);
+    await assert.rejects(db.query("select public.spool_event_reaction_history('older-work')"),/permission denied/);
+    await assert.rejects(db.query('select * from public.spool_event_reaction_days'),/permission denied/);
+    await db.exec('reset role');
+  }
+  await db.exec('set role service_role');
+  const getHistory=async id=>(await db.query('select public.spool_event_reaction_history($1) as history',[id])).rows[0].history;
+  for(const [id,opening,received,closing,adjustment] of [
+    ['older-work','14','2','17','1'],['other-work','7','0','7','0'],['new-work','0','1','1','0']
+  ]){
+    const history=await getHistory(id);
+    assert.deepEqual(history.rows,[{day:history.today,today:true,baseline:true,opening,received,closing,adjustment}]);
+  }
+  await db.exec('reset role');
+  await db.exec(`update public.spool_event_reaction_log set started_at=started_at-interval '2 days';
+    insert into public.spool_event_reaction_days(work_id,day,opening,received,closing)
+      values ('older-work',(statement_timestamp() at time zone 'Asia/Tokyo')::date-2,10,4,14)`);
+  const daily=await getHistory('older-work');
+  assert.deepEqual(daily.rows.map(row=>[row.opening,row.received,row.closing]),[
+    ['14','2','17'],['14','0','14'],['10','4','14']
+  ]);
   const stored=new Map();
   const bucket={
     async get(key){

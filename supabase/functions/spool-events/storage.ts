@@ -4,6 +4,11 @@ import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand, Delete
 } from 'npm:@aws-sdk/client-s3@3.958.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.108.2';
 
+const listProjections = {
+  workVisibility:'key,id:value->>id,visibility:value->>visibility,deleted:value->deleted,isDemo:value->isDemo,demoOriginal:value->demoOriginal',
+  reactionCounts:'key,counts:value->counts',
+} as const;
+
 export function eventStorage(url: string, serviceKey: string, region: string, accessKeyId: string, secretAccessKey: string) {
   const db = createClient(url, serviceKey, {auth:{persistSession:false,autoRefreshToken:false}});
   const records = () => db.from('spool_event_records');
@@ -45,9 +50,17 @@ export function eventStorage(url: string, serviceKey: string, region: string, ac
   }
   return {
     get:(key:string)=>read(key,false), head:(key:string)=>read(key,true),
-    async list({prefix,cursor,limit,includeValue=false}:{prefix:string,cursor?:string,limit:number,includeValue?:boolean}) {
+    async reactionHistory(workId:string) {
+      const {data,error}=await db.rpc('spool_event_reaction_history',{target_work:workId});
+      if(error)throw error;
+      return data;
+    },
+    async list({prefix,cursor,limit,includeValue=false,projection}:{
+      prefix:string,cursor?:string,limit:number,includeValue?:boolean,projection?:keyof typeof listProjections
+    }) {
       // All list operations in the event API enumerate metadata namespaces.
-      let query = records().select(includeValue ? 'key,value' : 'key').like('key',prefix+'%').order('key').limit(limit);
+      const fields = projection ? listProjections[projection] : includeValue ? 'key,value' : 'key';
+      let query = records().select(fields).like('key',prefix+'%').order('key').limit(limit);
       if (cursor) query=query.gt('key',cursor);
       const {data,error}=await query;
       if(error) throw error;

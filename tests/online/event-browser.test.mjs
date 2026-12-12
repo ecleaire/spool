@@ -18,9 +18,25 @@ const output=await mkdtemp(path.join(os.tmpdir(),'spool-event-browser-'));
 const token='mock.access.token', seen=[], documents=new Map();
 const bucket={
   get:async key=>documents.get(key),
-  async list({prefix,includeValue}){
+  async reactionHistory(){
+    return {startedOn:'2026-12-05',today:'2026-12-07',rows:[
+      {day:'2026-12-07',today:true,baseline:false,opening:'20',received:'2',closing:'22',adjustment:'0'},
+      {day:'2026-12-06',today:false,baseline:false,opening:'16',received:'4',closing:'20',adjustment:'0'},
+      {day:'2026-12-05',today:false,baseline:true,opening:'15',received:'1',closing:'16',adjustment:'0'}
+    ]};
+  },
+  async list({prefix,includeValue,projection}){
     const keys=[...documents.keys()].filter(key=>key.startsWith(prefix)).sort();
-    const objects=await Promise.all(keys.map(async key=>includeValue?{key,value:await documents.get(key).json()}:{key}));
+    const objects=await Promise.all(keys.map(async key=>{
+      if(!projection && !includeValue)return {key};
+      const value=await documents.get(key).json();
+      if(projection==='reactionCounts')return {key,counts:value.counts};
+      if(projection==='workVisibility'){
+        const {id,visibility,deleted,isDemo,demoOriginal}=value;
+        return {key,id,visibility,deleted,isDemo,demoOriginal};
+      }
+      return {key,value};
+    }));
     return {objects,truncated:false};
   },
   async put(key,value,options){
@@ -1041,6 +1057,27 @@ try{
   await page.setViewportSize(desktopSize);
   await manage.click();
   await page.locator('#admin-panel[open]').waitFor();
+  await page.locator('[data-admin-tab="reaction-history"]').click();
+  const reactionPanel=page.locator('#admin-reaction-history');
+  const historyRows=reactionPanel.locator('tbody tr');
+  const historyGraph=reactionPanel.locator('#reaction-history-plot li');
+  const historyStatus=reactionPanel.locator('#reaction-history-status');
+  await historyRows.first().waitFor();
+  assert.equal(await historyStatus.innerText(),'3日分を表示');
+  assert.equal(await historyGraph.count(),3);
+  assert.match(await historyRows.first().innerText(),/22（現在）/);
+  await reactionPanel.locator('#reaction-history-sort').selectOption('increase');
+  assert.match(await historyRows.first().innerText(),/2026-12-06/);
+  await reactionPanel.locator('#reaction-history-group').selectOption('week');
+  assert.equal(await historyRows.count(),2);
+  assert.match(await historyRows.first().innerText(),/2026-12-05 〜 2026-12-06/);
+  await reactionPanel.locator('#reaction-history-from').fill('2026-12-07');
+  await reactionPanel.locator('#reaction-history-from').dispatchEvent('change');
+  assert.equal(await historyRows.count(),1);
+  await reactionPanel.locator('#reaction-history-metric').selectOption('closing');
+  assert.match(await historyGraph.first().getAttribute('aria-label'),/22件/);
+  await reactionPanel.locator('#reaction-history-clear').click();
+  assert.equal(await historyRows.count(),2);
   for(const tab of ['access','content','reactions','trash','backups','history','works']){
     await page.locator('[data-admin-tab="'+tab+'"]').click();
     await page.locator('#admin-'+tab).waitFor();
@@ -1423,6 +1460,96 @@ try{
     await visitor.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
     await visitor.keyboard.press('Escape');
   }finally{releaseGuestSession();heldGuestSession=null;releaseGallery();heldGallery=null;releaseEventWorker();heldEventWorker=null;releaseReactionRead();heldReactionRead=null;}
+  const slowMediaVisitor=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const savedEventContent=documents.get('settings/content.json');
+  const savedEventOperations=documents.get('settings/operations.json');
+  const winningWork=await guestCard.getAttribute('data-work-id');
+  const awardId=await visitor.locator('.event-award-entry').first().getAttribute('data-award-id');
+  const testPoster=await readFile(new URL('../../online/event/release/assets/event-christmas-2026-720.webp',import.meta.url));
+  await bucket.put('posters/qa-slow-guest-poster',testPoster,{httpMetadata:{contentType:'image/webp'}});
+  await bucket.put('settings/content.json',JSON.stringify({...await savedEventContent?.json(),poster:'qa-slow-guest-poster',posterKey:null}));
+  await bucket.put('settings/operations.json',JSON.stringify({
+    open:true,startsAt:null,closesAt:null,limit:13,seconds:3,...await savedEventOperations?.json(),winners:{[awardId]:winningWork}
+  }));
+  let releaseSlowMedia;
+  heldEventWorker=new Promise(resolve=>{releaseSlowMedia=resolve});
+  try{
+    await slowMediaVisitor.goto(origin+'/spool/event/index.html#works',{waitUntil:'commit'});
+    const cover=slowMediaVisitor.locator('.work-card img').first();
+    await cover.waitFor();
+    assert.equal(await slowMediaVisitor.evaluate(()=>navigator.serviceWorker.controller===null),true);
+    assert.equal(await cover.getAttribute('src'),null);
+    assert.ok(await slowMediaVisitor.locator('#event-loading').isHidden());
+    const winner=slowMediaVisitor.getByRole('button',{name:'受賞作品：STL test',exact:true});
+    await winner.click();
+    assert.equal(await winner.getAttribute('aria-busy'),'true');
+    const waiting=slowMediaVisitor.locator('#work-open-wait');
+    assert.equal(await waiting.locator('[role=status]').innerText(),'作品を読み込んでいます…');
+    await waiting.getByRole('button',{name:'キャンセル'}).click();
+    assert.ok(await waiting.isHidden());
+    assert.equal(await winner.getAttribute('aria-busy'),null);
+    assert.ok(await winner.evaluate(button=>document.activeElement===button));
+    await winner.click();
+    await slowMediaVisitor.keyboard.press('Escape');
+    assert.ok(await waiting.isHidden());
+    assert.equal(await slowMediaVisitor.locator('#work-detail[open]').count(),0);
+    assert.ok(!(await slowMediaVisitor.locator('[data-event-banner]').getAttribute('src')).includes('/api/event/poster'));
+    releaseSlowMedia();
+    heldEventWorker=null;
+    await slowMediaVisitor.waitForFunction(()=>document.querySelector('.work-card img')?.naturalWidth>0);
+    await slowMediaVisitor.waitForFunction(()=>[...document.images].some(image=>
+      image.hasAttribute('data-event-banner') && image.src.includes('qa-slow-guest-poster') && image.naturalWidth>0));
+    assert.equal(await slowMediaVisitor.locator('#work-detail[open]').count(),0);
+    await winner.click();
+    await slowMediaVisitor.locator('#work-detail[open]').waitFor();
+  }finally{
+    releaseSlowMedia();
+    heldEventWorker=null;
+    await slowMediaVisitor.close();
+    for(const [key,record] of [['settings/content.json',savedEventContent],['settings/operations.json',savedEventOperations]]){
+      if(record)documents.set(key,record);
+      else documents.delete(key);
+    }
+    documents.delete('posters/qa-slow-guest-poster');
+  }
+  const pagedVisitor=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const pagedWorkKeys=[];
+  try{
+    for(let index=1;index<=15;index++){
+      const id='qa-guest-batch-'+index;
+      const key='works/'+id+'.json';
+      pagedWorkKeys.push(key);
+      await bucket.put(key,JSON.stringify({
+        id,title:'Guest batch '+index,author:'Fixture',comment:'Fixture',
+        createdAt:index,visibility:'public',photoSlots:[],assets:[]
+      }));
+    }
+    await pagedVisitor.goto(origin+'/spool/event/index.html#works');
+    const more=pagedVisitor.getByRole('button',{name:/さらに表示/});
+    const cards=pagedVisitor.locator('.work-card');
+    const oldest=pagedVisitor.locator('[data-work-id="qa-guest-batch-1"]');
+    const search=pagedVisitor.locator('#work-search');
+    await more.waitFor();
+    assert.equal(await cards.count(),12);
+    assert.equal(await oldest.count(),0);
+    await search.fill('Guest batch 1');
+    await oldest.waitFor();
+    assert.ok(await more.isHidden());
+    await search.clear();
+    await more.waitFor();
+    assert.equal(await cards.count(),12);
+    await more.click();
+    assert.ok(await cards.count()>12);
+    assert.ok(await cards.nth(12).evaluate(card=>document.activeElement===card));
+    while(await more.isVisible())await more.click();
+    await oldest.waitFor();
+    await pagedVisitor.locator('#sort-direction').click();
+    assert.equal(await cards.count(),12);
+    assert.equal(await cards.first().getAttribute('data-work-id'),'qa-guest-batch-1');
+  }finally{
+    await pagedVisitor.close();
+    for(const key of pagedWorkKeys)documents.delete(key);
+  }
   await visitor.locator('.work-reactions').first().waitFor();
   assert.ok(await guestCard.evaluate(card=>document.activeElement===card),
     'The focused work must survive reaction-based reordering');

@@ -97,6 +97,21 @@ const smallModel=Object.assign(new Blob(['abc'],{type:'application/octet-stream'
 bookingUi.context.FileReader=class{readAsDataURL(blob){blob.arrayBuffer().then(bytes=>{this.result='data:application/octet-stream;base64,'+Buffer.from(bytes).toString('base64');this.onload()})}};
 await bookingForm.onsubmit({target:bookingForm,preventDefault(){}});assert.equal(bookingUi.run('reservations[0].deadline'),'');assert.equal(bookingUi.run('reservations[0].className'),'');assert.equal(bookingUi.run('reservations[0].printMinutes'),135);assert.equal(bookingUi.run('reservations[0].attachments[0].data'),'data:application/octet-stream;base64,YWJj');assert.equal(bookingUi.get('#bookingUrgent').textContent,0);
 const modelData=JSON.parse(bookingUi.run('serializeData()'));const modelRestored=boot({embedded:modelData});assert.equal(modelRestored.run('reservations[0].attachments[0].name'),'model.stl');assert.ok(modelRestored.get('#bookingCards').innerHTML.includes('model.stl'));assert.equal(modelRestored.run('validBookings(reservations)'),true);console.log('Passed: weekday defaults, unknown deadlines, blank class, stock-only visual colors, combined duration, file staging and embedded-file JSON restore.');
+const stockAware=boot({cached:[['spool-inventory-v1',JSON.stringify([
+ {...initialItem,remaining:100},
+ {...initialItem,id:'another-white',remaining:30},
+ {...initialItem,id:'empty-blue',colorName:'青',color:'#1122DD',remaining:0}
+])]]});
+assert.equal(stockAware.run("bookingColors(null)[0][1].find(color=>color.color==='#FFFFFF').remaining"),130);
+stockAware.run('openBooking()');
+assert.ok(stockAware.get('#bookingColorChoices').innerHTML.includes('在庫切れ'));
+assert.equal(stockAware.run("chooseRandomBookingColor().color"),'#FFFFFF');
+assert.match(stockAware.run(`
+ bookingStockWarning({filamentUsage:{filaments:[{type:'PLA',color:'#FFFFFF',grams:80}],
+  plates:[{attachmentId:'f',filaments:[{type:'PLA',color:'#FFFFFF',grams:80}]}],
+  fileQuantities:[{kind:'attachment',id:'f',quantity:2}]}})
+`),/推定 160 g \/ 残り 130 g/);
+assert.equal(stockAware.run(`bookingStockWarning({printStatus:'印刷済み',filamentUsage:{filaments:[{type:'PLA',color:'#1122DD',grams:10}]}})`),'');
 
 // Duration shortcuts keep the same persisted minute schema and respect limits.
 const ergonomic=boot({cached:[['spool-inventory-v1',JSON.stringify([initialItem])]]});

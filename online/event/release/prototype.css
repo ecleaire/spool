@@ -1111,3 +1111,33 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 #entry-field-issues button { color: inherit; font: inherit; background: transparent; border: 0; padding: .35em 0; text-align: start; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
 
 .prototype #detail-reactions .reaction-status:not(:empty) { display: block; grid-column: 1 / -1; }
+
+#work-open-wait:not([hidden]) {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:8px 16px;
+  width:max-content;
+  padding:10px 16px;
+}
+#work-open-cancel { min-height:44px; }
+#work-list-more:not([hidden]) {
+  display:block;
+  min-height:44px;
+  margin:20px auto 0;
+}
+.reaction-history-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)); gap:12px; align-items:end; }
+.reaction-history-controls label, .reaction-history-chart label { display:grid; gap:6px; }
+.reaction-history-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.reaction-history-chart { margin:16px 0; padding:14px; border:1px solid #becdb8; border-radius:10px; }
+.reaction-history-chart label { max-width:240px; }
+#reaction-history-plot { display:flex; gap:8px; height:180px; overflow:auto; margin:14px 0 0; padding:0 0 3px; list-style:none; }
+#reaction-history-plot li { display:grid; grid-template-rows:minmax(0,1fr) auto; flex:1 0 42px; text-align:center; }
+#reaction-history-plot li span { display:block; align-self:end; height:var(--height); min-height:2px; margin:0 7px; border-radius:5px 5px 0 0; background:#327758; }
+#reaction-history-plot li small { font-variant-numeric:tabular-nums; }
+.reaction-history-table { overflow-x:auto; }
+.reaction-history-table table { width:100%; min-width:540px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.reaction-history-table caption { text-align:left; margin-bottom:8px; }
+.reaction-history-table th, .reaction-history-table td { padding:10px; border-bottom:1px solid #d6e0d2; text-align:right; white-space:nowrap; }
+.reaction-history-table th:first-child { text-align:left; }

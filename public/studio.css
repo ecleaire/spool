@@ -1899,3 +1899,11 @@ body.simple-workspace #bookingView[data-booking-view=list] .booking-work-meta .b
 .model-color-options > button { width:100%; text-align:start; font:inherit; color:inherit; background:white; border:0; border-radius:0; }
 .model-color-options > button:is(:hover,:focus-visible,[aria-pressed="true"]) { background:#e5efdf; }
 .model-color-inherit { width:22px; flex:none; text-align:center; }
+
+.booking-review-stock-warning {
+  padding: 12px 14px;
+  border-inline-start: 4px solid #ab6025;
+  background: #fff2df;
+  color: #663715;
+  border-radius: 6px;
+}

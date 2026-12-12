@@ -140,8 +140,14 @@ async function start(){
       }
     }).catch(()=>{/* The gallery handles startup and request errors. */});
   }
-  const [,{startGallery},initialReads]=await Promise.all([workerReady,gallery,reads]);
-  await startGallery(initialReads,invite);
+  const [{startGallery},initialReads]=await Promise.all([gallery,reads]);
+  if(!directGuestToken || privateVisit){
+    await workerReady;
+    await startGallery(initialReads,invite);
+    return;
+  }
+  // A guest's public metadata can render while the first-visit media worker installs.
+  await startGallery(initialReads,null,workerReady);
 }
 start().catch(async error=>{
   await parsed;

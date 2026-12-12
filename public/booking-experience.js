@@ -195,10 +195,45 @@ function refreshBookingReviewStatus(booking){
  if(button)button.onclick=()=>openBookingStatus(button);
  if(focused)(button||$('#bookingReviewDone')).focus({preventScroll:true});
 }
+function bookingStockWarning(booking){
+ if(bookingStatus(booking)==='印刷済み')return '';
+ const usage=booking.filamentUsage;
+ if(!usage)return '';
+ let needs=usage.filaments||[];
+ const plates=usage.plates||[];
+ const counts=new Map((usage.fileQuantities||[]).filter(row=>row.kind==='attachment').map(row=>[row.id,row.quantity]));
+ if(needs.length && counts.size && plates.length && plates.every(plate=>plate.filaments?.length)){
+  needs=plates.flatMap(plate=>plate.filaments.map(row=>({
+   ...row,grams:row.grams===null?null:row.grams*(counts.get(plate.attachmentId)||1)
+  })));
+ }
+ if(!needs.length && usage.grams>0 && booking.colorPreference!=='none' && booking.requestedFilaments?.length===1){
+  needs=[{...booking.requestedFilaments[0],grams:usage.grams}];
+ }
+ const byColor=new Map();
+ for(const row of needs){
+  if(!(row.grams>0)||!/^#[0-9a-f]{6}$/i.test(row.color))continue;
+  const color=row.color.toUpperCase(),type=(row.type||'').trim().toUpperCase(),key=type+' '+color;
+  const shortage=byColor.get(key)||{color,type,grams:0};
+  shortage.grams+=row.grams;
+  byColor.set(key,shortage);
+ }
+ const stock=items.filter(item=>!isPlanned(item)&&item.remaining>0);
+ const shortages=[];
+ const amount=value=>value.toLocaleString(undefined,{maximumFractionDigits:3});
+ for(const {color,type,grams} of byColor.values()){
+  const matches=stock.filter(item=>item.color.toUpperCase()===color&&(!type||item.material.trim().toUpperCase()===type));
+  const available=matches.reduce((total,item)=>total+item.remaining,0);
+  if(available+0.0005>=grams)continue;
+  const name=matches[0]?.colorName||items.find(item=>item.color.toUpperCase()===color)?.colorName||color;
+  shortages.push([type,name].filter(Boolean).join(' ')+'（推定 '+amount(grams)+' g / 残り '+amount(available)+' g）');
+ }
+ return shortages.length?'<p class="booking-review-stock-warning"><strong>フィラメントの残量を確認</strong><br>'+shortages.map(esc).join('<br>')+'</p>':'';
+}
 function openBookingReview(id){
  const booking=reservations.find(x=>x.id===id);if(!booking)return;const dialog=$('#bookingReviewDialog'),files=[...(booking.attachments||[]).map(x=>({kind:'attachment',id:x.id,name:x.name})),...(booking.files||[]).filter(validBookingFile).map(value=>({kind:'reference',id:value,name:bookingModelReferenceName(value)}))];
  $('#bookingReviewTitle').textContent='印刷前の確認';$('#bookingReviewScope').textContent=bookingSharingLabel(booking);
- $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd id="bookingReviewStatus"></dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(bookingColorSummary(booking.desiredColor,booking.color,booking.requestedFilaments))+'</dd></div></dl>'+(booking.filamentUsage?.memo?'<h3>メモ</h3><p class="booking-review-memo">'+esc(booking.filamentUsage.memo)+'</p>':'')+'<details id="bookingReviewColors" hidden><summary>色別の印刷状況</summary><div class="booking-color-progress-rows"></div><p role="status"></p><button type="button" hidden>保存を再試行</button></details>'+bookingFilamentUsageMarkup(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span>'+bookingColorSwatches(color)+esc(bookingColorSummary(color.desiredColor,color.color,color.requestedFilaments))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
+ $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd id="bookingReviewStatus"></dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(bookingColorSummary(booking.desiredColor,booking.color,booking.requestedFilaments))+'</dd></div></dl>'+(booking.filamentUsage?.memo?'<h3>メモ</h3><p class="booking-review-memo">'+esc(booking.filamentUsage.memo)+'</p>':'')+'<details id="bookingReviewColors" hidden><summary>色別の印刷状況</summary><div class="booking-color-progress-rows"></div><p role="status"></p><button type="button" hidden>保存を再試行</button></details>'+bookingFilamentUsageMarkup(booking)+bookingStockWarning(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span>'+bookingColorSwatches(color)+esc(bookingColorSummary(color.desiredColor,color.color,color.requestedFilaments))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
  dialog.dataset.bookingId=id;refreshBookingReviewStatus(booking);
  bindModelFileActions();const edit=$('#bookingReviewEdit');const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
 }

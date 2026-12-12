@@ -6,7 +6,10 @@ const records=new Map();
 const bucket={
  async get(key){return records.get(key)},
  async delete(key){records.delete(key)},
- async list({prefix}){return {objects:[...records.keys()].filter(key=>key.startsWith(prefix)).sort().map(key=>({key})),truncated:false}},
+ async list({prefix,includeValue}){
+   const keys=[...records.keys()].filter(key=>key.startsWith(prefix)).sort();
+   return {objects:await Promise.all(keys.map(async key=>includeValue?{key,value:await records.get(key).json()}:{key})),truncated:false};
+ },
  async put(key,value,{onlyIf,httpMetadata}={}){
    const old=records.get(key);
    if(onlyIf?.etagMatches && onlyIf.etagMatches!==old?.etag || onlyIf?.etagDoesNotMatch && old)return null;
@@ -116,6 +119,38 @@ assert.ok(pages>2);
 assert.equal(individualReads,0);
 bucket.get=originalGet;
 bucket.list=originalList;
+await bucket.put('works/removed.json',JSON.stringify({id:'removed',deleted:true}));
+for(const id of ['entry','hidden','removed','missing','demo-tree']){
+ await bucket.put('reactions/'+id+'.json',JSON.stringify({counts:{like:4},actors:{}}));
+}
+bucket.get=key=>{
+ if(key.startsWith('works/') || key.startsWith('reactions/'))throw new Error('Guest counts should use the bulk query');
+ return originalGet(key);
+};
+const requestedProjections=[];
+bucket.list=async options=>{
+ const {prefix,projection}=options;
+ if(!projection)return originalList(options);
+ requestedProjections.push(projection);
+ const {objects,truncated}=await originalList({prefix,includeValue:true});
+ return {truncated,objects:objects.map(({key,value})=>{
+   if(projection==='reactionCounts')return {key,counts:value.counts};
+   const {id,visibility,deleted,isDemo,demoOriginal}=value;
+   return {key,id,visibility,deleted,isDemo,demoOriginal};
+ })};
+};
+const guestCounts=await release.fetch(new Request('https://site.test/api/reactions',{headers:{Authorization:'Bearer token'}}),
+ {BUCKET:bucket,SPOOL_EVENT_ENV:'production',EVENT_IDENTITY:{fetch:async()=>Response.json({allowed:true,id:'guest',guest:true})}});
+assert.equal(guestCounts.status,200);
+assert.deepEqual(await guestCounts.json(),{counts:{entry:{like:4}}});
+assert.deepEqual(requestedProjections.sort(),['reactionCounts','workVisibility']);
+bucket.get=originalGet;
+bucket.list=originalList;
+for(const id of ['entry','hidden','removed','missing','demo-tree'])await bucket.delete('reactions/'+id+'.json');
+bucket.reactionHistory=async id=>({workId:id,rows:[]});
+assert.equal((await request('/admin/reaction-history/entry','GET',undefined,false)).status,403);
+assert.equal((await request('/admin/reaction-history/no-such-work')).status,404);
+assert.deepEqual(await (await request('/admin/reaction-history/entry')).json(),{workId:'entry',rows:[]});
 const rules=(await session()).operations;
 assert.equal((await request('/admin/operations','PUT',{...rules,winners:{award:'entry'}})).status,200);
 for(let batch=1;batch<=2;batch++){
