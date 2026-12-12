@@ -47,6 +47,17 @@ try{
   await db.exec(`update public.spool_event_reaction_log set started_at=started_at-interval '2 days';
     insert into public.spool_event_reaction_days(work_id,day,opening,received,closing)
       values ('older-work',(statement_timestamp() at time zone 'Asia/Tokyo')::date-2,10,4,14)`);
+  const overviewSql=await readFile(new URL('../../supabase/event-reaction-overview.sql',import.meta.url),'utf8');
+  await db.exec(overviewSql);
+  await db.exec(overviewSql);
+  await db.exec('set role authenticated');
+  await assert.rejects(db.query('select public.spool_event_reaction_overview()'),/permission denied/);
+  await db.exec('reset role; set role service_role;');
+  const {overview}=(await db.query('select public.spool_event_reaction_overview() as overview')).rows[0];
+  assert.equal(overview.points.length,4);
+  assert.deepEqual(overview.points.filter(point=>point.workId==='older-work').map(point=>[point.opening,point.received,point.closing]),
+    [['10','4','14'],['14','2','17']]);
+  await db.exec('reset role');
   const daily=await getHistory('older-work');
   assert.deepEqual(daily.rows.map(row=>[row.opening,row.received,row.closing]),[
     ['14','2','17'],['14','0','14'],['10','4','14']

@@ -50,8 +50,10 @@ export function eventStorage(url: string, serviceKey: string, region: string, ac
   }
   return {
     get:(key:string)=>read(key,false), head:(key:string)=>read(key,true),
-    async reactionHistory(workId:string) {
-      const {data,error}=await db.rpc('spool_event_reaction_history',{target_work:workId});
+    async reactionHistory(workId?:string) {
+      const {data,error}=workId
+        ? await db.rpc('spool_event_reaction_history',{target_work:workId})
+        : await db.rpc('spool_event_reaction_overview');
       if(error)throw error;
       return data;
     },

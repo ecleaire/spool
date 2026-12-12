@@ -18,7 +18,16 @@ const output=await mkdtemp(path.join(os.tmpdir(),'spool-event-browser-'));
 const token='mock.access.token', seen=[], documents=new Map();
 const bucket={
   get:async key=>documents.get(key),
-  async reactionHistory(){
+  async reactionHistory(workId){
+    if(!workId){
+      const choices=await Promise.all([...documents.entries()].filter(([key])=>key.startsWith('works/')).map(([,record])=>record.json()));
+      const [first,second]=choices.filter(work=>work.title && !work.deleted && !work.isDemo);
+      return {startedOn:'2026-12-05',today:'2026-12-07',points:[
+        {workId:first.id,day:'2026-12-05',opening:'15',received:'1',closing:'16'},
+        {workId:first.id,day:'2026-12-07',opening:'16',received:'3',closing:'19'},
+        {workId:second.id,day:'2026-12-06',opening:'0',received:'5',closing:'5'}
+      ]};
+    }
     return {startedOn:'2026-12-05',today:'2026-12-07',rows:[
       {day:'2026-12-07',today:true,baseline:false,opening:'20',received:'2',closing:'22',adjustment:'0'},
       {day:'2026-12-06',today:false,baseline:false,opening:'16',received:'4',closing:'20',adjustment:'0'},
@@ -1059,13 +1068,33 @@ try{
   await page.locator('#admin-panel[open]').waitFor();
   await page.locator('[data-admin-tab="reaction-history"]').click();
   const reactionPanel=page.locator('#admin-reaction-history');
-  const historyRows=reactionPanel.locator('tbody tr');
+  const workHistoryRows=reactionPanel.locator('#reaction-history-work-table tbody tr');
+  await workHistoryRows.first().waitFor();
+  assert.ok(await workHistoryRows.count()>1);
+  assert.ok(await reactionPanel.locator('#reaction-history-canvas').isVisible());
+  assert.equal(await reactionPanel.locator('#reaction-history-received').innerText(),'+9 件');
+  assert.equal(await reactionPanel.locator('#reaction-history-closing').innerText(),'24 件');
+  await reactionPanel.locator('#reaction-history-mode').selectOption('total');
+  assert.ok(await reactionPanel.locator('#reaction-history-plot').isVisible());
+  await reactionPanel.locator('#reaction-history-from').fill('2026-12-06');
+  await reactionPanel.locator('#reaction-history-from').dispatchEvent('change');
+  assert.equal(await reactionPanel.locator('#reaction-history-received').innerText(),'+8 件');
+  await workHistoryRows.first().getByRole('button').click();
+  assert.equal(await reactionPanel.locator('#reaction-history-from').inputValue(),'2026-12-06');
+  await reactionPanel.locator('#reaction-history-clear').click();
+  const historyRows=reactionPanel.locator('#reaction-history-table tbody tr');
   const historyGraph=reactionPanel.locator('#reaction-history-plot li');
   const historyStatus=reactionPanel.locator('#reaction-history-status');
   await historyRows.first().waitFor();
   assert.equal(await historyStatus.innerText(),'3日分を表示');
   assert.equal(await historyGraph.count(),3);
   assert.match(await historyRows.first().innerText(),/22（現在）/);
+  assert.equal(await reactionPanel.locator('#reaction-history-opening').innerText(),'15 件');
+  assert.equal(await reactionPanel.locator('#reaction-history-received').innerText(),'+7 件');
+  assert.equal(await reactionPanel.locator('#reaction-history-closing').innerText(),'22 件');
+  await reactionPanel.getByRole('button',{name:'直近7日'}).click();
+  assert.equal(await reactionPanel.locator('#reaction-history-from').inputValue(),'2026-12-05');
+  assert.equal(await reactionPanel.locator('#reaction-history-to').inputValue(),'2026-12-07');
   await reactionPanel.locator('#reaction-history-sort').selectOption('increase');
   assert.match(await historyRows.first().innerText(),/2026-12-06/);
   await reactionPanel.locator('#reaction-history-group').selectOption('week');
@@ -1076,6 +1105,9 @@ try{
   assert.equal(await historyRows.count(),1);
   await reactionPanel.locator('#reaction-history-metric').selectOption('closing');
   assert.match(await historyGraph.first().getAttribute('aria-label'),/22件/);
+  assert.equal(await historyGraph.first().locator('strong').innerText(),'22');
+  assert.equal(await reactionPanel.locator('#reaction-history-opening').innerText(),'20 件');
+  assert.equal(await reactionPanel.locator('#reaction-history-received').innerText(),'+2 件');
   await reactionPanel.locator('#reaction-history-clear').click();
   assert.equal(await historyRows.count(),2);
   for(const tab of ['access','content','reactions','trash','backups','history','works']){

@@ -147,7 +147,9 @@ assert.deepEqual(requestedProjections.sort(),['reactionCounts','workVisibility']
 bucket.get=originalGet;
 bucket.list=originalList;
 for(const id of ['entry','hidden','removed','missing','demo-tree'])await bucket.delete('reactions/'+id+'.json');
-bucket.reactionHistory=async id=>({workId:id,rows:[]});
+bucket.reactionHistory=async id=>id?{workId:id,rows:[]}:{points:[]};
+assert.equal((await request('/admin/reaction-overview','GET',undefined,false)).status,403);
+assert.deepEqual(await (await request('/admin/reaction-overview')).json(),{points:[]});
 assert.equal((await request('/admin/reaction-history/entry','GET',undefined,false)).status,403);
 assert.equal((await request('/admin/reaction-history/no-such-work')).status,404);
 assert.deepEqual(await (await request('/admin/reaction-history/entry')).json(),{workId:'entry',rows:[]});

@@ -73,15 +73,36 @@
   <label>開始日<input type="date" id="reaction-history-from"></label>
   <label>終了日<input type="date" id="reaction-history-to"></label>
   <label>表の並べ替え<select id="reaction-history-sort"><option value="recent">新しい日から</option><option value="oldest">古い日から</option><option value="increase">増加数が多い順</option></select></label>
-  <div class="reaction-history-actions"><button class="secondary" type="button" id="reaction-history-clear">全期間</button><button class="secondary" type="button" id="reaction-history-refresh">更新</button></div>
+  <div class="reaction-history-actions">
+   <button class="secondary" type="button" id="reaction-history-clear">全期間</button>
+   <button class="secondary" type="button" data-reaction-period="7">直近7日</button>
+   <button class="secondary" type="button" data-reaction-period="30">直近30日</button>
+   <button class="secondary" type="button" id="reaction-history-refresh">更新</button>
+  </div>
  </div>
  <p id="reaction-history-scope" class="autosave-note"></p><p id="reaction-history-status" role="status"></p>
+ <section id="reaction-history-summary" aria-labelledby="reaction-history-period" hidden>
+  <h3 id="reaction-history-period"></h3>
+  <dl>
+   <div><dt id="reaction-history-opening-label">開始時点</dt><dd id="reaction-history-opening"></dd></div>
+   <div><dt>期間の増加数</dt><dd id="reaction-history-received"></dd></div>
+   <div><dt id="reaction-history-closing-label">終了時点</dt><dd id="reaction-history-closing"></dd></div>
+  </dl>
+  <p id="reaction-history-adjustment" class="autosave-note" hidden></p>
+ </section>
  <div class="reaction-history-chart" hidden>
   <label>グラフ<select id="reaction-history-metric"><option value="received">増加数</option><option value="closing">終了・現在の累計</option></select></label>
-  <ol id="reaction-history-plot" aria-label="時系列のリアクショングラフ"></ol>
+  <label>全作品のグラフ<select id="reaction-history-mode"><option value="works">作品ごとの推移を重ねる</option><option value="total">全作品の合計</option></select></label>
+  <div id="reaction-history-comparison" hidden>
+   <canvas id="reaction-history-canvas" role="img" aria-label="作品ごとの推移を重ねた折れ線グラフ"></canvas>
+   <ul id="reaction-history-legend" aria-label="グラフの作品と色"></ul>
+  </div>
+  <ol id="reaction-history-plot" tabindex="0" aria-label="時系列のリアクショングラフ"></ol>
  </div>
- <div class="reaction-history-table">
-  <table hidden><caption>作品のリアクション記録（日本時間）</caption>
+ <div class="reaction-history-table" role="region" aria-label="期間別のリアクション集計表" tabindex="0">
+  <table id="reaction-history-work-table" hidden><caption>選んだ期間の作品別内訳</caption>
+  <thead><tr><th scope="col">作品</th><th scope="col">開始時点</th><th scope="col">増加数</th><th scope="col">終了・現在</th></tr></thead><tbody></tbody></table>
+  <table id="reaction-history-table" hidden><caption>期間別のリアクション記録（日本時間）</caption>
   <thead><tr><th scope="col">日付・期間</th><th scope="col">開始時点</th><th scope="col">増加数</th><th scope="col">終了・現在</th><th scope="col">調整</th></tr></thead><tbody></tbody></table>
  </div>
 </section><section id="admin-reactions" hidden><form id="reaction-settings-form"><div class="reaction-editor-body"><p class="autosave-note">変更は約1秒後に自動保存されます。</p><details class="admin-fold"><summary>リアクション設定の説明</summary><p>表示名・アイコン・表示順を変更できます。名前を変更してもリアクション数は引き継がれます。「表示する」をオフにすると、数を残したまま非表示にできます。削除した種類を作り直しても、以前の数は引き継がれません。</p></details><div id="reaction-settings-rows"></div><button type="button" class="secondary" id="reaction-settings-add">種類を追加</button><p id="reaction-settings-error" role="alert"></p></div></form></section><section id="admin-trash" hidden><details class="admin-fold"><summary>復元について</summary><p>削除した作品はここから非公開で復元できます。</p></details><div id="admin-trash-list"></div></section><section id="admin-backups" hidden><details class="admin-fold"><summary>バックアップについて</summary><p>イベント内容・作品情報・リアクションをサーバーに保存します。画像・モデルは元のファイルを保持し、復元時に使用します。「全データをダウンロード」または「ファイル込みでダウンロード」では、画像・モデルを含むバックアップ（.tar）を保存できます。記録のみのJSONも、元の画像・モデルがこのサイトに残っていれば復元できます。</p></details><button type="button" class="primary" id="backup-create">現在の内容をバックアップ</button><div class="portable-tools"><button type="button" class="secondary" id="portable-export">全データをダウンロード</button><label>ファイルから復元（.tar・.json）<input type="file" id="portable-file" accept=".tar,.json,application/json,application/x-tar"></label></div><p id="portable-progress" role="status"></p><div id="admin-backup-list"></div></section><section id="admin-history" hidden><details class="admin-fold"><summary>変更履歴について</summary><p>管理操作や投稿の変更を、新しい順に100件ずつ表示します。</p></details><div id="admin-audit-list"></div></section><p id="admin-error" role="alert"></p></div></div><div id="reaction-settings-footer" class="dialog-footer" hidden><p class="edit-state" data-edit-state-for="reaction-settings-form" role="status">変更なし</p><button id="reaction-undo" type="button" class="secondary" disabled>元に戻す</button><button id="reaction-retry" type="button" class="secondary" hidden>再試行</button><button id="reaction-reload" type="button" class="secondary" hidden>最新の設定を読み込む</button></div><div id="event-content-footer" class="dialog-footer" hidden><p class="edit-state" data-edit-state-for="event-content-form" role="status">変更なし</p><button id="event-content-save" type="submit" class="primary" form="event-content-form">変更内容をプレビュー</button></div></dialog><aside id="live-editor" aria-labelledby="live-editor-title" hidden><div class="live-editor-heading"><div><h2 id="live-editor-title">ページを編集</h2><p id="live-editor-status" role="status">未保存の変更は公開されません</p></div><button type="button" class="icon-button" id="live-editor-close" aria-label="編集を終了">×</button></div><div id="live-editor-body"></div><div class="live-editor-footer"><p id="live-editor-feedback" class="edit-state" data-edit-state-for="event-content-form" role="status"></p><button type="button" class="secondary" id="live-editor-toggle">編集に戻る</button><button type="button" class="secondary" id="live-editor-cancel">取り消して終了</button><button type="submit" class="primary" form="event-content-form" id="live-editor-save">保存して反映</button></div></aside><div id="work-open-wait" class="prototype-toast" hidden><span id="work-open-status" role="status"></span><button type="button" id="work-open-cancel" class="secondary">キャンセル</button></div><div id="toast" class="prototype-toast" role="status" hidden></div></body></html>

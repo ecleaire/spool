@@ -40,11 +40,13 @@ if(n==="/api/admin/reaction-history" && e.method==="GET"){
   return P({works:choices});
 }
 const reactionHistoryRoute=n.match(/^\/api\/admin\/reaction-history\/([\w-]{1,90})$/);
-if(reactionHistoryRoute && e.method==="GET"){
+if((reactionHistoryRoute || n==="/api/admin/reaction-overview") && e.method==="GET"){
   $(c);
-  const workId=reactionHistoryRoute[1];
-  const {value:work}=await I(r,"works/"+workId+".json",null);
-  if(!work && !(c.allowDemos && Pe.has(workId)))g(404,"作品が見つかりません。");
+  const workId=reactionHistoryRoute?.[1];
+  if(workId){
+    const {value:work}=await I(r,"works/"+workId+".json",null);
+    if(!work && !(c.allowDemos && Pe.has(workId)))g(404,"作品が見つかりません。");
+  }
   try{return P(await r.reactionHistory(workId))}
   catch(error){
     if(error?.code==="PGRST202" || error?.code==="42883")g(503,"リアクション履歴のDB更新が必要です。");
