@@ -40,6 +40,10 @@ try{
   else if(url.pathname.endsWith('/auth/v1/logout'))data={};
   else if(url.pathname.endsWith('/rpc/rename_spool_library')){sharedName=req.postDataJSON().library_name;data=null;}
   else if(url.pathname.endsWith('/rpc/create_shared_library')){if(missingCreate){await route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST202',message:'Missing function'})});return;}sharedCreated=true;data=sharedLib;}
+  else if(url.pathname.endsWith('/rpc/get_shared_delta')){
+    // Simulate an existing installation before the optional incremental RPC is installed.
+    await route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST202',message:'Missing function'})});return;
+  }
   else if(url.pathname.endsWith('/rpc/get_shared_filaments'))data=sharedRows;
   else if(url.pathname.endsWith('/rpc/library_is_shared'))data=false;
   else if(url.pathname.endsWith('/rpc/get_my_library_permissions'))data=rolePermissions(memberRole);

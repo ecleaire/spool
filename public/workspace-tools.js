@@ -76,3 +76,190 @@
  $('#attachmentOrganizer').onclick=()=>{if(!canOrganize())return;$('#attachmentQuery').value='';$('#attachmentType').value='all';$('#attachmentSort').value='name';renderFiles();$('#attachmentOrganizerDialog').showModal()};for(const id of ['attachmentQuery','attachmentType','attachmentSort'])$('#'+id).addEventListener('input',renderFiles);
  window.spoolRefreshAttachmentOrganizer();mode(bookingDisplayPreference,false);
 })();
+
+
+(()=>{
+ const scope=()=>{const c=window.spoolBookingContext?.();return c?JSON.stringify([c.account,c.library]):window.spoolBookingContext?null:'offline'};
+ const key=name=>'spool-tools-v1:'+scope()+':'+name;
+ function read(name,fallback){
+   try{return scope()?JSON.parse((name==='stockDraft'?sessionStorage:localStorage).getItem(key(name))||'null')??fallback:fallback}catch{return fallback}
+ }
+ function write(name,value){
+   try{if(scope())(name==='stockDraft'?sessionStorage:localStorage).setItem(key(name),JSON.stringify(value))}catch{toast('端末に設定を保存できませんでした')}
+ }
+ const positions=new Map();
+ window.spoolRememberPosition=show=>{
+   if(show===bookingsShowing)return;
+   const here=scope();
+   positions.set(here+bookingsShowing,window.scrollY);
+   window.requestAnimationFrame?.(()=>{if(here===scope()&&show===bookingsShowing)window.scrollTo(0,positions.get(here+show)||0)});
+ };
+ const form=$('#form'),restore=document.createElement('button');
+ restore.type='button';restore.textContent='前回の入力を復元';restore.hidden=true;
+ $('#form .dialog-head').after(restore);
+ let draftScope;
+ window.offerStockDraft=()=>{
+   draftScope=scope();
+   const draft=read('stockDraft',null);
+   restore.hidden=!!editId||!draft?.values||Date.now()-draft.time>7*86400000;
+   restore.onclick=()=>{
+     if(editId||draftScope!==scope()||!draft?.values)return;
+     $('#manualFilamentEntry').click();
+     for(const name of fields)if(typeof draft.values[name]==='string')form.elements.namedItem(name).value=draft.values[name];
+     photo='';imageJob++;$('#photo').value='';$('#colorHex').value=form.elements.namedItem('color').value;
+     updateVariantField();updatePreview();refreshTagEditors();renderColorPresets();
+     restore.hidden=true;toast('入力を復元しました。画像は選び直してください。');
+   };
+ };
+ const fields=['brand','material','variant','name','colorName','color','capacity','remaining','diameter','location','tags','note','inventoryStatus'];
+ form.addEventListener('input',()=>{
+   if(editId||!$('#editor').open||scope()!==draftScope)return;
+   const values=Object.fromEntries(fields.map(name=>[name,form.elements.namedItem(name)?.value]));
+   write('stockDraft',{values,time:Date.now()});
+ });
+ window.clearStockDraft=()=>{if(!editId&&scope()===draftScope)write('stockDraft',null)};
+
+ function panel(title,anchor,render){
+   const box=document.createElement('details'),body=document.createElement('div'),head=document.createElement('summary');
+   box.className='planning-panel';head.textContent=title;box.append(head,body);anchor.before(box);
+   const refresh=()=>{if(box.open)render(body);else body.textContent=''};
+   box.ontoggle=refresh;return refresh;
+ }
+ const grams=n=>Number(n.toFixed(3)).toLocaleString('ja-JP')+' g';
+ const stockPanel=panel('商品別在庫・予約後の残量・消費履歴',$('.inventory .section-top'),body=>{
+   const groups=new Map(),stock=items.filter(i=>!isPlanned(i));
+   const norm=s=>String(s||'').normalize('NFKC').trim().toUpperCase();
+   for(const i of stock){
+     const id=JSON.stringify([i.brand,i.name,i.material,i.variant,i.colorName,i.color,i.diameter,i.capacity].map(norm));
+     if(!groups.has(id))groups.set(id,{item:i,count:0,left:0,demand:0});
+     const group=groups.get(id);group.count++;group.left+=i.remaining;
+   }
+   const list=[...groups.values()],history=new Map();
+   const unresolved=[];
+   const warn=(b,message)=>unresolved.push({b,message});
+   for(const b of reservations){
+     const record=b.filamentConsumption;
+     if(record?.status==='active'){
+       const day=Number.isFinite(Date.parse(record.recordedAt))?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date(record.recordedAt)):'日付不明';
+       history.set(day,(history.get(day)||0)+record.entries.reduce((sum,e)=>sum+e.grams,0));
+       continue;
+     }
+     if(bookingStatus(b)==='印刷済み')continue;
+     const needs=bookingStockNeeds(b);
+     if(!needs?.length){warn(b,'使用量または色が未指定');continue}
+     for(const row of needs){
+       if(row.grams===0)continue;
+       if(!(row.grams>0)||!row.color){warn(b,row.color?'使用量が未指定':'色が未指定');continue}
+       const matches=list.filter(g=>norm(g.item.color)===norm(row.color)&&(!row.type||norm(g.item.material)===norm(row.type)));
+       if(matches.length===1)matches[0].demand+=row.grams;
+       else warn(b,[row.type,row.color,grams(row.grams),matches.length?matches.length+'商品が該当':'一致する在庫なし'].filter(Boolean).join(' ・ '));
+     }
+   }
+   const max=Math.max(1,...history.values());
+   const short=list.filter(g=>g.demand>g.left+0.0005).length;
+   body.innerHTML='<p><strong>不足 '+short+' 商品</strong>　未集計 '+unresolved.length+' 件　｜　未完了の予約を反映した目安です。</p>'+
+     (unresolved.length?'<details><summary>未集計の予約を確認</summary>'+unresolved.map(({b,message},index)=>
+       '<div class="plan-row"><strong>'+esc(b.title)+'</strong><span>'+esc(message)+'</span><button type="button" data-check-usage="'+index+'">予約を確認</button></div>').join('')+'</details>':'')+
+    list.sort((a,b)=>(a.left-a.demand)-(b.left-b.demand)).map(({item:i,count,left,demand})=>
+     '<div class="plan-row"><strong>'+esc([i.brand,i.name,i.colorName,i.diameter+' mm',grams(i.capacity)].filter(Boolean).join(' / '))+' × '+count+'</strong><span>残量 '+grams(left)+'　予約 '+grams(demand)+'</span>'+
+     (demand>left+0.0005?'<b style="color:#952708">不足 '+grams(demand-left):'<b>使用可能 '+grams(left-demand))+'</b></div>').join('')+
+     '<h3>印刷での消費量（日別）</h3>'+([...history].sort().reverse().map(([day,n])=>'<div class="plan-row">'+esc(day)+'<meter max="'+max+'" value="'+n+'"></meter>'+grams(n)+'</div>').join('')||'記録はありません');
+   for(const button of body.querySelectorAll('[data-check-usage]')){
+     button.onclick=()=>openBookingReview(unresolved[Number(button.dataset.checkUsage)].b.id);
+   }
+ });
+ let schedule={};
+ const orderPanel=panel('印刷順と完了予定',$('#bookingView .workspace-tools-bar'),body=>{
+   const saved=read('order',[]),ids=Array.isArray(saved)?saved:[],rank=new Map(ids.map((id,i)=>[id,i]));
+   const queue=reservations.filter(b=>['印刷予定','印刷途中'].includes(bookingStatus(b))).sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
+   const context=scope(),current=queue.map(b=>b.id);
+   if(schedule.context!==context)schedule={context,start:'',gap:0,undo:[]};
+   if(schedule.last!==JSON.stringify(current))schedule.undo=[];
+   let source;
+   body.innerHTML='<div class="plan-controls"><label>開始日時（日本時間）<input type="datetime-local" step="60" data-plan-start></label><button type="button" data-plan-now>今から</button><label>印刷の間隔（分）<input type="number" min="0" max="1440" step="1" data-plan-gap></label></div><p>この端末での試算です。1台で順に印刷し、印刷途中の作品も全時間で計算します。</p><div class="plan-controls" data-plan-actions></div><p role="status"></p>';
+   const start=body.querySelector('[data-plan-start]'),gap=body.querySelector('[data-plan-gap]');
+   const actions=body.querySelector('[data-plan-actions]'),summary=body.querySelector('[role=status]');
+   start.value=schedule.start;
+   gap.value=schedule.gap;
+   const now=body.querySelector('[data-plan-now]');
+   now.onclick=()=>{start.value='';updateTimes()};
+   start.oninput=gap.oninput=updateTimes;
+   function applyOrder(){
+     const next=queue.map(b=>b.id);
+     if(context!==scope()||JSON.stringify(current)===JSON.stringify(next))return;
+     schedule.undo.push(current);
+     if(schedule.undo.length>20)schedule.undo.shift();
+     schedule.last=JSON.stringify(next);
+     write('order',next);orderPanel();
+   }
+   const undo=document.createElement('button');
+   undo.type='button';undo.textContent='並べ替えを戻す';undo.disabled=!schedule.undo.length;
+   undo.onclick=()=>{
+     if(context!==scope()||!schedule.undo.length)return;
+     const previous=schedule.undo.pop();
+     schedule.last=JSON.stringify(previous);write('order',previous);orderPanel();
+   };
+   const byDeadline=document.createElement('button');
+   byDeadline.type='button';byDeadline.textContent='期限が近い順に並べる';
+   byDeadline.hidden=queue.length<2;
+   byDeadline.onclick=()=>{
+     queue.sort((a,b)=>Number(bookingStatus(b)==='印刷途中')-Number(bookingStatus(a)==='印刷途中')||
+       (a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
+     applyOrder();
+   };
+   actions.append(byDeadline,undo);
+   const dayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'});
+   function move(i,j){
+     if(i===undefined||j<0||j>=queue.length||i===j)return;
+     queue.splice(j,0,queue.splice(i,1)[0]);applyOrder();
+   }
+   const slots=[];
+   const clock=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tokyo'});
+   function updateTimes(){
+     const valid=start.validity.valid&&gap.validity.valid;
+     let time=start.value?Date.parse(start.value+'+09:00'):Date.now();
+     if(!valid||!Number.isFinite(time)){
+       summary.textContent='開始日時と印刷の間隔（0〜1440分の整数）を確認してください。';
+       for(const slot of slots)slot.info.textContent='計算待ち';
+       return;
+     }
+     schedule.start=start.value;schedule.gap=Number(gap.value);
+     now.setAttribute('aria-pressed',String(!start.value));
+     let lateCount=0;
+     for(const {b,info,seconds,index} of slots){
+       if(time!==null&&index)time+=schedule.gap*60000;
+       const begin=time;
+       time=begin!==null&&seconds?begin+seconds*1000:null;
+       info.textContent=time!==null?clock.format(begin)+' → '+clock.format(time)+' 完了予定':'前の予約の時間が未確定';
+       if(!seconds)info.textContent='印刷時間が未入力';
+       if(b.deadline){
+         const late=time!==null&&dayFormat.format(time)>b.deadline;
+         if(late)lateCount++;
+         const due=document.createElement('b');
+         due.textContent=(late?'期限超過の見込み ・ ':'期限 ')+displayDate(b.deadline);
+         due.style.display='block';
+         if(late)due.style.color='#952708';
+         info.append(due);
+       }
+     }
+     summary.textContent=!slots.length?'印刷待ちの予約はありません':slots.length+' 件　'+(time===null?'全体の完了時刻は未確定':'最終完了 '+clock.format(time))+(lateCount?'　期限超過の見込み '+lateCount+' 件':'');
+   }
+   queue.forEach((b,i)=>{
+     const row=document.createElement('div'),seconds=bookingPrintTime(b).seconds;
+     row.className='plan-row';row.draggable=true;
+     row.innerHTML='<strong>⠿ '+(i+1)+'　'+esc(b.title)+'　'+esc(exactPrintDuration(seconds))+'</strong><span></span><div><button type="button" aria-label="前へ">↑</button> <button type="button" aria-label="後へ">↓</button></div>';
+     slots.push({b,info:row.querySelector('span'),seconds,index:i});
+     const [up,down]=row.querySelectorAll('button');
+     up.disabled=!i;down.disabled=i===queue.length-1;
+     up.onclick=()=>move(i,i-1);down.onclick=()=>move(i,i+1);
+     row.ondragstart=e=>{source=i;e.dataTransfer.setData('text/plain',String(i))};
+     row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();move(source,i)};row.ondragend=()=>source=undefined;
+     body.append(row);
+   });
+   updateTimes();
+ });
+ const update=window.spoolFilteredBookings;
+ window.spoolFilteredBookings=shown=>{update?.(shown);orderPanel();stockPanel()};
+ const original=render;
+ render=function(){original();stockPanel()};
+})();

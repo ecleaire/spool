@@ -195,10 +195,10 @@ function refreshBookingReviewStatus(booking){
  if(button)button.onclick=()=>openBookingStatus(button);
  if(focused)(button||$('#bookingReviewDone')).focus({preventScroll:true});
 }
-function bookingStockWarning(booking){
- if(bookingStatus(booking)==='印刷済み')return '';
+function bookingStockNeeds(booking){
+ if(bookingStatus(booking)==='印刷済み')return [];
  const usage=booking.filamentUsage;
- if(!usage)return '';
+ if(!usage)return [];
  let needs=usage.filaments||[];
  const plates=usage.plates||[];
  const counts=new Map((usage.fileQuantities||[]).filter(row=>row.kind==='attachment').map(row=>[row.id,row.quantity]));
@@ -210,6 +210,11 @@ function bookingStockWarning(booking){
  if(!needs.length && usage.grams>0 && booking.colorPreference!=='none' && booking.requestedFilaments?.length===1){
   needs=[{...booking.requestedFilaments[0],grams:usage.grams}];
  }
+ return needs;
+}
+function bookingStockWarning(booking){
+ const needs=bookingStockNeeds(booking);
+ if(!needs.length)return '';
  const byColor=new Map();
  for(const row of needs){
   if(!(row.grams>0)||!/^#[0-9a-f]{6}$/i.test(row.color))continue;
@@ -235,7 +240,39 @@ function openBookingReview(id){
  $('#bookingReviewTitle').textContent='印刷前の確認';$('#bookingReviewScope').textContent=bookingSharingLabel(booking);
  $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd id="bookingReviewStatus"></dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(bookingColorSummary(booking.desiredColor,booking.color,booking.requestedFilaments))+'</dd></div></dl>'+(booking.filamentUsage?.memo?'<h3>メモ</h3><p class="booking-review-memo">'+esc(booking.filamentUsage.memo)+'</p>':'')+'<details id="bookingReviewColors" hidden><summary>色別の印刷状況</summary><div class="booking-color-progress-rows"></div><p role="status"></p><button type="button" hidden>保存を再試行</button></details>'+bookingFilamentUsageMarkup(booking)+bookingStockWarning(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span>'+bookingColorSwatches(color)+esc(bookingColorSummary(color.desiredColor,color.color,color.requestedFilaments))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
  dialog.dataset.bookingId=id;refreshBookingReviewStatus(booking);
- bindModelFileActions();const edit=$('#bookingReviewEdit');const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
+ bindModelFileActions();const edit=$('#bookingReviewEdit');
+ let copy=$('#duplicateBooking');
+ if(!copy){
+   copy=document.createElement('button');copy.type='button';copy.id='duplicateBooking';
+   copy.textContent='予約を複製';edit.before(copy);
+ }
+ copy.hidden=!!window.spoolCan&&!window.spoolCan('bookings_create');
+ copy.onclick=()=>{
+   const b=reservations.find(x=>x.id===id);
+   if(!b||copy.hidden)return;
+   dialog.close();openBooking();
+   if(!$('#bookingDialog').open||bookingEditId)return;
+   const f=$('#bookingForm').elements;
+   for(const [name,value] of Object.entries({title:b.title.slice(0,95).replace(/[\uD800-\uDBFF]$/,'')+'（コピー）',creator:b.creator,quality:b.quality||'standard',
+     bookingMemo:b.filamentUsage?.memo,tags:bookingTags(b).join(', '),printDuration:b.printMinutes?Math.floor(b.printMinutes/60)+':'+String(b.printMinutes%60).padStart(2,'0'):''})){
+     f.namedItem(name).value=value||'';
+   }
+   $('#bookingColor').value=JSON.stringify({name:b.desiredColor,color:b.color,preference:b.colorPreference||'specified',translucent:!!b.colorTranslucent,filaments:b.requestedFilaments||[]});
+   const usage=b.filamentUsage;
+   const repeated=usage?.fileQuantities?.some(row=>row.quantity>1);
+   if(usage&&!repeated&&!usage.missingPrintData){
+     const {grams,millimeters,filaments}=usage;
+     setBookingFilamentUsage({grams,millimeters,filaments});
+   }
+   if(repeated){
+     const seconds=bookingPrintTime(b).seconds;
+     f.namedItem('printDuration').value=seconds&&seconds<=3600000?formatPrintDuration(Math.ceil(seconds/60)):'';
+   }
+   renderBookingColors(b);refreshTagEditors();
+   f.namedItem('printDuration').dispatchEvent(new Event('input',{bubbles:true}));
+   toast(repeated||usage?.missingPrintData?'複製しました。使用量と印刷時間を確認してください。':'基本情報を複製しました。期限・添付・共有先は新しく設定してください。');
+ };
+ const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
 }
 const bookingReviewDialog=$('#bookingReviewDialog');
 if('closedBy' in bookingReviewDialog){

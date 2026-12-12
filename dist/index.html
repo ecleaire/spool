@@ -173,6 +173,21 @@ body{background:var(--bg);color:var(--ink);font-size:max(var(--spool-type-floor,
 
 .booking-memo{display:block;margin-bottom:1rem}.booking-memo textarea{display:block;width:100%;box-sizing:border-box;resize:vertical}.booking-review-memo{white-space:pre-wrap;overflow-wrap:anywhere}
 
+
+.planning-panel{margin:12px 0;border:1px solid #b7cbbb;border-radius:13px;background:white;color:#153c30;padding:0 18px;min-width:0}
+.planning-panel summary{font-weight:700;font-size:17px;cursor:pointer;padding:16px 0}
+.planning-panel>div{max-height:52vh;overflow:auto;padding-bottom:14px}
+.plan-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px;padding:12px 4px;border-top:1px solid #dae5dc;overflow-wrap:anywhere}
+.plan-controls{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.plan-controls label{display:grid;gap:5px;max-width:100%;min-width:0}
+.plan-controls input,.plan-controls button{min-width:0;max-width:100%;min-height:44px;font-size:16px}
+.plan-controls button[aria-pressed=true]{background:#174b39;color:white}
+.plan-controls~p[role=status]{font-weight:700;line-height:1.7}
+.plan-row[draggable]{cursor:grab}
+.plan-row meter{width:min(32vw,360px);height:24px}
+.plan-row button{min-width:44px;min-height:44px}
+@media(max-width:760px){.plan-row{grid-template-columns:1fr auto;gap:8px}.plan-row strong{grid-column:1/-1}}
+
 </style><style>
 /* SPOOL 2 — one visual system for the offline and shared workspaces. */
 body.simple-workspace{--bg:#f4f3ef;--line:#dedfd8;--ink:#203b34;--muted:#66746d;--green:#174e40;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","Yu Gothic UI",Meiryo,sans-serif;font-size:max(var(--spool-type-floor,16px),14px);-webkit-font-smoothing:antialiased}
@@ -2345,7 +2360,7 @@ function render(){const owned=items.filter(x=>!isPlanned(x)),active=owned.filter
  $('#items').innerHTML=tab==='planned'?renderSection('planned','購入予定')+renderSection('wish','購入希望'):shown.length?shown.map(renderItem).join(''):(tab==='all'&&!active.length&&owned.length?'<div class="empty-state">残量のあるフィラメントはありません。<br><br>使い切ったフィラメントは「使い切り」タブで確認できます。</div>':tab==='all'&&!owned.length&&items.some(isPlanned)?'<div class="empty-state">在庫のフィラメントはまだありません。<br><br>購入予定・購入希望は「購入予定・希望」タブで確認できます。</div>':'<div class="empty-state">該当するフィラメントがありません。<br><br>絞り込み条件を変えるか、新しいフィラメントを追加してください。</div>');$('#shown').textContent=`${tab==='planned'?items.filter(isPlanned).length:tab==='all'?active.length:tab==='low'?low.length:owned.filter(x=>x.remaining===0).length} スプール中 ${shown.length} 件を表示`;$$('[data-detail],[data-photo-detail]').forEach(b=>b.onclick=()=>openFilamentDetails(b.dataset.detail||b.dataset.photoDetail));$$('[data-stop-sharing]').forEach(b=>b.onclick=()=>window.spoolStopSharing?.(b.dataset.stopSharing));$$('[data-edit]').forEach(b=>b.onclick=()=>openEditor(b.dataset.edit));$$('[data-use]').forEach(b=>b.onclick=()=>openUsage(b.dataset.use));$$('[data-select]').forEach(b=>b.onchange=()=>{b.checked?selected.add(b.dataset.select):selected.delete(b.dataset.select);updateSelection()});updateSelection();bindReorderControls();if(typeof renderActiveInventoryFilters==='function')renderActiveInventoryFilters();if(typeof refreshSearchPanel==='function')refreshSearchPanel();window.spoolRefreshPermissions?.();}
 function setTab(t){tab=t;$$('[data-tab]').forEach(b=>b.classList.toggle('selected',b.dataset.tab===t));$$('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===t));render()}
 $$('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));$$('[data-nav]').forEach(b=>b.onclick=()=>setTab(b.dataset.nav));['#search','#brand','#material','#variantFilter','#locationFilter','#tagFilter','#sort'].forEach(id=>$(id).addEventListener(id==='#search'?'input':'change',render));$('#listView').onclick=()=>changeView('list');$('#gridView').onclick=()=>changeView('grid');$('#splitView').onclick=()=>changeView('split');$('#simpleView').onclick=()=>changeView('simple');$('#resetInventoryFilters').onclick=()=>{for(const id of ['#brand','#material','#variantFilter','#locationFilter','#tagFilter'])$(id).value='';render()};function changeView(v){view=v;if(v==='simple')reorderMode=false;for(const [id,mode] of [['#listView','list'],['#gridView','grid'],['#splitView','split'],['#simpleView','simple']]){$(id).classList.toggle('selected',v===mode);$(id).setAttribute('aria-pressed',String(v===mode))}render()}
-function openEditor(id){if(id&&window.spoolConfirmFilamentChange&&!window.spoolConfirmFilamentChange(items.find(x=>x.id===id)))return;const shared=items.find(x=>x.id===id)?._sharedSource;if(shared&&items.find(x=>x.id===id)?.inventoryStatus==='planned'){window.spoolEditSharedPlan?.(id);return;}if(window.spoolCan&&!(id?(window.spoolCan(filamentPermission(items.find(x=>x.id===id),'edit'))||window.spoolCan('inventory_delete')):['inventory_create','purchase_create','wishlist_create'].some(key=>window.spoolCan(key)))){toast('フィラメントを編集する権限がありません。');return;}editId=id||null;$('#form').reset();$('#elegooLibrary').open=false;$('#formError').textContent='';$('#photo').value='';$('#imageStatus').textContent='';const item=items.find(x=>x.id===id);if(item)for(const [key,value]of Object.entries(item)){const field=$('#form').elements.namedItem(key);if(field)field.value=key==='colorName'?displayColorName(value):value}$('#form').elements.namedItem('inventoryStatus').value=item?.purchaseIntent==='wish'&&isPlanned(item)?'wish':item?.inventoryStatus||(['owned','planned','wish'].find(status=>!window.spoolCan||window.spoolCan(filamentPermission({inventoryStatus:status==='wish'?'planned':status,purchaseIntent:status==='wish'?'wish':'planned'},'create')))||'owned');$('#form').elements.namedItem('tags').value=(item?.tags||[]).join(', ');$('#form').elements.namedItem('variant').value=item?variantOf(item):'';updateVariantField();photo=item?filamentProductImage(item,false):'';$('#dialogTitle').textContent=item?'フィラメントを編集':'フィラメントを追加';$('#delete').hidden=!item;$('#copiesField').hidden=!!item;$('#form').elements.namedItem('copies').disabled=!!item;updatePreview();$('#colorHex').value=$('#form').elements.namedItem('color').value.toUpperCase();$('#colorHex').setCustomValidity('');renderColorPresets();$('#editor').showModal()}
+function openEditor(id){if(id&&window.spoolConfirmFilamentChange&&!window.spoolConfirmFilamentChange(items.find(x=>x.id===id)))return;const shared=items.find(x=>x.id===id)?._sharedSource;if(shared&&items.find(x=>x.id===id)?.inventoryStatus==='planned'){window.spoolEditSharedPlan?.(id);return;}if(window.spoolCan&&!(id?(window.spoolCan(filamentPermission(items.find(x=>x.id===id),'edit'))||window.spoolCan('inventory_delete')):['inventory_create','purchase_create','wishlist_create'].some(key=>window.spoolCan(key)))){toast('フィラメントを編集する権限がありません。');return;}editId=id||null;$('#form').reset();$('#elegooLibrary').open=false;$('#formError').textContent='';$('#photo').value='';$('#imageStatus').textContent='';const item=items.find(x=>x.id===id);if(item)for(const [key,value]of Object.entries(item)){const field=$('#form').elements.namedItem(key);if(field)field.value=key==='colorName'?displayColorName(value):value}$('#form').elements.namedItem('inventoryStatus').value=item?.purchaseIntent==='wish'&&isPlanned(item)?'wish':item?.inventoryStatus||(['owned','planned','wish'].find(status=>!window.spoolCan||window.spoolCan(filamentPermission({inventoryStatus:status==='wish'?'planned':status,purchaseIntent:status==='wish'?'wish':'planned'},'create')))||'owned');$('#form').elements.namedItem('tags').value=(item?.tags||[]).join(', ');$('#form').elements.namedItem('variant').value=item?variantOf(item):'';updateVariantField();photo=item?filamentProductImage(item,false):'';$('#dialogTitle').textContent=item?'フィラメントを編集':'フィラメントを追加';$('#delete').hidden=!item;$('#copiesField').hidden=!!item;$('#form').elements.namedItem('copies').disabled=!!item;updatePreview();$('#colorHex').value=$('#form').elements.namedItem('color').value.toUpperCase();$('#colorHex').setCustomValidity('');renderColorPresets();$('#editor').showModal();window.offerStockDraft?.();}
 function updatePreview(){$('#imagePreview').src=photo||spool($('#form').elements.namedItem('color').value)}$('#form').elements.namedItem('color').oninput=()=>{$('#colorHex').value=$('#form').elements.namedItem('color').value.toUpperCase();$('#colorHex').setCustomValidity('');updatePreview();renderColorPresets()};$('#clearPhoto').onclick=()=>{imageJob++;photo='';$('#photo').value='';updatePreview();$('#imageStatus').textContent='画像を解除しました。「保存する」で反映されます。'};$('#add').onclick=()=>openEditor();$('#closeEditor').onclick=$('#cancel').onclick=()=>$('#editor').close();
 let imageJob=0;
 async function attachImage(file){const job=++imageJob;if(file.size>5*1024*1024){toast('5MB以下の画像を選んでください');return}try{const bitmap=await createImageBitmap(file);const canvas=document.createElement('canvas');const ratio=Math.min(1,700/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();if(job!==imageJob||!$('#editor').open)return;photo=canvas.toDataURL('image/jpeg',.83);updatePreview();$('#imageStatus').textContent='画像を取り込みました。「保存する」で登録してください。';toast('画像を取り込みました')}catch{toast('画像を読み込めませんでした。画像ファイルを選択してください')}}
@@ -2353,7 +2368,7 @@ $('#photo').onchange=e=>{const file=e.target.files[0];if(file)attachImage(file)}
 $('#editor').addEventListener('paste',e=>{const entry=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!entry)return;const file=entry.getAsFile();if(file){e.preventDefault();attachImage(file)}});
 const drop=$('#imageDrop');drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drag-over')});drop.addEventListener('dragleave',()=>drop.classList.remove('drag-over'));drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drag-over');const file=[...e.dataTransfer.files].find(f=>f.type.startsWith('image/'));if(file)attachImage(file);else toast('画像ファイルをドロップしてください')});
 $('#editor').addEventListener('close',()=>{imageJob++});
-$('#form').onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));Object.assign(data,formStockItem(data.inventoryStatus));try{data.tags=parseTags(data.tags)}catch(error){$('#formError').textContent=error.message;return;}data.remaining=Number(data.remaining);data.capacity=Number(data.capacity);data.id=editId||crypto.randomUUID();const previous=items.find(x=>x.id===editId);if(previous?.createdBy)data.createdBy=previous.createdBy;else if(!previous&&window.spoolCurrentUserId?.())data.createdBy=window.spoolCurrentUserId();if(previous?.manualOrder!==undefined)data.manualOrder=previous.manualOrder;data.image=photo;const hex=normalizeHex(data.colorHex);if(!hex){$('#formError').textContent='カラーコードは16進数3桁または6桁で入力してください。';return}data.color=hex;delete data.colorHex;data.name=data.name.trim();data.brand=data.brand.trim();data.colorName=data.colorName.trim();data.variant=data.material==='PLA'?data.variant.trim():'';for(const key of ['amazonUrl','shopUrl']){const value=data[key].trim();if(value&&!safeUrl(value)){$('#formError').textContent='販売ページは https:// または http:// で始まるURLを入力してください。';return}data[key]=safeUrl(value)}if(!valid(data)){$('#formError').textContent='名前・ブランド・カラーを入力し、残量を初期重量以下にしてください。';return}if(previous?._sharedSource){const button=e.submitter;try{if(button)button.disabled=true;if(await window.spoolSaveSharedFilament?.(previous.id,data))$('#editor').close();}finally{if(button)button.disabled=false;}return;}const copies=Number(data.copies||1);delete data.copies;if(!Number.isInteger(copies)||copies<1||copies>100){$('#formError').textContent='追加本数は1〜100本で指定してください。';return}const next=editId?items.map(x=>x.id===editId?{...x,...data}:x):[...makeCopies([data],copies,false),...items];if(save(next)){$('#editor').close();if(!editId&&e.submitter?.id==='saveAndContinue'){openEditor();fillFilamentTemplate(data);$('#productAutofillStatus').textContent='登録しました。次の色・残量・本数を変更して保存できます。';$('#presetDetails').open=(paletteFor(colorContext()).official.length+paletteFor(colorContext()).custom.length)>1;resetEditorScroll();toast('登録しました。続けて入力できます')}else toast('フィラメントを保存しました')}};
+$('#form').onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));Object.assign(data,formStockItem(data.inventoryStatus));try{data.tags=parseTags(data.tags)}catch(error){$('#formError').textContent=error.message;return;}data.remaining=Number(data.remaining);data.capacity=Number(data.capacity);data.id=editId||crypto.randomUUID();const previous=items.find(x=>x.id===editId);if(previous?.createdBy)data.createdBy=previous.createdBy;else if(!previous&&window.spoolCurrentUserId?.())data.createdBy=window.spoolCurrentUserId();if(previous?.manualOrder!==undefined)data.manualOrder=previous.manualOrder;data.image=photo;const hex=normalizeHex(data.colorHex);if(!hex){$('#formError').textContent='カラーコードは16進数3桁または6桁で入力してください。';return}data.color=hex;delete data.colorHex;data.name=data.name.trim();data.brand=data.brand.trim();data.colorName=data.colorName.trim();data.variant=data.material==='PLA'?data.variant.trim():'';for(const key of ['amazonUrl','shopUrl']){const value=data[key].trim();if(value&&!safeUrl(value)){$('#formError').textContent='販売ページは https:// または http:// で始まるURLを入力してください。';return}data[key]=safeUrl(value)}if(!valid(data)){$('#formError').textContent='名前・ブランド・カラーを入力し、残量を初期重量以下にしてください。';return}if(previous?._sharedSource){const button=e.submitter;try{if(button)button.disabled=true;if(await window.spoolSaveSharedFilament?.(previous.id,data))$('#editor').close();}finally{if(button)button.disabled=false;}return;}const copies=Number(data.copies||1);delete data.copies;if(!Number.isInteger(copies)||copies<1||copies>100){$('#formError').textContent='追加本数は1〜100本で指定してください。';return}const next=editId?items.map(x=>x.id===editId?{...x,...data}:x):[...makeCopies([data],copies,false),...items];if(save(next)){window.clearStockDraft?.();$('#editor').close();if(!editId&&e.submitter?.id==='saveAndContinue'){openEditor();fillFilamentTemplate(data);$('#productAutofillStatus').textContent='登録しました。次の色・残量・本数を変更して保存できます。';$('#presetDetails').open=(paletteFor(colorContext()).official.length+paletteFor(colorContext()).custom.length)>1;resetEditorScroll();toast('登録しました。続けて入力できます')}else toast('フィラメントを保存しました')}};
 function commitInventoryTrash(nextItems,nextDeleted){
  if(window.spoolAuthorizeChange&&(!window.spoolAuthorizeChange('items',nextItems)||!window.spoolAuthorizeChange('deleted',nextDeleted)))return false;
  const previous=deleted;try{storage.setItem(TRASH_KEY,JSON.stringify(nextDeleted));deleted=nextDeleted;if(save(nextItems)){updateSelection();return true;}deleted=previous;storage.setItem(TRASH_KEY,JSON.stringify(previous));return false;}catch{deleted=previous;try{storage.setItem(TRASH_KEY,JSON.stringify(previous))}catch{}toast('復元用データを保存できません。JSONで退避してから再試行してください。');return false;}
@@ -2899,6 +2914,7 @@ function renderBookings(){fillFacetFilter('#bookingTagFilter',reservations.flatM
   $$('[data-edit-booking]').forEach(button=>button.onclick=()=>openBooking(button.dataset.editBooking));if(typeof refreshSearchPanel==='function')refreshSearchPanel();window.spoolRefreshPermissions?.();window.spoolBookingExperienceRendered?.();window.spoolBookingPrintProgressRendered?.();window.spoolBookingDownloadsRendered?.();window.spoolConsumptionRendered?.();
 }
 function showBookingView(show){
+  window.spoolRememberPosition?.(show);
   bookingsShowing=show;$('#bookingView').hidden=!show;
   for(const selector of ['.stats','.inventory','.footnote'])$(selector).hidden=show;
   $('#add').hidden=show;$('#openLibrary').hidden=show;$('#addBooking').hidden=!show;
@@ -3878,10 +3894,10 @@ function refreshBookingReviewStatus(booking){
  if(button)button.onclick=()=>openBookingStatus(button);
  if(focused)(button||$('#bookingReviewDone')).focus({preventScroll:true});
 }
-function bookingStockWarning(booking){
- if(bookingStatus(booking)==='印刷済み')return '';
+function bookingStockNeeds(booking){
+ if(bookingStatus(booking)==='印刷済み')return [];
  const usage=booking.filamentUsage;
- if(!usage)return '';
+ if(!usage)return [];
  let needs=usage.filaments||[];
  const plates=usage.plates||[];
  const counts=new Map((usage.fileQuantities||[]).filter(row=>row.kind==='attachment').map(row=>[row.id,row.quantity]));
@@ -3893,6 +3909,11 @@ function bookingStockWarning(booking){
  if(!needs.length && usage.grams>0 && booking.colorPreference!=='none' && booking.requestedFilaments?.length===1){
   needs=[{...booking.requestedFilaments[0],grams:usage.grams}];
  }
+ return needs;
+}
+function bookingStockWarning(booking){
+ const needs=bookingStockNeeds(booking);
+ if(!needs.length)return '';
  const byColor=new Map();
  for(const row of needs){
   if(!(row.grams>0)||!/^#[0-9a-f]{6}$/i.test(row.color))continue;
@@ -3918,7 +3939,39 @@ function openBookingReview(id){
  $('#bookingReviewTitle').textContent='印刷前の確認';$('#bookingReviewScope').textContent=bookingSharingLabel(booking);
  $('#bookingReviewBody').innerHTML='<h3 class="booking-review-work">'+esc(booking.title)+'</h3><dl class="booking-review-facts"><div><dt>期限</dt><dd>'+esc(booking.deadline?displayDate(booking.deadline):'未定')+'</dd></div><div><dt>印刷時間</dt><dd>'+esc(bookingTotalTimeMarkup(booking))+'</dd></div><div><dt>仕上がり</dt><dd>'+esc(bookingQualityLabel(booking.quality))+'</dd></div><div><dt>印刷情報</dt><dd id="bookingReviewStatus"></dd></div><div><dt>製作者</dt><dd>'+esc(booking.creator||'未記入')+'</dd></div><div><dt>予約全体の希望色</dt><dd>'+bookingColorSwatches(booking)+' '+esc(bookingColorSummary(booking.desiredColor,booking.color,booking.requestedFilaments))+'</dd></div></dl>'+(booking.filamentUsage?.memo?'<h3>メモ</h3><p class="booking-review-memo">'+esc(booking.filamentUsage.memo)+'</p>':'')+'<details id="bookingReviewColors" hidden><summary>色別の印刷状況</summary><div class="booking-color-progress-rows"></div><p role="status"></p><button type="button" hidden>保存を再試行</button></details>'+bookingFilamentUsageMarkup(booking)+bookingStockWarning(booking)+'<h3>モデルと希望色</h3>'+(files.length?compactBookingFileList(files.map(file=>{const override=(booking.modelColors||[]).find(x=>x.kind===file.kind&&x.id===file.id),color=override||booking;return '<div class="booking-review-model"><strong>'+esc(file.name)+'</strong><span>'+bookingColorSwatches(color)+esc(bookingColorSummary(color.desiredColor,color.color,color.requestedFilaments))+(override?'':'（共通）')+'</span></div>'}),'モデルと希望色'):'<p>関連モデルは未登録です。</p>')+'<h3>関連ファイル・メモ</h3>'+bookingFileMarkup(booking,false);
  dialog.dataset.bookingId=id;refreshBookingReviewStatus(booking);
- bindModelFileActions();const edit=$('#bookingReviewEdit');const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
+ bindModelFileActions();const edit=$('#bookingReviewEdit');
+ let copy=$('#duplicateBooking');
+ if(!copy){
+   copy=document.createElement('button');copy.type='button';copy.id='duplicateBooking';
+   copy.textContent='予約を複製';edit.before(copy);
+ }
+ copy.hidden=!!window.spoolCan&&!window.spoolCan('bookings_create');
+ copy.onclick=()=>{
+   const b=reservations.find(x=>x.id===id);
+   if(!b||copy.hidden)return;
+   dialog.close();openBooking();
+   if(!$('#bookingDialog').open||bookingEditId)return;
+   const f=$('#bookingForm').elements;
+   for(const [name,value] of Object.entries({title:b.title.slice(0,95).replace(/[\uD800-\uDBFF]$/,'')+'（コピー）',creator:b.creator,quality:b.quality||'standard',
+     bookingMemo:b.filamentUsage?.memo,tags:bookingTags(b).join(', '),printDuration:b.printMinutes?Math.floor(b.printMinutes/60)+':'+String(b.printMinutes%60).padStart(2,'0'):''})){
+     f.namedItem(name).value=value||'';
+   }
+   $('#bookingColor').value=JSON.stringify({name:b.desiredColor,color:b.color,preference:b.colorPreference||'specified',translucent:!!b.colorTranslucent,filaments:b.requestedFilaments||[]});
+   const usage=b.filamentUsage;
+   const repeated=usage?.fileQuantities?.some(row=>row.quantity>1);
+   if(usage&&!repeated&&!usage.missingPrintData){
+     const {grams,millimeters,filaments}=usage;
+     setBookingFilamentUsage({grams,millimeters,filaments});
+   }
+   if(repeated){
+     const seconds=bookingPrintTime(b).seconds;
+     f.namedItem('printDuration').value=seconds&&seconds<=3600000?formatPrintDuration(Math.ceil(seconds/60)):'';
+   }
+   renderBookingColors(b);refreshTagEditors();
+   f.namedItem('printDuration').dispatchEvent(new Event('input',{bubbles:true}));
+   toast(repeated||usage?.missingPrintData?'複製しました。使用量と印刷時間を確認してください。':'基本情報を複製しました。期限・添付・共有先は新しく設定してください。');
+ };
+ const mayEdit=!window.spoolCan||window.spoolCan('bookings_edit'),mayManage=mayEdit||['bookings_create','bookings_delete','files_delete'].some(key=>window.spoolCan?.(key));edit.hidden=!mayManage;edit.textContent=mayEdit?'予約を編集':'予約・添付を管理';edit.onclick=()=>{dialog.close();openBooking(id)};dialog.showModal();
 }
 const bookingReviewDialog=$('#bookingReviewDialog');
 if('closedBy' in bookingReviewDialog){
@@ -4077,7 +4130,11 @@ function consumptionAssertContext(job){if(job!==consumptionJob||job.key!==consum
 async function openPrintConsumption(id,notice=''){const contextKey=consumptionContextKey();try{await window.spoolPreparePrintConsumption?.();if(contextKey!==consumptionContextKey())throw Error('表示先が変わりました。');}catch(error){toast(error.message);return;}const b=reservations.find(x=>x.id===id);if(!b)return;if(window.spoolCan&&!window.spoolCan('bookings_edit')){toast('予約を編集する権限がありません。');return;}const sequence=++consumptionSequence,job={id,key:consumptionContextKey(),busy:false,request:b.filamentConsumption?.status==='active'?b.filamentConsumption.id:crypto.randomUUID(),sources:[],allocations:[],allocationDrafts:new Map(),baseline:structuredClone(currentOfflineState()),context:window.spoolBookingContext?.(),guard:window.spoolBookingDownloadContext?.()};consumptionJob=job;
  $('#consumptionTitle').textContent=b.filamentConsumption?.status==='active'?'フィラメント使用記録':'印刷完了とフィラメント使用量';$('#consumptionWork').textContent=b.title;$('#consumptionSaveNotice').textContent=(notice?notice+'\n':'')+bookingSharingLabel(b)+'。使用記録はこの予約と同じ範囲で表示します。';$('#consumptionInputs').inert=true;$('#consumptionError').textContent='';$('#consumptionReadStatus').textContent='';$('#consumptionPreview').textContent='';$('#consumptionSources').replaceChildren();$('#consumptionAllocations').replaceChildren();$('#consumptionConfirm').hidden=false;$('#consumptionConfirm').disabled=true;$('#consumptionUndo').hidden=true;$('#consumptionStatusOnly').hidden=false;$('#consumptionInputs').hidden=false;consumptionDialog.showModal();
  if(b.filamentConsumption?.status==='active'){const record=b.filamentConsumption;$('#consumptionInputs').hidden=true;$('#consumptionConfirm').hidden=true;$('#consumptionUndo').hidden=false;$('#consumptionUndo').disabled=!!window.spoolCan&&!window.spoolCan('inventory_edit');$('#consumptionStatusOnly').hidden=true;$('#consumptionEstimate').textContent='この予約の使用量は記録済みです。再度「印刷済み」にしても追加で差し引きません。再印刷は別予約で登録してください。';$('#consumptionPreview').textContent=record.entries.map(x=>x.name+' / '+x.colorName+'：'+x.grams+' g').join('\n');return;}
- if(hasPrintEstimate(b.filamentUsage))job.sources.push({saved:true,name:'予約に保存された推定消費量',usage:b.filamentUsage});renderConsumptionSources();updateConsumptionSources();
+ if(hasPrintEstimate(b.filamentUsage)){
+   const usage=b.filamentUsage,needs=bookingStockNeeds(b);
+   const calculated=needs.length&&needs!==usage.filaments&&needs.every(row=>row.grams!=null);
+   job.sources.push({saved:true,name:'予約に保存された推定消費量',usage:calculated?{...usage,filaments:needs,grams:needs.reduce((sum,f)=>sum+f.grams,0)}:usage});
+ }renderConsumptionSources();updateConsumptionSources();
  const files=(b.attachments||[]).filter(f=>/\.(3mf|gcode)$/i.test(f.name));$('#consumptionReadStatus').textContent=files.length?'添付ファイルの消費量を確認しています…':'添付がない保存先・リンクは自動取得できません。使用量を入力してください。';
  const issues=[];for(const attachment of files){$('#consumptionReadStatus').textContent='消費量を読み取り中：'+attachment.name;try{let blob;if(attachment.kind==='embedded')blob=new Blob([Uint8Array.from(atob(attachment.data.split(',')[1]),c=>c.charCodeAt(0))]);else{if(!window.spoolReadBookingAttachment)throw Error('オンライン版でログインしてください。');blob=(await window.spoolReadBookingAttachment(attachment.id)).blob;}consumptionAssertContext(job);const file=new File([blob],attachment.name);const metadata=await extractPrintMetadata(file);for(const row of metadata)if(row.filamentUsage)job.sources.push({name:attachment.name+(row.plate?' / プレート '+row.plate:''),usage:row.filamentUsage});}catch(error){if(sequence!==consumptionSequence)return;issues.push(attachment.name+'：'+error.message)}}
  if(sequence!==consumptionSequence||job!==consumptionJob)return;try{consumptionAssertContext(job)}catch(error){$('#consumptionError').textContent=error.message;return;}renderConsumptionSources();updateConsumptionSources();$('#consumptionInputs').inert=!!job.busy;$('#consumptionReadStatus').textContent=issues.length?issues.join('\n'):files.length?(job.sources.length?'印刷したファイル・プレートだけ選択してください。':'消費量を取得できませんでした。使用量を手入力で記録できます。'):'使用量を入力してください。';$('#consumptionConfirm').disabled=job.busy||!consumptionStock().length;if(!consumptionStock().length)$('#consumptionEstimate').textContent='残量を記録できる在庫がありません。在庫の登録・権限を確認してください。「使用量を記録せず完了」は使えます。';
@@ -4213,6 +4270,193 @@ window.spoolConsumptionRendered();
  function renderFiles(){if(!canOrganize()){$('#attachmentOrganizerDialog').close();$('#attachmentRows').innerHTML='';return;}const q=$('#attachmentQuery').value.trim().toLowerCase(),type=$('#attachmentType').value;const rows=reservations.flatMap(b=>[...(b.attachments||[]).map(a=>({booking:b,name:a.name,size:a.size||0,kind:/\.(3mf|gcode)$/i.test(a.name)?'print':'model',storage:a.kind==='online'?'オンライン添付':'JSON内に保存'})),...(b.files||[]).map(name=>({booking:b,name,size:0,kind:'reference',storage:'リンク・パス・メモ'}))]);const shown=rows.filter(x=>(type==='all'||x.kind===type)&&(x.name+' '+x.booking.title).toLowerCase().includes(q)).sort((a,b)=>$('#attachmentSort').value==='size'?b.size-a.size:a.name.localeCompare(b.name,'ja'));$('#attachmentSummary').textContent=shown.length+' / '+rows.length+' 件 · 登録容量 '+(rows.some(x=>x.size)?modelFileSize(rows.reduce((n,x)=>n+x.size,0)):'0 KB');$('#attachmentRows').innerHTML=shown.map(x=>'<article class="attachment-organizer-row"><div><strong>'+esc(x.name)+'</strong><small>'+esc(x.booking.title)+' · '+esc(x.storage)+(x.size?' · '+modelFileSize(x.size):'')+'</small></div><button type="button" data-file-booking="'+esc(x.booking.id)+'">予約を確認</button></article>').join('')||'<p>対象の添付はありません。</p>';$('#attachmentRows').querySelectorAll('[data-file-booking]').forEach(b=>b.onclick=()=>{$('#attachmentOrganizerDialog').close();openBookingReview(b.dataset.fileBooking)});}
  $('#attachmentOrganizer').onclick=()=>{if(!canOrganize())return;$('#attachmentQuery').value='';$('#attachmentType').value='all';$('#attachmentSort').value='name';renderFiles();$('#attachmentOrganizerDialog').showModal()};for(const id of ['attachmentQuery','attachmentType','attachmentSort'])$('#'+id).addEventListener('input',renderFiles);
  window.spoolRefreshAttachmentOrganizer();mode(bookingDisplayPreference,false);
+})();
+
+
+(()=>{
+ const scope=()=>{const c=window.spoolBookingContext?.();return c?JSON.stringify([c.account,c.library]):window.spoolBookingContext?null:'offline'};
+ const key=name=>'spool-tools-v1:'+scope()+':'+name;
+ function read(name,fallback){
+   try{return scope()?JSON.parse((name==='stockDraft'?sessionStorage:localStorage).getItem(key(name))||'null')??fallback:fallback}catch{return fallback}
+ }
+ function write(name,value){
+   try{if(scope())(name==='stockDraft'?sessionStorage:localStorage).setItem(key(name),JSON.stringify(value))}catch{toast('端末に設定を保存できませんでした')}
+ }
+ const positions=new Map();
+ window.spoolRememberPosition=show=>{
+   if(show===bookingsShowing)return;
+   const here=scope();
+   positions.set(here+bookingsShowing,window.scrollY);
+   window.requestAnimationFrame?.(()=>{if(here===scope()&&show===bookingsShowing)window.scrollTo(0,positions.get(here+show)||0)});
+ };
+ const form=$('#form'),restore=document.createElement('button');
+ restore.type='button';restore.textContent='前回の入力を復元';restore.hidden=true;
+ $('#form .dialog-head').after(restore);
+ let draftScope;
+ window.offerStockDraft=()=>{
+   draftScope=scope();
+   const draft=read('stockDraft',null);
+   restore.hidden=!!editId||!draft?.values||Date.now()-draft.time>7*86400000;
+   restore.onclick=()=>{
+     if(editId||draftScope!==scope()||!draft?.values)return;
+     $('#manualFilamentEntry').click();
+     for(const name of fields)if(typeof draft.values[name]==='string')form.elements.namedItem(name).value=draft.values[name];
+     photo='';imageJob++;$('#photo').value='';$('#colorHex').value=form.elements.namedItem('color').value;
+     updateVariantField();updatePreview();refreshTagEditors();renderColorPresets();
+     restore.hidden=true;toast('入力を復元しました。画像は選び直してください。');
+   };
+ };
+ const fields=['brand','material','variant','name','colorName','color','capacity','remaining','diameter','location','tags','note','inventoryStatus'];
+ form.addEventListener('input',()=>{
+   if(editId||!$('#editor').open||scope()!==draftScope)return;
+   const values=Object.fromEntries(fields.map(name=>[name,form.elements.namedItem(name)?.value]));
+   write('stockDraft',{values,time:Date.now()});
+ });
+ window.clearStockDraft=()=>{if(!editId&&scope()===draftScope)write('stockDraft',null)};
+
+ function panel(title,anchor,render){
+   const box=document.createElement('details'),body=document.createElement('div'),head=document.createElement('summary');
+   box.className='planning-panel';head.textContent=title;box.append(head,body);anchor.before(box);
+   const refresh=()=>{if(box.open)render(body);else body.textContent=''};
+   box.ontoggle=refresh;return refresh;
+ }
+ const grams=n=>Number(n.toFixed(3)).toLocaleString('ja-JP')+' g';
+ const stockPanel=panel('商品別在庫・予約後の残量・消費履歴',$('.inventory .section-top'),body=>{
+   const groups=new Map(),stock=items.filter(i=>!isPlanned(i));
+   const norm=s=>String(s||'').normalize('NFKC').trim().toUpperCase();
+   for(const i of stock){
+     const id=JSON.stringify([i.brand,i.name,i.material,i.variant,i.colorName,i.color,i.diameter,i.capacity].map(norm));
+     if(!groups.has(id))groups.set(id,{item:i,count:0,left:0,demand:0});
+     const group=groups.get(id);group.count++;group.left+=i.remaining;
+   }
+   const list=[...groups.values()],history=new Map();
+   const unresolved=[];
+   const warn=(b,message)=>unresolved.push({b,message});
+   for(const b of reservations){
+     const record=b.filamentConsumption;
+     if(record?.status==='active'){
+       const day=Number.isFinite(Date.parse(record.recordedAt))?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date(record.recordedAt)):'日付不明';
+       history.set(day,(history.get(day)||0)+record.entries.reduce((sum,e)=>sum+e.grams,0));
+       continue;
+     }
+     if(bookingStatus(b)==='印刷済み')continue;
+     const needs=bookingStockNeeds(b);
+     if(!needs?.length){warn(b,'使用量または色が未指定');continue}
+     for(const row of needs){
+       if(row.grams===0)continue;
+       if(!(row.grams>0)||!row.color){warn(b,row.color?'使用量が未指定':'色が未指定');continue}
+       const matches=list.filter(g=>norm(g.item.color)===norm(row.color)&&(!row.type||norm(g.item.material)===norm(row.type)));
+       if(matches.length===1)matches[0].demand+=row.grams;
+       else warn(b,[row.type,row.color,grams(row.grams),matches.length?matches.length+'商品が該当':'一致する在庫なし'].filter(Boolean).join(' ・ '));
+     }
+   }
+   const max=Math.max(1,...history.values());
+   const short=list.filter(g=>g.demand>g.left+0.0005).length;
+   body.innerHTML='<p><strong>不足 '+short+' 商品</strong>　未集計 '+unresolved.length+' 件　｜　未完了の予約を反映した目安です。</p>'+
+     (unresolved.length?'<details><summary>未集計の予約を確認</summary>'+unresolved.map(({b,message},index)=>
+       '<div class="plan-row"><strong>'+esc(b.title)+'</strong><span>'+esc(message)+'</span><button type="button" data-check-usage="'+index+'">予約を確認</button></div>').join('')+'</details>':'')+
+    list.sort((a,b)=>(a.left-a.demand)-(b.left-b.demand)).map(({item:i,count,left,demand})=>
+     '<div class="plan-row"><strong>'+esc([i.brand,i.name,i.colorName,i.diameter+' mm',grams(i.capacity)].filter(Boolean).join(' / '))+' × '+count+'</strong><span>残量 '+grams(left)+'　予約 '+grams(demand)+'</span>'+
+     (demand>left+0.0005?'<b style="color:#952708">不足 '+grams(demand-left):'<b>使用可能 '+grams(left-demand))+'</b></div>').join('')+
+     '<h3>印刷での消費量（日別）</h3>'+([...history].sort().reverse().map(([day,n])=>'<div class="plan-row">'+esc(day)+'<meter max="'+max+'" value="'+n+'"></meter>'+grams(n)+'</div>').join('')||'記録はありません');
+   for(const button of body.querySelectorAll('[data-check-usage]')){
+     button.onclick=()=>openBookingReview(unresolved[Number(button.dataset.checkUsage)].b.id);
+   }
+ });
+ let schedule={};
+ const orderPanel=panel('印刷順と完了予定',$('#bookingView .workspace-tools-bar'),body=>{
+   const saved=read('order',[]),ids=Array.isArray(saved)?saved:[],rank=new Map(ids.map((id,i)=>[id,i]));
+   const queue=reservations.filter(b=>['印刷予定','印刷途中'].includes(bookingStatus(b))).sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
+   const context=scope(),current=queue.map(b=>b.id);
+   if(schedule.context!==context)schedule={context,start:'',gap:0,undo:[]};
+   if(schedule.last!==JSON.stringify(current))schedule.undo=[];
+   let source;
+   body.innerHTML='<div class="plan-controls"><label>開始日時（日本時間）<input type="datetime-local" step="60" data-plan-start></label><button type="button" data-plan-now>今から</button><label>印刷の間隔（分）<input type="number" min="0" max="1440" step="1" data-plan-gap></label></div><p>この端末での試算です。1台で順に印刷し、印刷途中の作品も全時間で計算します。</p><div class="plan-controls" data-plan-actions></div><p role="status"></p>';
+   const start=body.querySelector('[data-plan-start]'),gap=body.querySelector('[data-plan-gap]');
+   const actions=body.querySelector('[data-plan-actions]'),summary=body.querySelector('[role=status]');
+   start.value=schedule.start;
+   gap.value=schedule.gap;
+   const now=body.querySelector('[data-plan-now]');
+   now.onclick=()=>{start.value='';updateTimes()};
+   start.oninput=gap.oninput=updateTimes;
+   function applyOrder(){
+     const next=queue.map(b=>b.id);
+     if(context!==scope()||JSON.stringify(current)===JSON.stringify(next))return;
+     schedule.undo.push(current);
+     if(schedule.undo.length>20)schedule.undo.shift();
+     schedule.last=JSON.stringify(next);
+     write('order',next);orderPanel();
+   }
+   const undo=document.createElement('button');
+   undo.type='button';undo.textContent='並べ替えを戻す';undo.disabled=!schedule.undo.length;
+   undo.onclick=()=>{
+     if(context!==scope()||!schedule.undo.length)return;
+     const previous=schedule.undo.pop();
+     schedule.last=JSON.stringify(previous);write('order',previous);orderPanel();
+   };
+   const byDeadline=document.createElement('button');
+   byDeadline.type='button';byDeadline.textContent='期限が近い順に並べる';
+   byDeadline.hidden=queue.length<2;
+   byDeadline.onclick=()=>{
+     queue.sort((a,b)=>Number(bookingStatus(b)==='印刷途中')-Number(bookingStatus(a)==='印刷途中')||
+       (a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31'));
+     applyOrder();
+   };
+   actions.append(byDeadline,undo);
+   const dayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'});
+   function move(i,j){
+     if(i===undefined||j<0||j>=queue.length||i===j)return;
+     queue.splice(j,0,queue.splice(i,1)[0]);applyOrder();
+   }
+   const slots=[];
+   const clock=new Intl.DateTimeFormat('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tokyo'});
+   function updateTimes(){
+     const valid=start.validity.valid&&gap.validity.valid;
+     let time=start.value?Date.parse(start.value+'+09:00'):Date.now();
+     if(!valid||!Number.isFinite(time)){
+       summary.textContent='開始日時と印刷の間隔（0〜1440分の整数）を確認してください。';
+       for(const slot of slots)slot.info.textContent='計算待ち';
+       return;
+     }
+     schedule.start=start.value;schedule.gap=Number(gap.value);
+     now.setAttribute('aria-pressed',String(!start.value));
+     let lateCount=0;
+     for(const {b,info,seconds,index} of slots){
+       if(time!==null&&index)time+=schedule.gap*60000;
+       const begin=time;
+       time=begin!==null&&seconds?begin+seconds*1000:null;
+       info.textContent=time!==null?clock.format(begin)+' → '+clock.format(time)+' 完了予定':'前の予約の時間が未確定';
+       if(!seconds)info.textContent='印刷時間が未入力';
+       if(b.deadline){
+         const late=time!==null&&dayFormat.format(time)>b.deadline;
+         if(late)lateCount++;
+         const due=document.createElement('b');
+         due.textContent=(late?'期限超過の見込み ・ ':'期限 ')+displayDate(b.deadline);
+         due.style.display='block';
+         if(late)due.style.color='#952708';
+         info.append(due);
+       }
+     }
+     summary.textContent=!slots.length?'印刷待ちの予約はありません':slots.length+' 件　'+(time===null?'全体の完了時刻は未確定':'最終完了 '+clock.format(time))+(lateCount?'　期限超過の見込み '+lateCount+' 件':'');
+   }
+   queue.forEach((b,i)=>{
+     const row=document.createElement('div'),seconds=bookingPrintTime(b).seconds;
+     row.className='plan-row';row.draggable=true;
+     row.innerHTML='<strong>⠿ '+(i+1)+'　'+esc(b.title)+'　'+esc(exactPrintDuration(seconds))+'</strong><span></span><div><button type="button" aria-label="前へ">↑</button> <button type="button" aria-label="後へ">↓</button></div>';
+     slots.push({b,info:row.querySelector('span'),seconds,index:i});
+     const [up,down]=row.querySelectorAll('button');
+     up.disabled=!i;down.disabled=i===queue.length-1;
+     up.onclick=()=>move(i,i-1);down.onclick=()=>move(i,i+1);
+     row.ondragstart=e=>{source=i;e.dataTransfer.setData('text/plain',String(i))};
+     row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();move(source,i)};row.ondragend=()=>source=undefined;
+     body.append(row);
+   });
+   updateTimes();
+ });
+ const update=window.spoolFilteredBookings;
+ window.spoolFilteredBookings=shown=>{update?.(shown);orderPanel();stockPanel()};
+ const original=render;
+ render=function(){original();stockPanel()};
 })();
 
 </script>

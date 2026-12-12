@@ -202,11 +202,33 @@ function render(){
  bindAccountAddition();applyPermissionControls();
  sync.changed();health.mount();
 }
-function readSharedInventory(id,fresh){const options=fresh?{get:true}:undefined;return Promise.all(['get_shared_filaments','get_shared_bookings'].map(async name=>{try{return await client.rpc(name,{shared_lib:id},options)}catch(error){return {error}}}));}
+let sharedCache,deltaAvailable=true;
+async function readSharedInventory(id,fresh){
+ const epoch=authEpoch;
+ if(deltaAvailable){
+   const previous=sharedCache?.epoch===epoch&&sharedCache.id===id?sharedCache.rows:new Map();
+   try{
+     const {data,error}=await client.rpc('get_shared_delta',{shared_lib:id,known:[...previous.keys()]});
+     if(error?.code==='PGRST202'||error?.code==='42883')deltaAvailable=false;
+     else if(error)throw error;
+     else if(Array.isArray(data)){
+       const rows=new Map(),result=[{data:[]},{data:[]}];
+       for(const [kind,hash,value] of data){
+         const row=value??previous.get(hash);
+         if(!row||!result[kind-1])throw Error('共有データを再読み込みしてください。');
+         rows.set(hash,row);result[kind-1].data.push(row);
+       }
+       if(epoch===authEpoch)sharedCache={id,epoch,rows};
+       return result;
+     }
+   }catch(error){return [{error},{error}]}
+ }
+ const options=fresh?{get:true}:undefined;return Promise.all(['get_shared_filaments','get_shared_bookings'].map(async name=>{try{return await client.rpc(name,{shared_lib:id},options)}catch(error){return {error}}}));}
 async function refreshSharedInventory(id=library,fresh=false,preloaded){const active=libraries.find(x=>x.id===id);if(!active||active.personal!==false)return;const epoch=authEpoch,generation=sharedViewGeneration;const [response,bookings]=await (preloaded||readSharedInventory(id,fresh));if(library!==id||epoch!==authEpoch||generation!==sharedViewGeneration)return;
  if(!response.error||!bookings.error){
   const snapshot=bridge.snapshot(),state=withoutSharedItems(snapshot);
-  bridge.apply({...state,items:response.error?snapshot.items:mergedInventory(state.items,Array.isArray(response.data)?response.data:[]),reservations:bookings.error?snapshot.reservations:mergedBookings(state.reservations,Array.isArray(bookings.data)?bookings.data:[])},{preserveSelection:true});updateBookings();
+  const merged={...state,items:response.error?snapshot.items:mergedInventory(state.items,Array.isArray(response.data)?response.data:[]),reservations:bookings.error?snapshot.reservations:mergedBookings(state.reservations,Array.isArray(bookings.data)?bookings.data:[])};
+  if(JSON.stringify(snapshot.items)!==JSON.stringify(merged.items)||JSON.stringify(snapshot.reservations)!==JSON.stringify(merged.reservations)){bridge.apply(merged,{preserveSelection:true});updateBookings();}
  }
  for(const r of [response,bookings])if(r.error&&r.error.code!=='PGRST202')throw r.error;
 }
@@ -333,7 +355,7 @@ async function start(){
  const initialEpoch=authEpoch;
  client.auth.onAuthStateChange((event,s)=>{
   if(event!=='SIGNED_OUT'&&s&&!authPersistence.matchesSession(s))return;
-  if(event==='SIGNED_OUT'){
+  if(event==='SIGNED_OUT'){sharedCache=null;
    clearSignedOutState();
   }else if(s&&(!session||session.user.id!==s.user.id)){
    session=s;library=null;scheduleAccountLoad();

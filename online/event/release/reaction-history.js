@@ -73,6 +73,15 @@ function sumSeries(series){
 }
 
 function makeComparisonChart(canvas){
+  const tip=document.createElement('output');
+  tip.style.cssText='display:block;white-space:pre-wrap;line-height:1.7';
+  canvas.after(tip);
+  canvas.tabIndex=0;
+  let inspect;
+  canvas.onpointermove=e=>inspect?.(e.clientX-canvas.getBoundingClientRect().left);
+  canvas.onpointerleave=()=>tip.textContent='';
+  canvas.onfocus=()=>inspect?.(canvas.clientWidth);
+  canvas.onblur=()=>tip.textContent='';
   let series=[],metric='received';
   function draw(){
     if(!series.length || canvas.clientWidth<1)return;
@@ -89,6 +98,10 @@ function makeComparisonChart(canvas){
     const left=Math.max(30,ctx.measureText(displayAmount(max)).width+10),right=width-12,top=16,bottom=height-26;
     if(right<=left)return;
     const x=index=>labels.length===1?(left+right)/2:left+index*(right-left)/(labels.length-1);
+    inspect=position=>{
+      const i=Math.max(0,Math.min(labels.length-1,Math.round((position-left)/(right-left)*(labels.length-1))));
+      tip.textContent=rowLabel(labels[i])+'　'+series.map(w=>workTitle(w)+' '+displayAmount(w.rows[i][metric])).join('　｜　');
+    };
     const y=value=>bottom-(max===0n?0:Number(value*10000n/max)/10000)*(bottom-top);
     ctx.textAlign='right';
     ctx.textBaseline='middle';
@@ -109,7 +122,7 @@ function makeComparisonChart(canvas){
       ctx.fillText(labels[index].to.slice(5).replace('-','/'),x(index),bottom+7);
     }
     series.forEach((work,index)=>{
-      const color=colorFor(index);
+      const color=colorFor(work.palette??index);
       ctx.strokeStyle=color;
       ctx.fillStyle=color;
       ctx.lineWidth=2;
@@ -126,7 +139,7 @@ function makeComparisonChart(canvas){
   }
   new ResizeObserver(draw).observe(canvas);
   return (next,field)=>{
-    series=next;
+    inspect=null;tip.textContent='';series=next;
     metric=field;
     draw();
   };
@@ -142,6 +155,48 @@ export function initReactionHistory(panel){
   const workTable=find('#reaction-history-work-table'),drawComparison=makeComparisonChart(find('#reaction-history-canvas'));
   const summary=find('#reaction-history-summary'),adjustment=find('#reaction-history-adjustment');
   let controller,data,works=[];
+  const muted=new Set(),trend=document.createElement('p'),csv=document.createElement('button');
+  csv.type='button';csv.className='secondary';csv.textContent='CSVを保存';
+  summary.after(trend,csv);
+  const total=w=>w.rows.reduce((n,r)=>n+r.received,0n);
+  function compare(rows,series,combined,start,end){
+    const last=rows.at(-1).to;
+    const shift=(date,n)=>new Date(Date.parse(date)-86400000*n).toISOString().slice(0,10);
+    const counts=new Map();
+    for(const point of combined?data.points:data.rows){
+      counts.set(point.day,(counts.get(point.day)||0n)+BigInt(point.received));
+    }
+    const count=day=>day<data.startedOn?null:counts.get(day)??0n;
+    const difference=n=>{
+      const was=count(shift(last,n)),now=count(last);
+      if(was==null||now==null)return '記録なし';
+      return signedAmount(now-was)+' 件'+(was?' ('+Number((now-was)*1000n/was)/10+'%)':now?'（前回 0 件）':'');
+    };
+    trend.textContent=last+(last===data.today?'（本日途中）':'')+' の増加数　前日比 '+difference(1)+'　前週同曜日比 '+difference(7);
+    if(combined){
+      const days=(Date.parse(last)-Date.parse(rows[0].from))/86400000+1;
+      const prevStart=shift(rows[0].from,days);
+      const prev=prevStart<data.startedOn?[]:overviewSeries(data,works,prevStart,shift(rows[0].from,1),false);
+      const scores=list=>list.map(total);
+      const rank=(values,value)=>1+values.filter(n=>n>value).length;
+      const before=scores(prev),current=scores(series);
+      series.forEach((w,i)=>{
+        w.rank=rank(current,current[i]);
+        const delta=prev.length?rank(before,before[i])-w.rank:null;
+        w.badge=w.rank+'位 '+(delta===null?'':delta===0?'→':delta>0?'↑'+delta:'↓'+(-delta));
+      });
+      trend.textContent+='　｜　順位は期間内の増加数順。矢印は直前の同じ日数との比較です。';
+    }
+    csv.onclick=()=>{
+      const lines=[['作品','開始日','終了日','開始','増加','終了・現在','調整','期間順位']];
+      for(const w of combined?series:[{title:work.selectedOptions[0].text,rows}])
+        for(const row of w.rows)lines.push([w.title,row.from,row.to,row.opening,row.received,row.closing,row.adjustment,w.rank||'']);
+      const body=lines.map(line=>line.map((v,i)=>'"'+(i===0&&/^\s*[=+@-]/.test(v)?"'":'')+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob(['\ufeff',body],{type:'text/csv;charset=utf-8'}));
+      link.download='SPOOL-'+start+'_'+end+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    };
+  }
 
   function renderSummary(rows){
     const first=rows[0],last=rows.at(-1);
@@ -158,10 +213,7 @@ export function initReactionHistory(panel){
 
   function renderWorkComparison(series){
     const sorted=[...series];
-    if(sort.value==='increase')sorted.sort((a,b)=>{
-      const total=item=>item.rows.reduce((sum,row)=>sum+row.received,0n);
-      return total(a)===total(b)?0:total(a)>total(b)?-1:1;
-    });
+    if(sort.value==='increase')sorted.sort((a,b)=>a.rank-b.rank);
     if(sort.value==='oldest')sorted.reverse();
     workTable.tBodies[0].replaceChildren(...sorted.map(item=>{
       const row=document.createElement('tr'),name=document.createElement('th'),button=document.createElement('button');
@@ -170,7 +222,7 @@ export function initReactionHistory(panel){
       button.className='secondary';
       button.textContent=workTitle(item);
       button.onclick=()=>{work.value=item.id;void load()};
-      name.append(button);
+      name.append(item.badge+' ',button);
       row.append(name);
       for(const value of [displayAmount(item.rows[0].opening),
         signedAmount(item.rows.reduce((sum,period)=>sum+period.received,0n)),displayAmount(item.rows.at(-1).closing)]){
@@ -185,6 +237,7 @@ export function initReactionHistory(panel){
   function render(){
     if(!data)return;
     const start=from.value||data.startedOn,end=to.value||data.today;
+    if(works.every(w=>muted.has(w.id)))muted.clear();
     const weekly=group.value==='week',combined=work.value===allWorks;
     const series=combined?overviewSeries(data,works,start,end,weekly):[];
     const rows=combined?sumSeries(series):groupDays(
@@ -196,18 +249,30 @@ export function initReactionHistory(panel){
     const overlay=combined && chartMode.value==='works' && rows.length>0;
     plot.hidden=overlay;
     comparison.hidden=!overlay;
-    drawComparison(overlay?series:[],metric.value);
+    trend.hidden=csv.hidden=!rows.length;
+    series.forEach((w,i)=>w.palette=i);
+    drawComparison(overlay?series.filter(w=>!muted.has(w.id)):[],metric.value);
     if(!rows.length){
       status.textContent=start>end?'開始日を終了日以前にしてください。':'指定した期間の記録はありません。';
       return;
     }
     status.textContent=rows.length+(group.value==='week'?'週':'日')+'分を表示';
-    renderSummary(rows);
+    compare(rows,series,combined,start,end);renderSummary(rows);
     if(combined)renderWorkComparison(series);
     legend.replaceChildren(...(overlay?series.map((item,index)=>{
       const entry=document.createElement('li'),key=document.createElement('span');
       key.style.backgroundColor=colorFor(index);
-      entry.append(key,document.createTextNode(workTitle(item)));
+      const toggle=document.createElement('button');
+      toggle.type='button';toggle.className='secondary';
+      toggle.setAttribute('aria-pressed',String(!muted.has(item.id)));
+      toggle.style.opacity=muted.has(item.id)?'.6':'1';
+      toggle.append(key,document.createTextNode(workTitle(item)));
+      toggle.onclick=()=>{
+        if(muted.has(item.id))muted.delete(item.id);
+        else if(series.some(w=>w.id!==item.id&&!muted.has(w.id)))muted.add(item.id);
+        render();legend.children[index]?.querySelector('button').focus({preventScroll:true});
+      };
+      entry.append(toggle);
       return entry;
     }):[]));
     const highest=rows.reduce((max,row)=>row[metric.value]>max?row[metric.value]:max,1n);
@@ -247,6 +312,7 @@ export function initReactionHistory(panel){
   }
 
   async function load(){
+    trend.hidden=csv.hidden=true;csv.onclick=null;
     controller?.abort();
     controller=new AbortController();
     const current=controller;
@@ -285,6 +351,7 @@ export function initReactionHistory(panel){
   }
 
   async function refreshWorks(){
+    muted.clear();trend.hidden=csv.hidden=true;csv.onclick=null;
     controller?.abort();
     const current=new AbortController();
     controller=current;

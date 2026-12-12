@@ -211,6 +211,7 @@ function renderBookings(){fillFacetFilter('#bookingTagFilter',reservations.flatM
   $$('[data-edit-booking]').forEach(button=>button.onclick=()=>openBooking(button.dataset.editBooking));if(typeof refreshSearchPanel==='function')refreshSearchPanel();window.spoolRefreshPermissions?.();window.spoolBookingExperienceRendered?.();window.spoolBookingPrintProgressRendered?.();window.spoolBookingDownloadsRendered?.();window.spoolConsumptionRendered?.();
 }
 function showBookingView(show){
+  window.spoolRememberPosition?.(show);
   bookingsShowing=show;$('#bookingView').hidden=!show;
   for(const selector of ['.stats','.inventory','.footnote'])$(selector).hidden=show;
   $('#add').hidden=show;$('#openLibrary').hidden=show;$('#addBooking').hidden=!show;

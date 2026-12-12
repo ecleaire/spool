@@ -1154,3 +1154,4 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 #reaction-history-legend li span { flex:0 0 10px; height:10px; border-radius:3px; }
 #reaction-history-work-table { margin-bottom:20px; }
 #reaction-history-work-table th:first-child { white-space:normal; }
+#reaction-history-legend button {display:inline-flex;align-items:center;gap:6px;white-space:normal;overflow-wrap:anywhere}

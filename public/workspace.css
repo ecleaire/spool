@@ -95,3 +95,18 @@ body{background:var(--bg);color:var(--ink);font-size:max(var(--spool-type-floor,
 @media(max-width:760px){.simple-workspace .inventory .toolbar>.filter-disclosure[open]{grid-column:1/-1;grid-row:3}.simple-workspace .inventory .filter-disclosure[open]>summary{width:100%}.simple-workspace .inventory .filter-fields{width:100%;max-width:100%;min-width:0}}
 
 .booking-memo{display:block;margin-bottom:1rem}.booking-memo textarea{display:block;width:100%;box-sizing:border-box;resize:vertical}.booking-review-memo{white-space:pre-wrap;overflow-wrap:anywhere}
+
+
+.planning-panel{margin:12px 0;border:1px solid #b7cbbb;border-radius:13px;background:white;color:#153c30;padding:0 18px;min-width:0}
+.planning-panel summary{font-weight:700;font-size:17px;cursor:pointer;padding:16px 0}
+.planning-panel>div{max-height:52vh;overflow:auto;padding-bottom:14px}
+.plan-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px;padding:12px 4px;border-top:1px solid #dae5dc;overflow-wrap:anywhere}
+.plan-controls{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.plan-controls label{display:grid;gap:5px;max-width:100%;min-width:0}
+.plan-controls input,.plan-controls button{min-width:0;max-width:100%;min-height:44px;font-size:16px}
+.plan-controls button[aria-pressed=true]{background:#174b39;color:white}
+.plan-controls~p[role=status]{font-weight:700;line-height:1.7}
+.plan-row[draggable]{cursor:grab}
+.plan-row meter{width:min(32vw,360px);height:24px}
+.plan-row button{min-width:44px;min-height:44px}
+@media(max-width:760px){.plan-row{grid-template-columns:1fr auto;gap:8px}.plan-row strong{grid-column:1/-1}}
