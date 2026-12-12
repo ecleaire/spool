@@ -2,12 +2,14 @@
 export async function colorGlb(page) {
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 3;
+    canvas.width = 4096;
     canvas.height = 1;
     const ctx = canvas.getContext('2d');
     ['red', 'lime', 'blue'].forEach((color, x) => {
       ctx.fillStyle = color;
-      ctx.fillRect(x, 0, 1, 1);
+      const left=Math.floor(x*canvas.width/3);
+      const right=Math.floor((x+1)*canvas.width/3);
+      ctx.fillRect(left, 0, right-left, 1);
     });
     return canvas.toDataURL().split(',')[1];
   });

@@ -1052,7 +1052,7 @@ async function loadDetailViewer() {
     if (request !== On) return;
     progress.hidden=true;
     status.textContent="3D表示を準備中…";
-    const parsed = await viewer.parseModel(prepared.model, prepared.source);
+    const parsed = await viewer.parseModel(prepared.model, prepared.source,{detailPreview:true});
     if (request !== On) {
       parsed.dispose();
       return;

@@ -17,6 +17,7 @@ import {
   PlaneGeometry,
   Scene,
   Shape,
+  Source,
   SRGBColorSpace,
   Vector2,
   Vector3,
@@ -35,11 +36,51 @@ function disposeScene(i) {
       for (let a of Object.values(r)) a?.isTexture && e.add(a);
     }
   });
-  for (let s of e) s.source?.data?.close?.(), s.dispose();
+  const bitmaps=new Set();
+  for (const texture of e) {
+    if(texture.source?.data?.close)bitmaps.add(texture.source.data);
+    texture.dispose();
+  }
+  for(const bitmap of bitmaps)bitmap.close();
   for (let s of t) s.dispose();
   for (let s of n) s.dispose();
 }
-async function parseModel(i, preparedSource) {
+async function limitDetailTextures(scene) {
+  if(typeof createImageBitmap!=="function")return;
+  const constrained=(navigator.deviceMemory>0 && navigator.deviceMemory<=4) ||
+    matchMedia("(pointer: coarse)").matches;
+  if(!constrained)return;
+  const byImage=new Map();
+  scene.traverse(node=>{
+    for(const material of Array.isArray(node.material)?node.material:node.material?[node.material]:[]){
+      for(const texture of Object.values(material)){
+        const image=texture?.isTexture && texture.image;
+        if(!image || Math.max(image.width,image.height)<=2048)continue;
+        if(!byImage.has(image))byImage.set(image,new Set());
+        byImage.get(image).add(texture);
+      }
+    }
+  });
+  for(const [image,textures] of byImage){
+    const scale=2048/Math.max(image.width,image.height);
+    try{
+      const bitmap=await createImageBitmap(image,{
+        resizeWidth:Math.max(1,Math.round(image.width*scale)),
+        resizeHeight:Math.max(1,Math.round(image.height*scale)),
+        resizeQuality:"low"
+      });
+      const source=new Source(bitmap);
+      for(const texture of textures){
+        texture.source=source;
+        texture.needsUpdate=true;
+      }
+      image.close?.();
+    }catch{
+      // Keep the original image if this decoder cannot resize it.
+    }
+  }
+}
+async function parseModel(i, preparedSource, {detailPreview=false}={}) {
   const source = preparedSource ?? await readModelBytes(i, {parsedGltf:true});
   const resourceUrls = new Map();
   const releaseUrls = () => resourceUrls.forEach(url => URL.revokeObjectURL(url));
@@ -57,6 +98,7 @@ async function parseModel(i, preparedSource) {
   let s = new GLTFLoader(n), r;
   try {
     r = await s.parseAsync(source, "");
+    if(detailPreview)await limitDetailTextures(r.scene);
     let a = 0, o = /* @__PURE__ */ new Set();
     const dataBuffers = new Set(), images = new Set();
     let estimatedBytes=0;

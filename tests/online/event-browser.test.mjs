@@ -126,6 +126,15 @@ try{
   await page.addInitScript(()=>Object.defineProperty(navigator,'connection',{
     configurable:true,value:{saveData:false,effectiveType:'4g',downlink:4}
   }));
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'deviceMemory',{configurable:true,value:4});
+    const create=window.createImageBitmap.bind(window);
+    window.eventDetailTextureResizes=[];
+    window.createImageBitmap=(...args)=>{
+      if(args[1]?.resizeWidth)window.eventDetailTextureResizes.push(args[1].resizeWidth);
+      return create(...args);
+    };
+  });
   const manifest=await (await page.request.get(origin+'/spool/event/manifest.webmanifest')).json();
   assert.equal(new URL(manifest.start_url,origin+'/spool/event/manifest.webmanifest').pathname,'/spool/event/index.html');
   assert.equal(manifest.display,'standalone');
@@ -917,6 +926,8 @@ try{
   const detailCanvas = page.locator('#viewer canvas');
   const detailColors = await visibleSwatches(detailCanvas,await detailCanvas.screenshot());
   assert.ok(detailColors.every(count => count > 100),'Published work RGB pixel counts: '+detailColors);
+  assert.ok(await page.evaluate(()=>window.eventDetailTextureResizes.includes(2048)),
+    'The device-limited detail preview uses a smaller texture and retains its colors');
   assert.equal(reads(),failedReads+1);
   const beforeRecovery=await detailCanvas.elementHandle();
   await detailCanvas.evaluate(canvas=>{

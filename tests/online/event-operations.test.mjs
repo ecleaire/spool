@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import release from '../../supabase/functions/spool-events/release.mjs';
+import {prepareEventModelCache,dropEventModelCache,readEventModelFile} from '../../supabase/functions/spool-events/model-transfer.mjs';
 const records=new Map();
 const bucket={
  async get(key){return records.get(key)},
+ async delete(key){records.delete(key)},
  async list({prefix}){return {objects:[...records.keys()].filter(key=>key.startsWith(prefix)).sort().map(key=>({key})),truncated:false}},
  async put(key,value,{onlyIf,httpMetadata}={}){
    const old=records.get(key);
@@ -81,6 +84,12 @@ bucket.get=realGet;
 waitUntil=undefined;
 await bucket.put('works/preview.json',JSON.stringify({id:'preview',visibility:'hidden',assets:['model.glb'],assetRevision:revision}));
 assert.equal((await request('/files/preview/model-0?transfer=auto','GET',undefined,false)).status,404);
+waitUntil=task=>pending.push(task);
+assert.equal((await request('/works/preview','DELETE')).status,200);
+await Promise.all(pending);
+assert.equal(records.has(previewKey+'.preview-v1.gz'),false);
+assert.equal(records.has(previewKey),true);
+waitUntil=undefined;
 // Exercise the production list projection across page boundaries.
 await bucket.put('works/hidden.json',JSON.stringify({id:'hidden',visibility:'hidden',assets:[]}));
 assert.equal((await request('/files/hidden/model-0?transfer=gzip','GET',undefined,false)).status,404);
@@ -145,3 +154,46 @@ const backup={scope:'same-site',records:{'settings/reactions.json':{types:[{id:'
 assert.equal((await request('/admin/restore-json','POST',{backup,expected:{}})).status,200);
 assert.equal((await request('/admin/restore-json','POST',{backup,expected:{}})).status,409);
 console.log('PASS event受付、投稿許可、管理者任命、連打制限、受賞、履歴ページ、JSON復元');
+{
+const large=randomBytes(13*1024*1024);
+const largeKey='files/test-large/model-0';
+const largeArchive=largeKey+'.preview-v1.gz';
+const prepared=new Map();
+const largeJobs=[];
+let multipartUploads=0;
+let completedParts=0;
+const largeBucket={
+ head:async key=>key===largeKey?{size:large.length}:prepared.has(key)?{size:prepared.get(key).length,httpMetadata:{contentType:'application/gzip'}}:undefined,
+ get:async key=>key===largeKey?{body:new Blob([large]),size:large.length}:prepared.has(key)?{body:new Blob([prepared.get(key)]),size:prepared.get(key).length,httpMetadata:{contentType:'application/gzip'}}:undefined,
+ createMultipartUpload:async()=>{multipartUploads++;return {uploadId:'example'}},
+ resumeMultipartUpload:key=>{
+  const pieces=[];
+  return {uploadPart:async(number,bytes)=>{pieces.push(Buffer.from(bytes));return {etag:String(number)}},
+   complete:async parts=>{completedParts=parts.length;prepared.set(key,Buffer.concat(pieces))},abort:async()=>{}}
+ },
+ delete:async key=>prepared.delete(key)
+};
+const largeRequest=new Request('https://example.test/model.glb?transfer=gzip');
+const largeOptions={immutable:true,waitUntil:task=>largeJobs.push(task),isCurrent:async()=>true};
+const cold=await readEventModelFile(largeRequest,'large.glb',largeKey,largeBucket,largeOptions);
+assert.equal(cold.prepared,false);
+assert.deepEqual(Buffer.from(await cold.file.body.arrayBuffer()),large);
+await Promise.all(largeJobs.splice(0));
+assert.equal(multipartUploads,1);
+assert.equal(completedParts,3);
+const warm=await readEventModelFile(largeRequest,'large.glb',largeKey,largeBucket,largeOptions);
+assert.equal(warm.prepared,true);
+const originalLarge=await new Response(new Blob([prepared.get(largeArchive)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+assert.deepEqual(Buffer.from(originalLarge),large);
+prepared.set(largeKey,large);
+dropEventModelCache(largeBucket,'files/test-large/',['large.glb'],task=>largeJobs.push(task));
+await Promise.all(largeJobs.splice(0));
+assert.equal(prepared.has(largeArchive),false);
+assert.equal(prepared.get(largeKey),large);
+prepareEventModelCache(largeBucket,largeKey,'large.glb',task=>largeJobs.push(task),async()=>false);
+await Promise.all(largeJobs.splice(0));
+assert.equal(prepared.has(largeArchive),false);
+assert.equal(prepared.get(largeKey),large);
+console.log('PASS background compression above 12 MiB and cleanup of derived model files only');
+
+}
