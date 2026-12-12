@@ -51,13 +51,14 @@ async function downloadModelFile(file,signal,progress){
   const network=navigator.connection;
   const slow=network?.saveData || ["slow-2g","2g","3g"].includes(network?.effectiveType) ||
     (network?.downlink>0 && network.downlink<6);
-  const compressed=!!slow && typeof DecompressionStream==="function" && /\.(glb|bin)$/i.test(file.name);
-  const firstUrl=compressed?file.url+(file.url.includes("?")?"&":"?")+"transfer=gzip":file.url;
+  const compressed=typeof DecompressionStream==="function" && /\.(glb|bin)$/i.test(file.name);
+  const mode=slow?"gzip":"auto";
+  const firstUrl=compressed?file.url+(file.url.includes("?")?"&":"?")+"transfer="+mode:file.url;
   try{
     return await downloadGalleryFile(file,firstUrl,compressed,signal,progress);
   }catch(error){
     signal.throwIfAborted();
-    const temporary=error instanceof TypeError || [408, 502, 503, 504].includes(error.status);
+    const temporary=error instanceof TypeError || [408, 500, 502, 503, 504, 546].includes(error.status);
     const failedCompression=compressed && !error.status && error.code!=="model-idle-timeout";
     if(file.speculative || (!temporary && !failedCompression))throw error;
     // Retry a short network interruption once. A damaged gzip stream retries

@@ -1513,6 +1513,11 @@ try{
   await visitor.keyboard.press('Escape');
   await visitor.locator('#work-detail').waitFor({state:'hidden'});
   assert.ok(await guestCard.evaluate(card=>document.activeElement===card));
+  // The gesture hint is shown on a fresh view. A fast prior open may have
+  // already parked a reusable renderer, so start this check in a fresh page.
+  await visitor.mouse.move(1,1);
+  await visitor.reload();
+  await guestCard.focus();
   await visitor.keyboard.press('Enter');
   await visitor.locator('[data-media=model]').click();
   await visitor.locator('#viewer canvas').waitFor();

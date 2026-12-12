@@ -4,17 +4,18 @@ const records=new Map();
 const bucket={
  async get(key){return records.get(key)},
  async list({prefix}){return {objects:[...records.keys()].filter(key=>key.startsWith(prefix)).sort().map(key=>({key})),truncated:false}},
- async put(key,value,{onlyIf}={}){
+ async put(key,value,{onlyIf,httpMetadata}={}){
    const old=records.get(key);
    if(onlyIf?.etagMatches && onlyIf.etagMatches!==old?.etag || onlyIf?.etagDoesNotMatch && old)return null;
-   const record=key.endsWith('.json')?{etag:crypto.randomUUID(),json:async()=>JSON.parse(value)}:{body:await new Response(value).blob()};
+   const record=key.endsWith('.json')?{etag:crypto.randomUUID(),json:async()=>JSON.parse(value)}:{body:await new Response(value).blob(),httpMetadata};
    records.set(key,record);return record;
  }
 };
 let promoted='';
+let waitUntil;
 const request=(path,method='GET',body,admin=true)=>release.fetch(new Request('https://site.test/api'+path,{
  method,headers:{Authorization:'Bearer token','Content-Type':'application/json'},body:body&&JSON.stringify(body)
-}),{BUCKET:bucket,listEditAccounts:async()=>[{email:'member@test.example',is_admin:false}],grantAdmin:async email=>{promoted=email},
+}),{BUCKET:bucket,waitUntil,listEditAccounts:async()=>[{email:'member@test.example',is_admin:false}],grantAdmin:async email=>{promoted=email},
  EVENT_IDENTITY:{fetch:async()=>Response.json({allowed:true,id:'member',email:'member@test.example',canManageEvents:admin})}});
 const session=async()=>await (await request('/session','GET',undefined,false)).json();
 const {operations}=await session();
@@ -56,6 +57,30 @@ const compressedBytes=await compressedModel.blob();
 assert.ok(compressedBytes.size<testModel.byteLength/10);
 const expanded=new Response(compressedBytes.stream().pipeThrough(new DecompressionStream('gzip')));
 assert.deepEqual(new Uint8Array(await expanded.arrayBuffer()),testModel);
+const revision=crypto.randomUUID();
+const previewKey='files/preview/'+revision+'/model-0';
+await bucket.put('works/preview.json',JSON.stringify({id:'preview',title:'Preview work',visibility:'public',
+  root:'model.glb',assets:['model.glb'],assetRevision:revision}));
+await bucket.put(previewKey,testModel,{httpMetadata:{contentType:'model/gltf-binary'}});
+const pending=[];
+waitUntil=task=>pending.push(task);
+const uncached=await request('/files/preview/model-0?transfer=auto','GET',undefined,false);
+assert.equal(uncached.headers.get('Content-Type'),'model/gltf-binary');
+assert.deepEqual(new Uint8Array(await uncached.arrayBuffer()),testModel);
+await Promise.all(pending);
+let originalRequests=0;
+const realGet=bucket.get;
+bucket.get=async key=>{if(key===previewKey)originalRequests++;return realGet(key)};
+const prepared=await request('/files/preview/model-0?transfer=auto','GET',undefined,false);
+assert.equal(prepared.headers.get('X-Event-Model-Transfer'),'prepared');
+assert.equal(prepared.headers.get('Content-Type'),'application/gzip');
+assert.equal(originalRequests,0);
+const unzipped=new Response(prepared.body.pipeThrough(new DecompressionStream('gzip')));
+assert.deepEqual(new Uint8Array(await unzipped.arrayBuffer()),testModel);
+bucket.get=realGet;
+waitUntil=undefined;
+await bucket.put('works/preview.json',JSON.stringify({id:'preview',visibility:'hidden',assets:['model.glb'],assetRevision:revision}));
+assert.equal((await request('/files/preview/model-0?transfer=auto','GET',undefined,false)).status,404);
 // Exercise the production list projection across page boundaries.
 await bucket.put('works/hidden.json',JSON.stringify({id:'hidden',visibility:'hidden',assets:[]}));
 assert.equal((await request('/files/hidden/model-0?transfer=gzip','GET',undefined,false)).status,404);

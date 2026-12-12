@@ -10,6 +10,7 @@ const cors = {'Access-Control-Allow-Origin':origin,'Vary':'Origin','Cache-Contro
   'Access-Control-Expose-Headers':'Content-Disposition',
   'Access-Control-Allow-Headers':'authorization, apikey, content-type'};
 let bucket:ReturnType<typeof eventStorage>;
+const edgeRuntime=(globalThis as typeof globalThis & {EdgeRuntime?:{waitUntil(promise:Promise<unknown>):void}}).EdgeRuntime;
 Deno.serve(async request=>{
   if(request.headers.get('Origin')!==origin) return new Response(null,{status:403});
   if(request.method==='OPTIONS') return new Response(null,{status:204,headers:cors});
@@ -42,7 +43,7 @@ Deno.serve(async request=>{
     }
     bucket??=eventStorage(project,projectKey('SUPABASE_SERVICE_ROLE_KEY','SUPABASE_SECRET_KEYS'),
       requiredSetting('EVENT_S3_REGION'),requiredSetting('EVENT_S3_ACCESS_KEY_ID'),requiredSetting('EVENT_S3_SECRET_ACCESS_KEY'));
-    const result=await release.fetch(internal,{BUCKET:bucket,grantAdmin:async(email:string)=>{
+    const result=await release.fetch(internal,{BUCKET:bucket,waitUntil:edgeRuntime?(promise:Promise<unknown>)=>edgeRuntime.waitUntil(promise):undefined,grantAdmin:async(email:string)=>{
       const reply=await fetch(project+'/rest/v1/rpc/grant_spool_admin',{method:'POST',
         headers:{apikey:projectKey('SUPABASE_ANON_KEY','SUPABASE_PUBLISHABLE_KEYS'),Authorization:auth||'','Content-Type':'application/json'},
         body:JSON.stringify({target_email:email})});
