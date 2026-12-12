@@ -1851,7 +1851,11 @@ try{
     const squareSize=async selector=>{
       const size=await imageRecovery.waitForFunction(selector=>{
         const element=document.querySelector('.work-card '+selector);
-        if(!element || (element instanceof HTMLImageElement && !element.naturalWidth))return null;
+        if(!element)return null;
+        if(element instanceof HTMLImageElement){
+          const placeholder=element.parentElement.querySelector('.work-image-placeholder');
+          if(!element.naturalWidth || placeholder?.getClientRects().length)return null;
+        }
         const rect=element.getBoundingClientRect();
         return rect.width>0 && rect.height>0?{width:rect.width,height:rect.height}:null;
       },selector);
@@ -1862,7 +1866,6 @@ try{
     failPhoto=false;
     await imageRecovery.getByRole('button',{name:'一覧を更新'}).click();
     const realSize=await squareSize('img:not([hidden])');
-    assert.ok(await imageRecovery.locator('.work-card').first().locator('.work-image-placeholder').isHidden());
     assert.ok(Math.abs(emptySize.height-realSize.height)<1);
   }finally{
     if(savedContent)documents.set('settings/content.json',savedContent);
