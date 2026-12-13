@@ -1,3 +1,4 @@
+import {library} from './library.js';
 import {present} from './presentation.js';
 import {stampTools} from './detail.js';
 import {exchange} from './exchange.js';
@@ -174,6 +175,26 @@ function start(renderer) {
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden && dirty && auto.checked) {clearTimeout(timer); saveDraft();}
   });
+  library(select,()=>{
+    if(!root||busy||stroke)return;
+    flushFaces();
+    const highlight=selectionOverlay.visible;
+    const thumb=document.createElement('canvas');
+    thumb.width=640;thumb.height=Math.max(1,Math.round(640*canvas.height/canvas.width));
+    try{
+      selectionOverlay.visible=false;renderView();
+      thumb.getContext('2d').drawImage(canvas,0,0,thumb.width,thumb.height);
+    }finally{selectionOverlay.visible=highlight;requestRender();}
+    const version=revision;
+    return {thumb:thumb.toDataURL('image/png'),blob:project(sources,stack),name:basename(),
+      position:camera.position.toArray(),target:controls.target.toArray(),saved:()=>{if(version===revision)dirty=false;}};
+  },async work=>{
+    const prior=root;
+    await load([new File([work.blob],'work.spoolpaint')]);
+    if(root===prior)return false;
+    camera.position.fromArray(work.position);controls.target.fromArray(work.target);controls.update();requestRender();
+    return true;
+  },announce);
   const basename=()=>fileName.replace(/\.[^.]+$/,'');
   select('#save-project').onclick=()=>{
     if(!root || busy || stroke) return;
@@ -606,7 +627,7 @@ function start(renderer) {
   function updateButtons() {
     for (const button of all('[data-present],[data-format],[data-exchange],#choose-part,#zoom-part')) button.disabled = busy || !root;
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
-    for(const id of ['save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
+    for(const id of ['store-work','save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
     refreshHistory(); usage(); showLayers();
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
@@ -818,6 +839,7 @@ function start(renderer) {
       const center = bounds.getCenter(new THREE.Vector3());
       clearTimeout(timer); revision++; dirty=false; sources=model.sources;
       storedSelection=savedPaint=savedView=null;
+      for(const id of ['work-title','work-notes','work-tags']) select('#'+id).value='';
       select('#diagnosis').textContent=select('#slots').textContent='';
       region.value='one'; select('#detail').value='0';
       for(const id of ['recall','recall-selection','revert']) select('#'+id).disabled=true;

@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <small class="version">v1.4.0</small></h1><div class="settings"><label><input id="dark" type="checkbox">ダーク</label><button id="fullscreen">全画面</button></div>
+    <h1>モデル着色 <small class="version">v1.5.0</small></h1><div class="settings"><label><input id="dark" type="checkbox">ダーク</label><button id="fullscreen">全画面</button></div>
   </header>
   <main>
     <div class="workspace">
@@ -40,6 +40,18 @@
           <p id="face-count" hidden></p>
           <div class="tools"><button id="save-project" disabled>作業を保存</button><button id="restore" disabled>下書き復元</button></div>
           <small id="draft-status">端末内に最新の作業を自動保存</small>
+          <details id="library"><summary>この端末の作品・配色比較</summary>
+            <p>このブラウザー内に別の作品として保存します。サイトデータを消すと失われるため、大切な作品はダウンロードしてください。</p>
+            <label>作品名 <input id="work-title" maxlength="64"></label>
+            <label>タグ <input id="work-tags" maxlength="100"></label>
+            <label>メモ <textarea id="work-notes" maxlength="500"></textarea></label>
+            <button id="store-work">新しい作品として保存</button>
+            <label>検索 <input id="search" type="search"></label>
+            <label><input type="checkbox" id="starred"> お気に入りだけ</label>
+            <label><input type="checkbox" id="trash"> ゴミ箱を表示</label>
+            <button id="compare" disabled>2件の画像を比較</button>
+            <div id="works"></div>
+          </details>
           <details><summary>保存と復元</summary>
             <p>作業ファイル（.spoolpaint）には元のモデルと使用した関連ファイルとレイヤーごとの色・質感が入ります。「ファイルを選択」で開けます。履歴は含みません。</p>
             <label><input id="autosave" type="checkbox" checked> この端末に自動保存（最新1件）</label>
@@ -219,5 +231,6 @@
       </aside>
     </div>
   </main>
+<dialog id="compare-dialog"><form method="dialog"><button>閉じる</button></form><div id="comparison"></div></dialog>
 </body>
 </html>

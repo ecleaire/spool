@@ -82,3 +82,15 @@ body.dark{--line:#527065;--soft:#263e36;background:#10201b;color:#eff6f0;color-s
 #stop-video{position:absolute;z-index:4;bottom:8px;left:8px}.recording .quick,.recording .view-actions{display:none}
 
 #trace{position:absolute;inset:0;pointer-events:none}
+
+#library input:not([type=checkbox]),#library textarea{width:100%;font:inherit}
+#works{max-height:32rem;overflow:auto;overflow-wrap:anywhere}
+#works article{padding:.7rem 0;border-top:1px solid var(--line)}
+#works small,#works img{display:block;margin:.35rem 0}
+#works img,#comparison img{width:100%;background:#edf1e9;border-radius:.5rem}
+#works img{max-height:160px;object-fit:contain}
+#comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+#comparison figure{margin:0;overflow-wrap:anywhere}
+#compare-dialog{width:min(94vw,1200px);border:0;border-radius:12px}
+#compare-dialog::backdrop{background:#0b201dcc}
+#compare-dialog form{text-align:right;margin-bottom:8px}

@@ -51,7 +51,7 @@ export async function unpack(blob) {
   return {files,saved:{layers,active:info.active,detail}};
 }
 let connection;
-export function draft(action, value) {
+export function draft(action, value, key="current") {
   connection ??= new Promise((resolve,reject)=>{
     const req=indexedDB.open('spool-model-painter-v1',1);
     req.onupgradeneeded=()=>req.result.createObjectStore('drafts');
@@ -59,9 +59,9 @@ export function draft(action, value) {
     req.onerror=()=>reject(req.error);
   });
   return connection.then(db=>new Promise((resolve,reject)=>{
-    const tx=db.transaction('drafts',action==='get'?'readonly':'readwrite');
+    const tx=db.transaction('drafts',action.startsWith('get')?'readonly':'readwrite');
     const store=tx.objectStore('drafts');
-    const request=action==='put'?store.put(value,'current'):store[action]('current');
+    const request=action==='put'?store.put(value,key):store[action](key);
     tx.oncomplete=()=>resolve(request.result);
     tx.onabort=()=>reject(tx.error);
   }));
