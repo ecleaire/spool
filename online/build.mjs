@@ -86,7 +86,7 @@ const out=path.join(root,'online-dist');mkdirSync(out,{recursive:true});
 writeFileSync(path.join(out,catalogFile),catalogText);
 writeFileSync(path.join(out,'config.json'),JSON.stringify(config));
 writeFileSync(path.join(out,'online.css'),onlineStyles);
-writeFileSync(path.join(out,'offline.html'),readFileSync(path.join(root,'dist/index.html')));
+writeFileSync(path.join(out,'offline.html'),readFileSync(path.join(root,'dist/index.html'),'utf8').replace('<meta charset="UTF-8">','<meta charset="UTF-8"><link rel="icon" type="image/svg+xml" href="./favicon.svg">'));
 await build({entryPoints:[path.join(root,'online/client.mjs')],outfile:path.join(out,'online.js'),bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,define:{__SPOOL_EVENT_ENABLED__:JSON.stringify(eventEnabled),__SPOOL_VERSION__:JSON.stringify(version),__SPOOL_BUILD__:JSON.stringify(sourceSha)}});
 const digest=code=>'sha256-'+createHash('sha256').update(code).digest('base64');
 const bundleHash=digest(readFileSync(path.join(out,'online.js')));
