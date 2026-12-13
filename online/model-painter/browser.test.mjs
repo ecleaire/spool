@@ -86,6 +86,7 @@ try {
   await page.locator('#open-color-picker').click();
   await page.locator('#color').fill('#cd3b40');
   await page.keyboard.press('Escape');
+  assert.match(await page.locator('#status').innerText(), /1 面を塗りました/);
   const applySelected = page.getByRole('button', {name: '選択した 2 面を塗る'});
   await applySelected.click();
   assert.equal(await page.locator('#selection-count').innerText(), '2 面を選択中');
@@ -115,6 +116,7 @@ try {
   await page.keyboard.up('Shift');
   assert.equal(await page.locator('#selection-count').innerText(), '2 面を選択中');
   await page.getByRole('button', {name:'青', exact:true}).click();
+  assert.match(await page.locator('#status').innerText(), /2 面を塗りました/);
   await page.locator('#finish').selectOption('2');
   await page.keyboard.press('g');
   const glossy = await gltf();

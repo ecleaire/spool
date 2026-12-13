@@ -163,7 +163,7 @@ function start(renderer) {
     rotate: 'ドラッグで回転。ホイールやピンチで拡大・縮小。',
     paint: 'クリック、またはなぞって着色。右ドラッグで回転。',
     erase: '面をなぞって元の色と質感に戻します。',
-    select: 'Shift＋クリック、または「追加選択」で面を増やせます。',
+    select: '面を選んで色を選ぶと塗れます。Shift＋クリックで面を追加。',
     bucket: '選択した面を一括で着色します。未選択なら、クリックした面とつながる平面を塗ります。',
     pick: '面をクリックして、その面の色を取得します。',
   };
@@ -190,6 +190,10 @@ function start(renderer) {
     ['ライム','#9abd51'],['水色','#60b5d3'],['青','#285ac9'],['紫','#8054bd'],
     ['ピンク','#de6ea1'],['白','#ffffff'],['グレー','#85939a'],['黒','#202629'],
   ];
+  function applyChosenColor() {
+    if (!busy && !stroke && selected.size && (mode === 'select' || mode === 'bucket')) fillSelection();
+  }
+  color.addEventListener('change', applyChosenColor);
   function swatch(name, value) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -199,6 +203,7 @@ function start(renderer) {
     button.style.setProperty('--swatch', value);
     button.addEventListener('click', () => {
       color.value = value;
+      applyChosenColor();
       showColor();
       if (mode !== 'select' && mode !== 'bucket') setMode('paint');
     });
@@ -367,6 +372,7 @@ function start(renderer) {
       for (const face of faces) applyColor(changes, entry, face, value);
     }
     record(changes);
+    selectionDirty = false;
     selectionOverlay.visible = false;
     requestRender();
     if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
