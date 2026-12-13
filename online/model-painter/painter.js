@@ -175,7 +175,9 @@ function start(renderer) {
     controls.touches.ONE = value === 'rotate' ? THREE.TOUCH.ROTATE : null;
     for (const button of all('button[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === value));
     select('#mode-hint').textContent = hints[value];
-    select('#selection-tools').hidden = value !== 'select';
+    select('#selection-tools').hidden = value !== 'select' && value !== 'bucket';
+    extend.hidden = value !== 'select';
+    select('#select-all').hidden = value !== 'select';
     selectionOverlay.visible = selected.size > 0 && (value === 'select' || value === 'bucket');
     brushOutline.hidden = true;
     requestRender();
@@ -288,6 +290,7 @@ function start(renderer) {
       paintMeshes = [...entries.keys()];
       undo.length = redo.length = 0;
       modified.clear();
+      extend.setAttribute('aria-pressed', 'false');
       selected.clear();
       selectionDirty = true;
       const scale = 2 / length;
@@ -372,7 +375,7 @@ function start(renderer) {
       for (const face of faces) applyColor(changes, entry, face, value);
     }
     record(changes);
-    selectionDirty = false;
+    if (selectionDirty) rebuildSelection();
     selectionOverlay.visible = false;
     requestRender();
     if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
@@ -498,7 +501,7 @@ function start(renderer) {
   const toolKeys = {h:'rotate', b:'paint', v:'select', g:'bucket', i:'pick', e:'erase'};
   window.addEventListener('keydown', event => {
     if (!root || busy || stroke || event.defaultPrevented || event.isComposing || event.altKey ||
-        event.target.closest?.('input, textarea, select, [contenteditable]') ||
+        event.target.closest?.('input:not([type=range]), textarea, select, [contenteditable]') ||
         colorPicker.matches(':popover-open')) return;
     const key = event.key.toLowerCase();
     let action;

@@ -98,6 +98,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#selection-count').isVisible(), false);
   assert.equal(await page.locator('#paint-selected').isVisible(), false);
+  await page.locator('#diameter').focus();
   await page.keyboard.press('Meta+a');
   assert.equal(await page.locator('#selection-count').innerText(), '2 面を選択中');
   await page.keyboard.press('Escape');
@@ -120,6 +121,9 @@ try {
   await page.locator('#finish').selectOption('2');
   await page.keyboard.press('g');
   const glossy = await gltf();
+  await page.locator('#clear-selection').click({timeout:3000});
+  assert.equal(await page.locator('#selection-count').isVisible(), false);
+  assert.equal(await page.locator('button[data-mode=bucket]').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(await page.locator('#recent-colors button').evaluateAll(buttons => buttons.map(button => button.title)), ['#285AC9', '#CD3B40']);
   const gloss = glossy.materials.findIndex(m => m.name === 'SPOOL glossy paint');
   const glossIndices = glossy.meshes[0].primitives.find(p => p.material === gloss).indices;
