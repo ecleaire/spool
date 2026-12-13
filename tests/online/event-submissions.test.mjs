@@ -109,6 +109,7 @@ try{
   assert.equal((await call('works/'+work.id,'member',{method:'PUT',body:form})).status,403);
   for(let i=0;i<5;i++)assert.equal((await unlock('wrong')).status,403);
   assert.equal((await unlock('new-edit-code')).status,429);
+  await bucket.put('settings/operations.json',JSON.stringify({open:true,closesAt:null,reactionLimited:true,limit:13,seconds:3,winners:{}}));
   const react=()=>call('works/'+work.id+'/reactions','member',{method:'POST',body:JSON.stringify({type:'like'})});
   const realNow=Date.now;
   let now=realNow();

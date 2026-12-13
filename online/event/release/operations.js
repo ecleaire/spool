@@ -12,6 +12,13 @@ export function editOperations(session,awards,works,onSaved){
     const date=rules[key]==null?null:new Date(rules[key]);
     fields[key].value=date?new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16):'';
   }
+  fields.reactionMode.value=rules.reactionLimited?'limited':'free';
+  fields.reactionMode.onchange=()=>{
+    const free=fields.reactionMode.value==='free';
+    form.querySelector('#reaction-limits').hidden=free;
+    fields.limit.disabled=fields.seconds.disabled=free;
+  };
+  fields.reactionMode.onchange();
   fields.limit.value=rules.limit;
   fields.seconds.value=rules.seconds;
   const winners=form.querySelector('.winner-fields');
@@ -45,7 +52,8 @@ export function editOperations(session,awards,works,onSaved){
   form.onsubmit=async event=>{
     event.preventDefault();
     const body={open:fields.open.checked,startsAt:fields.startsAt.value?new Date(fields.startsAt.value).getTime():null,closesAt:fields.closesAt.value?new Date(fields.closesAt.value).getTime():null,
-      limit:fields.limit.valueAsNumber,seconds:fields.seconds.valueAsNumber,revision:rules.revision,
+      reactionLimited:fields.reactionMode.value==="limited",
+      limit:fields.limit.disabled?rules.limit:fields.limit.valueAsNumber,seconds:fields.seconds.disabled?rules.seconds:fields.seconds.valueAsNumber,revision:rules.revision,
       winners:Object.fromEntries([...winners.querySelectorAll('select')].filter(s=>s.value).map(s=>[s.dataset.award,s.value]))};
     const fieldset=form.querySelector('fieldset');
     fieldset.disabled=true;

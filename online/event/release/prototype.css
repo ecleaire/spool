@@ -372,6 +372,15 @@ body[data-environment=production] .test-badge,body[data-environment=production] 
   font-size: 13px;
   line-height: 1.5;
 }
+.prototype-footer .event-notes .event-disclaimer,.prototype-footer .event-terms,.prototype #entry-notice {
+  text-align:left; color:#193f34; font-size:16px; font-weight:400; line-height:1.75; letter-spacing:normal; overflow-wrap:anywhere;
+}
+.prototype-footer .event-terms p { max-width:68ch; margin:14px 0; color:inherit; font-size:inherit; }
+#entry-notice summary { cursor:pointer; min-height:44px; align-content:center; font-weight:600; }
+#entry-notice ul { padding-left:1.3em; margin:0; }
+#entry-notice li+li { margin-top:.5em; }
+.event-terms strong,.entry-notice strong { display:block; }
+.prototype #entry-notice { padding:12px 16px; background:#f1f6ee; border-left:3px solid #376447; }
 .prototype-footer #storage-state:empty { display: none; }
 
 /* Keep the work itself and its controls together in the available viewport. */

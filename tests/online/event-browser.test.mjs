@@ -64,7 +64,9 @@ let failMemberSessionOnce=false,failGuestWorksOnce=false;
 let stalledModelRoute, stalledModelResponse;
 let unavailableRoute, heldViewer, heldGallery, heldEventWorker, heldGuestSession, heldReactionRead, demosEnabled=false;
 const heldSubmission=new Promise(resolve=>{resumeSubmission=resolve});
+let holdReactionReply;
 const slowReaction=new Promise(resolve=>{resumeReactions=resolve});
+await bucket.put('settings/operations.json',JSON.stringify({open:true,closesAt:null,reactionLimited:true,limit:13,seconds:3,winners:{}}));
 const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
@@ -114,6 +116,9 @@ const server=http.createServer(async(req,res)=>{
         headers:{Authorization:'Bearer '+token,...(req.headers['content-type']?{'Content-Type':req.headers['content-type']}:{})},
         body:chunks.length?Buffer.concat(chunks):undefined}),
         {BUCKET:bucket,listEditAccounts:async()=>[{email:'another-member',is_admin:false}],SPOOL_EVENT_DEMOS:String(demosEnabled),EVENT_IDENTITY:{fetch:async()=>Response.json({id:guest?req.headers.authorization.slice(7):currentAccount,guest,allowed:true,canManageEvents:!guest&&administrator})}});
+      if(holdReactionReply&&req.method==='POST'&&route.endsWith('/reactions')){
+        const held=holdReactionReply;holdReactionReply=null;held.saved();await held.reply;
+      }
       res.writeHead(result.status,Object.fromEntries(result.headers)).end(Buffer.from(await result.arrayBuffer()));return;
     }
     if(url.pathname==='/spool/'){
@@ -227,6 +232,7 @@ try{
       assert.ok(await disclaimer.isHidden() && await device.locator('#storage-state').isHidden());
       await notes.click();
       assert.ok(await disclaimer.isVisible() && await device.locator('#storage-state').isVisible());
+      assert.match(await device.locator('.event-terms').innerText(),/件数は人数を表しません/);
       assert.match(await disclaimer.textContent(),/SPOOLの独自企画.*商標権/);
       await notes.click();
       const [searchBox,icon,sort,dir,refresh]=await Promise.all(
@@ -621,7 +627,7 @@ try{
     assert.equal(prompts.length,count);
     assert.equal(await page.locator('#submission').isVisible(),true);
     assert.equal(await page.locator('#work-title').inputValue(),'STL test');
-    assert.equal(documents.size,0);
+    assert.deepEqual([...documents.keys()],['settings/operations.json']);
   }
   const photoDecodes=await page.evaluate(()=>window.postPhotoDecodes);
   assert.ok(photoDecodes>0,'Selected photo is prepared before posting');
@@ -1195,6 +1201,15 @@ try{
     if(tab==='content'){
       const rules=page.locator('#operations-form');
       await rules.locator('..').locator('summary').click();
+      const mode=rules.locator('[name=reactionMode]');
+      assert.equal(await mode.inputValue(),'limited');
+      await mode.selectOption('free');
+      assert.ok(await rules.locator('[name=limit]').isHidden());
+      await rules.getByRole('button',{name:'設定を保存'}).click();
+      await rules.getByRole('status').filter({hasText:'保存しました'}).waitFor();
+      assert.equal((await documents.get('settings/operations.json').json()).reactionLimited,false);
+      await mode.selectOption('limited');
+      assert.ok(await rules.locator('[name=seconds]').isVisible());
       await rules.locator('#get-reaction-invite').click();
       await rules.locator('#reaction-invite-url:visible').waitFor();
       inviteUrl=await rules.locator('#reaction-invite-url').inputValue();
@@ -1467,14 +1482,15 @@ try{
   failGuestWorksOnce=true;
   const guestCard=visitor.locator('.work-card').filter({hasText:'STL test'});
   try{
+    const earlyThumb=visitor.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/thumb') && response.ok());
     const worksRead=visitor.waitForResponse(r=>new URL(r.url()).pathname==='/functions/v1/spool-events/api/works' && r.ok());
     await visitor.goto(origin+'/spool/event/index.html#works',{waitUntil:'commit'});
     await worksRead;
     assert.ok(await visitor.evaluate(()=>!navigator.serviceWorker.controller), 'Guest works arrive before worker installation');
-    const earlyThumb=visitor.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/thumb') && response.ok());
+    const thumb=await earlyThumb;
+    assert.equal(await visitor.evaluate(()=>navigator.serviceWorker.controller===null),true);
     releaseEventWorker();
     heldEventWorker=null;
-    const thumb=await earlyThumb;
     const thumbPath=new URL(thumb.url()).pathname.replace('/functions/v1/spool-events','');
     const earlyReads=seen.filter(route=>route===thumbPath).length;
     releaseGallery();
@@ -1522,7 +1538,13 @@ try{
     const cover=slowMediaVisitor.locator('.work-card img').first();
     await cover.waitFor();
     assert.equal(await slowMediaVisitor.evaluate(()=>navigator.serviceWorker.controller===null),true);
+    // Original photos wait for the worker. Small public thumbnails can render first.
     assert.equal(await cover.getAttribute('src'),null);
+    const earlyImage=slowMediaVisitor.locator('.work-card img[data-primary-url*="/thumb?"]').first();
+    await earlyImage.waitFor();
+    await slowMediaVisitor.waitForFunction(image=>image.naturalWidth>0,await earlyImage.elementHandle());
+    assert.match(await earlyImage.getAttribute('src'),/^data:image\//);
+    assert.equal(await slowMediaVisitor.evaluate(()=>navigator.serviceWorker.controller===null),true);
     assert.ok(await slowMediaVisitor.locator('#event-loading').isHidden());
     const winner=slowMediaVisitor.getByRole('button',{name:'受賞作品：STL test',exact:true});
     await winner.click();
@@ -1777,6 +1799,61 @@ try{
   assert.ok(await like.isEnabled());
   await visitor.reload();await guestCard.click();
   await visitor.waitForFunction(value=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+13);
+  // Existing installations have numeric limits and no explicit opt-in.
+  const settingsKey='settings/operations.json';
+  const configured=documents.get(settingsKey);
+  try{
+    const legacy=await configured.json();
+    delete legacy.reactionLimited;
+    delete legacy.limitEpoch;
+    await bucket.put(settingsKey,JSON.stringify(legacy));
+    await visitor.reload();
+    await guestCard.click();
+    await like.waitFor();
+    const writes=[];
+    const onResponse=response=>{
+      if(response.url().endsWith('/'+workId+'/reactions')&&response.request().method()==='POST')writes.push(response);
+    };
+    visitor.on('response',onResponse);
+    await like.evaluate(button=>{for(let i=0;i<20;i++)button.click()});
+    assert.ok(await like.isEnabled());
+    const expected=before+33;
+    for(let i=0;i<200&&writes.length<20;i++)await new Promise(resolve=>setTimeout(resolve,50));
+    visitor.off('response',onResponse);
+    assert.equal(writes.length,20);
+    assert.equal((await writes[19].json()).counts.like,expected);
+    assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,expected);
+    const loaded=visitor.waitForResponse(r=>r.url().endsWith('/api/reactions')&&r.ok());
+    await visitor.reload();
+    await guestCard.click();
+    await visitor.locator('#work-detail[open]').waitFor();
+    await like.waitFor();
+    assert.equal((await (await loaded).json()).counts[workId].like,expected);
+    assert.equal(Number(await like.locator('.reaction-count').innerText()),expected);
+    assert.ok(await like.isEnabled());
+    let saved,release;
+    const firstSaved=new Promise(resolve=>saved=resolve);
+    holdReactionReply={saved,reply:new Promise(resolve=>release=resolve)};
+    try{
+      await like.evaluate(button=>{for(let i=0;i<12;i++)button.click()});
+      await firstSaved;
+      await visitor.locator('#detail-reactions .reaction-status').filter({hasText:'残り 12 件'}).waitFor();
+      visitor.once('dialog',dialog=>dialog.accept());
+      await visitor.reload({waitUntil:'commit'});
+    }finally{release();holdReactionReply=null}
+    await guestCard.click();
+    await like.waitFor();
+    for(let i=0;i<150;i++){
+      if((await documents.get('reactions/'+workId+'.json').json()).counts.like===expected+12)break;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,expected+12);
+    await visitor.waitForFunction(n=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===n,expected+12);
+    assert.equal(await visitor.evaluate(()=>sessionStorage.getItem('spool-reaction-reload-v1')),null);
+    console.log('PASS forced reload with 1 pending response and 11 queued taps');
+    console.log('PASS regular guest: legacy settings, 20 more taps without cooldown and exact persisted count');
+  }finally{documents.set(settingsKey,configured)}
+
   demosEnabled=true;
   // Keep the pointer outside the work cards so the reload exercises a visit
   // without an intentional model prefetch.

@@ -25,8 +25,9 @@ const request=(path,method='GET',body,admin=true)=>release.fetch(new Request('ht
  EVENT_IDENTITY:{fetch:async()=>Response.json({allowed:true,id:'member',email:'member@test.example',canManageEvents:admin})}});
 const session=async()=>await (await request('/session','GET',undefined,false)).json();
 const {operations}=await session();
+assert.equal(operations.reactionLimited,false);
 assert.equal(operations.limit,13);
-for(const changes of [{open:false},{open:true,startsAt:Date.now()+60000},{startsAt:null,closesAt:Date.now()-1000},{closesAt:null,open:true,limit:2,seconds:19}]){
+for(const changes of [{open:false},{open:true,startsAt:Date.now()+60000},{startsAt:null,closesAt:Date.now()-1000},{closesAt:null,open:true,reactionLimited:true,limit:2,seconds:19}]){
  const latest=(await session()).operations;
  assert.equal((await request('/admin/operations','PUT',{...latest,...changes})).status,200);
  assert.equal((await session()).canSubmit,changes.limit===2);
@@ -176,6 +177,22 @@ for(let i=0;i<16;i++){
   assert.deepEqual(await result.json(),{counts:{like:i+3},batch:0,until:0});
 }
 assert.equal((await request('/works/entry/reactions','POST',{type:'like'},false)).status,429);
+const changeLimit=async reactionLimited=>request('/admin/operations','PUT',{...(await session()).operations,reactionLimited});
+assert.equal((await changeLimit('false')).status,400);
+for(const invalid of [{limit:0},{limit:101},{seconds:0},{seconds:3601},{limit:2.5},{seconds:1.1}]){
+ const current=(await session()).operations;
+ assert.equal((await request('/admin/operations','PUT',{...current,...invalid})).status,400);
+ assert.equal((await session()).operations.revision,current.revision);
+}
+assert.equal((await request('/admin/operations','PUT',{...(await session()).operations,reactionLimited:false},false)).status,403);
+assert.equal((await session()).operations.reactionLimited,true);
+assert.equal((await changeLimit(false)).status,200);
+for(let tap=1;tap<=20;tap++){
+ const response=await request('/works/entry/reactions','POST',{type:'like'},false);
+ assert.deepEqual(await response.json(),{counts:{like:18+tap},batch:0,until:0});
+}
+assert.equal((await changeLimit(true)).status,200);
+assert.equal((await (await request('/works/entry/reactions','POST',{type:'like'},false)).json()).batch,1);
 const account={email:'member@test.example',action:'post',allowed:false};
 assert.equal((await request('/admin/edit-access/accounts','PUT',account)).status,200);
 assert.equal((await session()).canSubmit,false);

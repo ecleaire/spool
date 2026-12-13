@@ -40,5 +40,20 @@ export function createReactionQueue({limit, state, send, acknowledge, changed, f
     changed();
     void drain(work, queue);
   }
-  return {tap, full, pending, saving:()=>queues.size > 0};
+  // The first tap is already in flight. Never replay it on navigation.
+  function handoff(save){
+    const rows=Array.from(queues,([work,queue])=>[work,queue.slice(1)]);
+    if(!rows.length||!save(rows))return;
+    for(const queue of queues.values())queue.splice(1);
+  }
+  function resume(work,types){
+    if(!types.length||limit()!==Infinity)return;
+    const existing=queues.get(work);
+    if(existing){for(const type of types)existing.push(type);changed();return}
+    const queue=types.slice();
+    queues.set(work,queue);
+    changed();
+    void drain(work,queue);
+  }
+  return {tap, full, pending,handoff,resume,remaining:work=>queues.get(work)?.length||0,saving:()=>queues.size > 0};
 }

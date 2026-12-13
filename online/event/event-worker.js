@@ -42,7 +42,7 @@ async function forward(event,url){
   try{
     const result=await fetch(config.url+'/functions/v1/spool-events'+url.pathname+url.search,{
       method:request.method,headers,body:['GET','HEAD'].includes(request.method)?undefined:await request.blob(),
-      credentials:'omit',redirect:'error',cache:'no-store',signal:request.signal
+      credentials:'omit',redirect:'error',cache:'no-store',signal:request.keepalive?undefined:request.signal
     });
     return new Response(result.body,{status:result.status,headers:{'Content-Type':result.headers.get('Content-Type')||'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',"Content-Security-Policy":"default-src 'none'",
       ...(result.headers.has('Content-Disposition')?{'Content-Disposition':result.headers.get('Content-Disposition')}:{})}});

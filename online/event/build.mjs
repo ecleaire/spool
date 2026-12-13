@@ -38,7 +38,7 @@ async function eventStyles(){
     safelist:{greedy:[/event-/i,/prototype/,/ornament-/,/dialog/,/modal/,/is-/]},
   });
   const css=[...rules.map(result=>result.css),readFileSync(new URL('prototype.css',source),'utf8')].join('\n');
-  return (await transform(css,{loader:'css',minifyWhitespace:true})).code;
+  return (await transform(css,{loader:'css',minifyWhitespace:true,minifySyntax:true})).code;
 }
 export async function buildEvent(outputs,config,submissionsOpen,version){
   const css=await eventStyles();
@@ -46,9 +46,11 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const viewer=await build({entryPoints:[fileURLToPath(new URL('model-viewer.mjs',source))],bundle:true,format:'esm',
     charset:'utf8',minify:true,write:false});
   const viewerVersion=createHash('sha256').update(viewer.outputFiles[0].contents).digest('hex').slice(0,16);
+  const history=await build({entryPoints:[fileURLToPath(new URL('reaction-history.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
+  const historyURL='./reaction-history.js?v='+createHash('sha256').update(history.outputFiles[0].contents).digest('hex').slice(0,16);
   const gallery=await build({entryPoints:[fileURLToPath(new URL('gallery.js',source))],bundle:true,format:'esm',
-    external:['./viewer.js','./edit-access.js','./stl.js'],charset:'utf8',minify:true,write:false,
-    define:{__EVENT_VIEWER_VERSION__:JSON.stringify(viewerVersion)}});
+    external:[historyURL,'./viewer.js','./edit-access.js','./stl.js'],charset:'utf8',minify:true,write:false,
+    define:{__EVENT_HISTORY_URL__:JSON.stringify(historyURL),__EVENT_VIEWER_VERSION__:JSON.stringify(viewerVersion)}});
   const editAccess=await build({entryPoints:[fileURLToPath(new URL('edit-access.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const stl=await build({entryPoints:[fileURLToPath(new URL('stl.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});
@@ -91,9 +93,10 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     .replace('</body>','</template></body>');
   for(const parent of outputs){
     const dir=path.join(parent,'event');
-    checkDirectory(dir,[...assets,'edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
+    checkDirectory(dir,[...assets,'reaction-history.js','edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
     mkdirSync(path.join(dir,'assets'),{recursive:true});
     for(const asset of assets)writeFileSync(path.join(dir,asset),asset==='prototype.css'?css:asset==='stl.js'?stl.outputFiles[0].contents:readFileSync(new URL(asset,source)));
+    writeFileSync(path.join(dir,'reaction-history.js'),history.outputFiles[0].contents);
     writeFileSync(path.join(dir,'reaction-invite.html'),invitePage);
     writeFileSync(path.join(dir,'submissions.html'),liveHtml);
     writeFileSync(path.join(dir,'announcement.js'),readFileSync(new URL('./announcement.js',import.meta.url)));

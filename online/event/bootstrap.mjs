@@ -7,6 +7,23 @@ const parsed=document.readyState==='loading'
   ? new Promise(resolve=>document.addEventListener('readystatechange',resolve,{once:true}))
   : Promise.resolve();
 const config=__EVENT_CONFIG__;
+// Only the first public covers use this short-lived path while the worker starts.
+async function earlyCover(path,token){
+  try{
+    const response=await fetch(new URL('/functions/v1/spool-events'+path,config.url),{
+      headers:{apikey:config.key,Authorization:'Bearer '+token},
+      credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4500)
+    });
+    if(!response.ok)return null;
+    const blob=await response.blob();
+    if(!/^image\/(webp|jpeg|png|avif)$/i.test(blob.type)||blob.size>512*1024)return null;
+    return await new Promise(resolve=>{
+      const reader=new FileReader();
+      reader.onloadend=()=>resolve(reader.result);
+      reader.readAsDataURL(blob);
+    });
+  }catch{return null}
+}
 const key=authStorageKey(config.url);
 function guestToken(){
   let id=crypto.randomUUID();
@@ -78,6 +95,18 @@ async function start(){
     if(!/^[a-f0-9-]{36}$/.test(invite))throw Error('限定ページのURLを確認してください。');
   }
   const member=privateVisit ? null : eventMember();
+  // Start only the poster variants selected by the guest stylesheet.
+  if(!member&&!privateVisit&&!location.hash&&!navigator.connection?.saveData &&
+     CSS.supports('background-image','image-set(url("a.avif") type("image/avif"))')){
+    const hd=matchMedia('(min-resolution: 1.5dppx)').matches;
+    for(const part of ['title','tree']){
+      if(!hd&&(part==='tree'||!matchMedia('(min-width: 1240px)').matches))continue;
+      const hint=document.createElement('link');
+      hint.rel='preload';hint.as='image';hint.type='image/avif';
+      hint.href='./assets/ornament-'+part+'-hd.avif';
+      document.head.append(hint);
+    }
+  }
   const directGuestToken=member?null:guestToken();
   const authorization=prepareAuthorization(member,directGuestToken);
   navigator.serviceWorker.addEventListener('message',async event=>{
@@ -118,11 +147,14 @@ async function start(){
   const reads=Promise.resolve(directReads).then(result=>result||workerReady.then(()=>startGalleryReads()));
   if(!privateVisit){
     const images=new Map();
-    const works=reads.then(initial=>{
+    reads.then(initial=>{
       initial.initialThumbnails=images;
-      return initial.works;
-    });
-    Promise.all([parsed,workerReady,works]).then(([,,result])=>{
+      // Register before the gallery consumes the works promise, even on a warm JS cache.
+      if(directGuestToken)return initial.works.then(result=>preload(result,true));
+      return Promise.all([parsed,workerReady,initial.works]).then(([,,result])=>preload(result,false));
+    }).catch(()=>{/* The gallery handles startup and request errors. */});
+    function preload(result,guest){
+      if(document.readyState==='loading')return parsed.then(()=>preload(result,guest));
       const grid=document.querySelector('#gallery');
       if(result.status!=='fulfilled' || !grid || grid.childElementCount)return;
       const nearby=location.hash==='#works' || grid.getBoundingClientRect().top<=innerHeight;
@@ -136,9 +168,11 @@ async function start(){
         image.decoding='async';
         image.fetchPriority='high';
         images.set(url,image);
-        image.src=url;
+        if(guest&&!navigator.serviceWorker.controller){
+          image.earlyCover=earlyCover(url,directGuestToken);
+        }else image.src=url;
       }
-    }).catch(()=>{/* The gallery handles startup and request errors. */});
+    }
   }
   const [{startGallery},initialReads]=await Promise.all([gallery,reads]);
   if(!directGuestToken || privateVisit){
