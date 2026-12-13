@@ -61,3 +61,24 @@ details input:not([type=checkbox]),details select{min-height:32px;max-width:100%
 #marquee{position:absolute;pointer-events:none;background:#0b94772b;border:1px solid #086951;outline:1px dashed white}#diagnosis{white-space:pre-line}.rgb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;margin:.5rem 0}.rgb input{min-width:0}
 
 #layer-list,#parts{width:100%;margin-top:.5rem;font:inherit}#layer-list option{padding:.22rem}
+
+#stamp-preview{position:absolute;z-index:1;width:auto;height:auto;pointer-events:none;transform:translate(-50%,-50%);opacity:.68}#stamps button[aria-pressed=true]{background:#194c3d;color:white}
+
+.settings{margin-left:auto;display:flex;align-items:center;gap:.7rem;font-size:.84rem}
+.settings button{background:transparent;color:white;min-height:34px;padding:.25rem .5rem}
+.settings button:hover:not(:disabled){color:#173b2e}
+.quick{position:absolute;left:8px;bottom:8px;display:flex;gap:4px;z-index:1}
+.quick button{min-height:36px;font-size:.82rem;padding:.32rem .55rem}
+body.dark{--line:#527065;--soft:#263e36;background:#10201b;color:#eff6f0;color-scheme:dark}
+.dark .panel,.dark button:not([data-color]):not(.primary):not([aria-pressed=true]){background:#1d332c;color:#eef5ee}
+.dark summary,.dark #draft-status,.dark .panel p,.dark .recent-colors p,.dark .formats,.dark .shortcuts kbd{color:#ccdfd6}
+.dark #empty,.dark #empty .formats,.dark #status[data-error]{color:#193e31}
+.dark .stage{background:#31463d}
+@media(max-width:960px){header{flex-wrap:wrap;gap:.45rem}.settings{gap:.35rem}header h1{padding-inline-start:.5rem}.quick{bottom:auto;top:6px;left:6px}.stage #status{top:48px}.quick button{min-height:32px}}
+@media(max-width:480px){.brand{font-size:1.05rem}.brand img{width:26px;height:26px}header h1{font-size:.93rem}.settings{font-size:.74rem}.settings button{font-size:.7rem}}
+
+.stage #status{transition:opacity .25s}.quick{top:7px;left:7px;bottom:auto}.stage #status{top:50px}.quick button{min-width:34px}.quick button:last-child,.quick button:nth-last-child(2){font-size:1.05rem;padding:0 .35rem}@media(max-width:365px){.quick{gap:2px}.quick button{padding:.2rem .28rem;font-size:.73rem}}
+
+#stop-video{position:absolute;z-index:4;bottom:8px;left:8px}.recording .quick,.recording .view-actions{display:none}
+
+#trace{position:absolute;inset:0;pointer-events:none}

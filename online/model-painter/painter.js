@@ -1,7 +1,9 @@
+import {present} from './presentation.js';
+import {stampTools} from './detail.js';
 import {exchange} from './exchange.js';
 import {PaintStack} from './layers.js';
 import {resizeSelection,inspect,heightFunction} from './geometry.js';
-import {inventory} from './stock.js';
+import {inventory,lab} from './stock.js';
 import {decode,project,unpack,draft,downloadBlob} from './project.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -12,7 +14,10 @@ import {createFacePicker} from './face-picker.js';
 const select = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 const status = select('#status');
+let messageTimer;
 function announce(message, error = false) {
+  clearTimeout(messageTimer); status.style.opacity='1';
+  if(!error) messageTimer=setTimeout(()=>status.style.opacity='0',4500);
   status.textContent = message;
   status.toggleAttribute('data-error', error);
 }
@@ -216,7 +221,7 @@ function start(renderer) {
       painted+=entry.paint.size;
       for(const {hex} of entry.paint.values()) counts.set(hex,(counts.get(hex)||0)+1);
     }
-    return {total,painted,counts:[...counts].sort((a,b)=>b[1]-a[1])};
+    return {total,painted,counts:[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))};
   }
   function usage() {
     if(!entries || !select('#usage').open) return;
@@ -343,14 +348,38 @@ function start(renderer) {
   };
   const region=select('#region');
   const marquee=select('#marquee');
+  const trace=select('#trace');
+  function traceMask(path){
+    const box=canvas.getBoundingClientRect();
+    trace.width=canvas.clientWidth;trace.height=canvas.clientHeight;
+    const ctx=trace.getContext('2d',{willReadFrequently:true});
+    ctx.beginPath();
+    for(const [x,y] of path) ctx.lineTo(x-box.left,y-box.top);
+    ctx.closePath();
+    ctx.fillStyle='rgba(27,180,142,.26)';ctx.fill('evenodd');
+    ctx.lineWidth=2;ctx.strokeStyle='#127257';ctx.stroke();
+    trace.hidden=false;
+  }
+  function resolveMask(path){
+    if(!path) return null;
+    traceMask(path);
+    const w=trace.width,h=trace.height,rect=canvas.getBoundingClientRect();
+    const pixels=trace.getContext('2d').getImageData(0,0,w,h).data;
+    return (x,y)=>{
+      const u=Math.floor(x-rect.left),v=Math.floor(y-rect.top);
+      return u>=0 && u<w && v>=0 && v<h && pixels[(v*w+u)*4+3]>0;
+    };
+  }
   let drag;
   function finishArea(event){
     if(!drag || event.pointerId!==drag.id) return;
-    const {x,y,add}=drag;
+    const {x,y,add,path}=drag;
+    const mask=path && path.length>=3?resolveMask(path):null;
+    trace.hidden=true;
     drag=null;
     marquee.hidden=true;
     if(event.type!=='pointerup') return;
-    if(Math.hypot(x-event.clientX,y-event.clientY)<4){
+    if(!mask && Math.hypot(x-event.clientX,y-event.clientY)<4){
       const hit=faceAt(x,y);
       changeSelection(hit?.entry,hit?.face,add);
       return;
@@ -369,16 +398,25 @@ function start(renderer) {
         center.multiplyScalar(1/3).applyMatrix4(entry.mesh.matrixWorld).project(camera);
         if(Math.abs(center.z)>1) continue;
         const u=bounds.left+(center.x+1)*bounds.width/2,w=bounds.top+(1-center.y)*bounds.height/2;
-        if((u-x)*(u-event.clientX)<=0 && (w-y)*(w-event.clientY)<=0) remember(entry,i);
+        if(mask?mask(u,w):(u-x)*(u-event.clientX)<=0 && (w-y)*(w-event.clientY)<=0) remember(entry,i);
       }
     } else {
       try {
         facePicker.invalidate();
-        facePicker.readStroke(x,y,event.clientX,event.clientY,0,remember,true);
+        if(mask){
+          const box=canvas.getBoundingClientRect();
+          facePicker.readStroke(box.left,box.top,box.right,box.bottom,0,remember,true,mask);
+        } else facePicker.readStroke(x,y,event.clientX,event.clientY,0,remember,true);
       } catch {return announce('矩形の取得に失敗しました。クリック選択をお試しください。',true);}
     }
     const old=new Map(selected);
-    choose((e,i)=>hits.get(e)?.has(i) || (add && old.get(e)?.has(i)));
+    const combine=select('#combine').value;
+    choose((e,i)=>{
+      const had=old.get(e)?.has(i),hit=hits.get(e)?.has(i);
+      if(combine==='remove') return had&&!hit;
+      if(combine==='intersect') return had&&hit;
+      return hit || ((add||combine==='union') && had);
+    });
   }
   for(const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,finishArea);
   for(const id of ['grow','shrink']) select('#'+id).onclick=()=>{
@@ -457,6 +495,92 @@ function start(renderer) {
       announce('書き出しました。読み込み先で色と寸法を確認してください。');
     } catch(error) {announce(error.message||'変換できませんでした。GLB形式をお試しください。',true);}
   };
+  const stamps=stampTools(select,announce);
+  function reduceColors(useFavorites) {
+    if(!stack || busy || stroke) return;
+    if(denyPaint()) return lockedMessage();
+    const counts=new Map();
+    for(const map of stack.current.maps) for(const code of map) if(code){
+      const rgb=code&0xffffff;
+      counts.set(rgb,(counts.get(rgb)||0)+1);
+    }
+    const max=+select('#limit').value;
+    const order=[...counts].sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
+    const toHex=n=>'#'+n.toString(16).padStart(6,'0');
+    const palette=useFavorites?favorites.slice(0,max):order.slice(0,max).map(([code])=>toHex(code));
+    if(!palette.length) return announce('編集レイヤーの塗色またはお気に入りを確認してください。');
+    const refs=palette.map(lab);
+    const map=new Map();
+    for(const [rgb] of order){
+      const [l,a,b]=lab(toHex(rgb));
+      let best=Infinity,nearest;
+      refs.forEach(([x,y,z],i)=>{
+        const distance=(l-x)**2+(a-y)**2+(b-z)**2;
+        if(distance<best) {best=distance;nearest=palette[i];}
+      });
+      map.set(rgb,nearest);
+    }
+    const changes=[];
+    stack.current.maps.forEach((data,k)=>data.forEach((code,i)=>{
+      if(!code) return;
+      const hex=map.get(code&0xffffff);
+      if((code&0xffffff)!==parseInt(hex.slice(1),16)) applyColor(changes,stack.parts[k],i,{hex,finish:(code>>>24)-1},true);
+    }));
+    record(changes);selectionOverlay.visible=false;requestRender();
+    announce(changes.length+' 面の色を変更しました。元に戻す操作で取り消せます。');
+  }
+  select('#limit').oninput=event=>select('#limit-value').textContent=event.target.value;
+  select('#simplify').onclick=()=>reduceColors(false);
+  select('#map-palette').onclick=()=>reduceColors(true);
+  const penOnly=select('#pen-only');
+  penOnly.onchange=()=>setMode(mode);
+  function brushSize(event) {
+    const n=Number(diameter.value);
+    return event.pointerType==='pen' && event.pressure && select('#pressure').checked ? Math.max(1,Math.round(n*event.pressure)):n;
+  }
+  for(const button of all('[data-jump]')) button.onclick=()=>{
+    const target=select('#'+button.dataset.jump);
+    if(target.tagName==='DETAILS') target.open=true;
+    const top=target.getBoundingClientRect().top;
+    window.scrollBy({top:top-(matchMedia('(max-width:740px)').matches?stage.offsetHeight+10:16),behavior:'smooth'});
+  };
+  const theme=select('#dark');
+  try {theme.checked=localStorage.getItem('spool-dark')==='1';} catch {}
+  document.body.classList.toggle('dark',theme.checked);
+  theme.onchange=()=>{
+    document.body.classList.toggle('dark',theme.checked);
+    try{localStorage.setItem('spool-dark',theme.checked?'1':'0');} catch {}
+  };
+  select('#fullscreen').onclick=async()=>{
+    try{
+      if(document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    }catch {announce('この端末では全画面切り替えが使えません。');}
+  };
+  for(const button of all('[data-present]')) button.onclick=async()=>{
+    if(!root || stroke || busy) return;
+    const type=button.dataset.present;
+    const controller=new AbortController();
+    const stop=select('#stop-video');
+    const panel=select('aside');
+    stop.onclick=()=>controller.abort();
+    busy=true;panel.inert=true;stop.hidden=type!=='video';
+    stage.classList.add('recording');
+    stage.scrollIntoView({block:'nearest'});
+    updateButtons();flushFaces();
+    try {
+      announce(type==='video'?'回転動画を作成中…':'六面図を作成中…');
+      const blob=await present({type,camera,renderer,controls,render:renderView,overlay:selectionOverlay,bg:select('#background').value,signal:controller.signal});
+      if(controller.signal.aborted) return announce('録画を中止しました。');
+      if(!blob?.size) throw Error('書き出しに失敗しました。');
+      downloadBlob(blob,basename()+(type==='video'?'-360.webm':'-six.png'));
+      announce('書き出しました。');
+    }catch(error){announce(error.message,true);}
+    finally {
+      panel.inert=false;stop.hidden=true;busy=false;stage.classList.remove('recording');
+      facePicker.invalidate();updateButtons();requestRender();
+    }
+  };
   const isBrush = () => mode === 'paint' || mode === 'erase';
   function requestRender() {
     if (pendingFrame) return;
@@ -474,18 +598,20 @@ function start(renderer) {
   }
   function fit() {
     controls.target.set(0, 0, 0);
-    const distance = Math.min(controls.maxDistance, Math.max(5.4, 5.4 / camera.aspect));
+    const distance = Math.min(controls.maxDistance, Math.max(viewport.clientHeight<420?6.6:5.9, 5.9 / camera.aspect));
     camera.position.copy(new THREE.Vector3(1.25, 1, 1.55).normalize().multiplyScalar(distance));
     controls.update();
     requestRender();
   }
   function updateButtons() {
-    for (const button of all('[data-format],[data-exchange],#choose-part,#zoom-part')) button.disabled = busy || !root;
+    for (const button of all('[data-present],[data-format],[data-exchange],#choose-part,#zoom-part')) button.disabled = busy || !root;
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     for(const id of ['save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
     refreshHistory(); usage(); showLayers();
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
+    select('#back-step').disabled=select('#undo').disabled;
+    select('#next-step').disabled=select('#redo').disabled;
     for (const id of ['select-all','invert-selection','unpainted']) select('#' + id).disabled = busy || !root;
     select('#erase-selection').disabled = busy || !selected.size;
     const count = [...selected.values()].reduce((sum, faces) => sum + faces.size, 0);
@@ -551,6 +677,7 @@ function start(renderer) {
       kind === 'unpainted' ? 'すべての面が着色済みです。' : '選択を解除しました。');
   }
   const hints = {
+    stamp: 'モデルをクリックしてスタンプを配置。右ドラッグで回転。',
     rotate: 'ドラッグで回転。ホイールやピンチで拡大・縮小。',
     paint: 'クリック、またはなぞって着色。右ドラッグで回転。',
     erase: '面をなぞって元の色と質感に戻します。',
@@ -559,11 +686,12 @@ function start(renderer) {
     pick: '面をクリックして、その面の色を取得します。',
   };
   function setMode(value) {
+    stamps.hide();
     mode = value;
     canvas.dataset.mode = value;
     controls.mouseButtons.LEFT = value === 'rotate' ? THREE.MOUSE.ROTATE : null;
     controls.mouseButtons.RIGHT = value === 'rotate' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
-    controls.touches.ONE = value === 'rotate' ? THREE.TOUCH.ROTATE : null;
+    controls.touches.ONE = value === 'rotate' || penOnly.checked ? THREE.TOUCH.ROTATE : null;
     for (const button of all('button[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === value));
     select('#mode-hint').textContent = hints[value];
     select('#selection-tools').hidden = value !== 'select' && value !== 'bucket';
@@ -678,8 +806,10 @@ function start(renderer) {
       if(files.length===1 && /\.spoolpaint$/i.test(files[0].name)) ({files,saved}=await unpack(files[0]));
       const model = await readModel(files);
       candidate = model.root;
-      const painted = prepareFaces(candidate);
+      const detail=saved?.detail??Number(select('#detail').value);
+      const painted = prepareFaces(candidate,detail);
       const nextStack=new PaintStack(painted.entries,saved);
+      nextStack.detail=detail;
       if(saved) for(const entry of painted.entries.values()) groupFaces(entry);
       const bounds = new THREE.Box3().setFromObject(candidate);
       const size = bounds.getSize(new THREE.Vector3());
@@ -689,7 +819,7 @@ function start(renderer) {
       clearTimeout(timer); revision++; dirty=false; sources=model.sources;
       storedSelection=savedPaint=savedView=null;
       select('#diagnosis').textContent=select('#slots').textContent='';
-      region.value='one';
+      region.value='one'; select('#detail').value='0';
       for(const id of ['recall','recall-selection','revert']) select('#'+id).disabled=true;
       select('#blank').checked=select('#lock').checked=false;
       for(const copy of wireCopies.values()) copy.dispose();
@@ -716,6 +846,7 @@ function start(renderer) {
       wrapper.position.copy(center.multiplyScalar(-scale));
       wrapper.add(root);
       select('#empty').hidden = true;
+      select('.quick').hidden=false;
       select('#view-actions').hidden = false;
       select('#model-name').textContent = fileName;
       select('#face-count').textContent = painted.total.toLocaleString('ja-JP') + ' 面';
@@ -839,6 +970,14 @@ function start(renderer) {
     const [previousX, previousY] = active.last;
     active.next = null;
     active.last = [x, y];
+    segment(active,previousX,previousY,x,y);
+    if(select('#mirror').checked){
+      const bounds=canvas.getBoundingClientRect();
+      const sum=bounds.left+bounds.right;
+      segment(active,sum-previousX,previousY,sum-x,y);
+    }
+  }
+  function segment(active,previousX,previousY,x,y){
     if (x === previousX && y === previousY && active.radius <= .5) {
       paintFaceAt(active, x, y);
       return;
@@ -858,11 +997,25 @@ function start(renderer) {
     paintWithRays(active, previousX, previousY, x, y);
   }
   canvas.addEventListener('pointerdown', event => {
+    if(event.pointerType==='touch' && penOnly.checked) return;
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
+    if(mode==='stamp'){
+      if(denyPaint()) return lockedMessage();
+      const changes=[];
+      try {
+        stamps.stamp(event.clientX,event.clientY,color.value,facePicker,(entry,i,hex)=>{
+          if(!select('#lock').checked || selected.get(entry)?.has(i)) applyColor(changes,entry,i,{hex,finish:+finish.value});
+        });
+        if(changes.length) announce(changes.length+' 面にスタンプを配置しました。');
+      } catch {announce('スタンプの描画に失敗しました。',true);}
+      finally {record(changes);}
+      return;
+    }
     if((isBrush() || mode==='bucket') && denyPaint()) return lockedMessage();
-    if(mode==='select' && region.value==='rect'){
+    if(mode==='select' && ['rect','lasso'].includes(region.value)){
       drag={id:event.pointerId,x:event.clientX,y:event.clientY,add:event.shiftKey||extend.getAttribute('aria-pressed')==='true'};
+      if(region.value==='lasso') drag.path=[[drag.x,drag.y]];
       canvas.setPointerCapture(event.pointerId);
       return;
     }
@@ -908,19 +1061,28 @@ function start(renderer) {
     canvas.setPointerCapture(event.pointerId);
     stroke = {
       id: event.pointerId, value: mode === 'paint' ? paintValue() : undefined, changes: [],
-      radius: Number(diameter.value) / 2, last: [event.clientX, event.clientY], next: [event.clientX, event.clientY],
+      radius: brushSize(event) / 2, last: [event.clientX, event.clientY], next: [event.clientX, event.clientY],
     };
     facePicker.invalidate();
     drawStroke();
   }, true);
   canvas.addEventListener('pointermove', event => {
+    if(mode==='stamp' && event.pointerType!=='touch' && !event.buttons){
+      stamps.show(event.clientX,event.clientY,color.value);return;
+    }
+    stamps.hide();
     if(drag && drag.id===event.pointerId){
       const box=canvas.getBoundingClientRect();
+      if(drag.path){
+        drag.path.push([event.clientX,event.clientY]);
+        traceMask(drag.path);
+        return;
+      }
       marquee.hidden=false;
       Object.assign(marquee.style,{left:Math.min(event.clientX,drag.x)-box.left+'px',top:Math.min(event.clientY,drag.y)-box.top+'px',width:Math.abs(event.clientX-drag.x)+'px',height:Math.abs(event.clientY-drag.y)+'px'});
       return;
     }
-    const size = Number(diameter.value);
+    const size = brushSize(event);
     brushOutline.hidden = !isBrush() || !root || size === 1 || event.pointerType === 'touch';
     if (!brushOutline.hidden) {
       const bounds = canvas.getBoundingClientRect();
@@ -930,10 +1092,11 @@ function start(renderer) {
       });
     }
     if (stroke?.id !== event.pointerId) return;
+    if(event.pointerType==='pen') stroke.radius=size/2;
     stroke.next = [event.clientX, event.clientY];
     requestRender();
   });
-  canvas.addEventListener('pointerleave', () => { brushOutline.hidden = true; });
+  canvas.addEventListener('pointerleave', () => { stamps.hide(); brushOutline.hidden = true; });
   function endStroke(event) {
     if (stroke?.id !== event.pointerId) return;
     try {
@@ -961,15 +1124,27 @@ function start(renderer) {
     requestRender();
     updateButtons();
   }
+  select('#back-step').onclick=()=>history(undo,redo,false);
+  select('#next-step').onclick=()=>history(redo,undo,true);
   select('#undo').addEventListener('click', () => history(undo, redo, false));
   select('#redo').addEventListener('click', () => history(redo, undo, true));
+  let previousMode;
+  function endRotate(){
+    if(previousMode){setMode(previousMode);previousMode=null;}
+  }
+  window.addEventListener('blur',endRotate);
+  window.addEventListener('keyup',event=>{if(event.code==='Space')endRotate();});
   const toolKeys = {h:'rotate', b:'paint', v:'select', g:'bucket', i:'pick', e:'erase'};
   window.addEventListener('keydown', event => {
     if (!root || busy || stroke || event.defaultPrevented || event.isComposing || event.altKey ||
-        event.target.closest?.('input:not([type=range]), textarea, select, [contenteditable]') ||
+        event.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable]') ||
         colorPicker.matches(':popover-open')) return;
+    if(event.code==='Space' && !event.repeat && !event.target.closest('button,summary,select,input')){
+      event.preventDefault(); previousMode=mode;setMode('rotate');return;
+    }
     const key = event.key.toLowerCase();
     let action;
+    if(event.target.tagName==='SELECT' && !event.ctrlKey && !event.metaKey && key.length===1 && event.target.matches('#layer-list,#parts')) return;
     if (event.ctrlKey || event.metaKey) {
       if (key === 's' && !event.shiftKey) action = () => select('#save-project').click();
       if (key === 'a' && !event.shiftKey) action = selectFaces;

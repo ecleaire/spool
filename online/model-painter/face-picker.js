@@ -85,7 +85,7 @@ export function createFacePicker(renderer, scene, camera, canvas) {
     return null;
   }
 
-  function readStroke(x0, y0, x1, y1, radius, visit, rectangle=false) {
+  function readStroke(x0, y0, x1, y1, radius, visit, rectangle=false, sample) {
     const rect = canvas.getBoundingClientRect();
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -106,12 +106,17 @@ export function createFacePicker(renderer, scene, camera, canvas) {
     const dx = x1 - x0, dy = y1 - y0;
     const lengthSquared = dx * dx + dy * dy;
     const radiusSquared = radius * radius;
-    const ids = new Set();
+    const ids = new Set(), colors=new Map();
     for (let row = 0, offset = 0; row < areaHeight; row++) {
       const y = bottom + row + .5 - y0;
       for (let col = 0; col < areaWidth; col++, offset += 4) {
         const id = pixels[offset] | pixels[offset + 1] << 8 | pixels[offset + 2] << 16;
         if (!id || ids.has(id)) continue;
+        if(sample){
+          const color=sample(rect.left+left+col+.5,rect.top+height-bottom-row-.5);
+          if(!color) continue;
+          colors.set(id,color);
+        }
         const x = left + col + .5 - x0;
         const projection = lengthSquared ? THREE.MathUtils.clamp((x * dx + y * dy) / lengthSquared, 0, 1) : 0;
         if (rectangle || (x - projection * dx) ** 2 + (y - projection * dy) ** 2 <= radiusSquared) ids.add(id);
@@ -121,7 +126,7 @@ export function createFacePicker(renderer, scene, camera, canvas) {
     for (const id of ids) {
       const record = resolve(id);
       if (!record) continue;
-      visit(record.entry, id - record.start);
+      visit(record.entry, id - record.start,colors.get(id));
       found = true;
     }
     return found;

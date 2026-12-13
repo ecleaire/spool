@@ -1,3 +1,4 @@
+import {subdivide} from './detail.js';
 import {read3mf} from './read3mf.js';
 import {PLYLoader} from 'three/addons/loaders/PLYLoader.js';
 import * as THREE from 'three';
@@ -177,7 +178,7 @@ function repairNormals(geometry) {
   return repaired;
 }
 
-export function prepareFaces(root) {
+export function prepareFaces(root,detail=0) {
   const originals = new Set();
   const entries = new Map();
   let total = 0;
@@ -186,16 +187,18 @@ export function prepareFaces(root) {
       if (!mesh.isMesh) return;
       if (mesh.isInstancedMesh) throw Error('インスタンス化されたモデルは、通常のメッシュに変換してから読み込んでください。');
       const source = mesh.geometry;
-      const count = (source.index?.count ?? source.attributes.position?.count ?? 0) / 3;
+      const factor=4**detail;
+      const count = (source.index?.count ?? source.attributes.position?.count ?? 0) / 3 * factor;
       if (!Number.isInteger(count) || !count) return;
       total += count;
       if (total > 500000) throw Error('最大50万面まで編集できます。モデルの面数を減らしてください。');
       const geometry = source.index ? source.toNonIndexed() : source.clone();
+      subdivide(geometry,detail);
       const repaired=repairNormals(geometry);
       const materials = [mesh.material].flat();
       const base = new Uint32Array(count);
       if (materials.length > 1) {
-        for (const group of source.groups) base.fill(group.materialIndex, group.start / 3, (group.start + group.count) / 3);
+        for (const group of source.groups) base.fill(group.materialIndex, factor*group.start / 3, factor*(group.start + group.count) / 3);
       }
       const originalColor = geometry.getAttribute('color');
       const stride = originalColor?.itemSize === 4 ? 4 : 3;

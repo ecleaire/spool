@@ -7,7 +7,7 @@ export function decode(code) {
 export function project(files, stack) {
   const layers=stack.layers.flatMap(layer=>layer.maps);
   const header = new TextEncoder().encode(JSON.stringify({
-    magic:'SPOOL-PAINT-2', files:files.map(f=>[f.name,f.size]), counts:stack.parts.map(e=>e.count),
+    magic:'SPOOL-PAINT-2', detail:stack.detail||0, files:files.map(f=>[f.name,f.size]), counts:stack.parts.map(e=>e.count),
     active:stack.active, layers:stack.layers.map(({name,visible,locked})=>({name,visible,locked}))
   }));
   const size = new DataView(new ArrayBuffer(4));
@@ -24,6 +24,8 @@ export async function unpack(blob) {
   if(![magic,'SPOOL-PAINT-2'].includes(info.magic) || !Array.isArray(info.counts) || !Array.isArray(info.files) || info.files.length>4096) fail();
   if(info.magic===magic) {info.layers=[{name:'ベース',visible:true,locked:false}];info.active=0;}
   if(!Array.isArray(info.layers)||info.layers.length<1||info.layers.length>12||!Number.isInteger(info.active)||!info.layers[info.active]) fail();
+  const detail=info.detail??0;
+  if(!Number.isInteger(detail)||detail<0||detail>8) fail();
   const layers=[];
   for(const layer of info.layers) {
     if(typeof layer?.name!=='string'||layer.name.length>40||typeof layer.visible!=='boolean'||typeof layer.locked!=='boolean') fail();
@@ -46,7 +48,7 @@ export async function unpack(blob) {
     return f;
   });
   if(offset!==blob.size) fail();
-  return {files,saved:{layers,active:info.active}};
+  return {files,saved:{layers,active:info.active,detail}};
 }
 let connection;
 export function draft(action, value) {

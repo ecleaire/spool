@@ -1,5 +1,5 @@
 // sRGB reference values under D65, not measured filament colours.
-function lab(hex) {
+export function lab(hex) {
   const [r,g,b]=hex.slice(1).match(/../g).map(pair=>{
     const c=parseInt(pair,16)/255;
     return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;

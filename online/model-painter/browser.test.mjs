@@ -54,7 +54,7 @@ try {
   assert.equal(await page.locator('#recent-colors-empty').isVisible(), true);
   await page.getByRole('button', {name:'赤', exact:true}).click();
   assert.equal(await page.locator('#recent-colors button').count(), 0);
-  const c = await page.locator('canvas').boundingBox();
+  const c = await page.locator('#viewport canvas').boundingBox();
   await page.mouse.click(c.x + c.width*.5, c.y + c.height*.5);
   assert.equal(await page.locator('#recent-colors button').first().getAttribute('aria-label'), '#CD3B40');
   const paintId = json => json.materials.findIndex(material => material.name === 'SPOOL face paint');
@@ -90,7 +90,7 @@ try {
   await page.locator('#color-picker:popover-open').waitFor();
   await page.locator('#picker-eyedropper').click();
   assert.equal(await page.locator('#color-picker:popover-open').count(), 0);
-  await page.locator('canvas').scrollIntoViewIfNeeded();
+  await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
   await page.mouse.click(c.x + c.width*.5, c.y + c.height*.5);
   assert.equal(await page.locator('#color').inputValue(), '#cd3b40');
   await page.keyboard.press('Control+a');
@@ -121,8 +121,8 @@ try {
   assert.equal(await page.locator('button[data-mode=paint]').getAttribute('aria-pressed'), 'true');
   await page.keyboard.press('v');
   await page.getByRole('button', {name:'面選択', exact:true}).click();
-  await page.locator('canvas').scrollIntoViewIfNeeded();
-  const selectionCanvas = await page.locator('canvas').boundingBox();
+  await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
+  const selectionCanvas = await page.locator('#viewport canvas').boundingBox();
   await page.mouse.click(selectionCanvas.x + selectionCanvas.width*.5, selectionCanvas.y + selectionCanvas.height*.5);
   assert.equal(await page.locator('#selection-count').innerText(), '1 面を選択中');
   await page.keyboard.down('Shift');
@@ -154,8 +154,8 @@ try {
   await page.getByRole('button', {name:'消しゴム', exact:true}).click();
   await page.locator('#diameter').fill('360');
   assert.equal(await page.locator('#diameter-value').innerText(), '360 px');
-  await page.locator('canvas').scrollIntoViewIfNeeded();
-  const eraserCanvas = await page.locator('canvas').boundingBox();
+  await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
+  const eraserCanvas = await page.locator('#viewport canvas').boundingBox();
   await page.mouse.click(eraserCanvas.x + eraserCanvas.width*.55, eraserCanvas.y + eraserCanvas.height*.47);
   const erased = await gltf();
   assert.ok(erased.materials.some(m => m.name === 'copper'), 'wide eraser restores base material');
@@ -178,8 +178,8 @@ try {
   await opened('bucket.obj');
   await page.locator('#finish').selectOption('0');
   await page.getByRole('button', {name:'バケツ', exact:true}).click();
-  await page.locator('canvas').scrollIntoViewIfNeeded();
-  const bucketCanvas = await page.locator('canvas').boundingBox();
+  await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
+  const bucketCanvas = await page.locator('#viewport canvas').boundingBox();
   await page.mouse.click(bucketCanvas.x + bucketCanvas.width * .52, bucketCanvas.y + bucketCanvas.height * .56);
   const bucket = await gltf();
   const bucketPrimitive = bucket.meshes[0].primitives.find(p => p.material === paintId(bucket));
@@ -188,8 +188,8 @@ try {
     'v -1 -1 .3\nv 1 -1 .3\nv 1 1 .3\nv -1 1 .3\nv -.7 -.55 -.3\nv -.35 -.55 -.3\nv -.55 -.25 -.3\nf 1 2 3\nf 1 3 4\nf 5 6 7\n'
   )});
   await opened('covered.obj');
-  await page.locator('canvas').scrollIntoViewIfNeeded();
-  const brushCanvas = await page.locator('canvas').boundingBox();
+  await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
+  const brushCanvas = await page.locator('#viewport canvas').boundingBox();
   await page.mouse.move(brushCanvas.x + brushCanvas.width * .44, brushCanvas.y + brushCanvas.height * .5);
   await page.mouse.down();
   await page.mouse.move(brushCanvas.x + brushCanvas.width * .56, brushCanvas.y + brushCanvas.height * .5, {steps: 4});
@@ -199,8 +199,8 @@ try {
   assert.equal(brush.accessors[brushPrimitive.indices].count, 6, 'the brush paints visible faces and leaves the covered triangle unchanged');
   for (const [failure, name, expected] of [['empty', '黄色', '#EFC33D'], ['throw', '紫', '#8054BD']]) {
     await page.getByRole('button', {name, exact:true}).click();
-    await page.locator('canvas').scrollIntoViewIfNeeded();
-    const area = await page.locator('canvas').boundingBox();
+    await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
+    const area = await page.locator('#viewport canvas').boundingBox();
     await page.evaluate(mode => {
       const prototype = WebGL2RenderingContext.prototype;
       const original = prototype.readPixels;
@@ -229,7 +229,7 @@ try {
   await page.setViewportSize({width:390,height:844});
   assert.match(await page.locator('header .version').innerText(), /^v\d+\.\d+\.\d+$/);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  assert.equal((await page.locator('canvas').boundingBox()).width > 300, true);
+  assert.equal((await page.locator('#viewport canvas').boundingBox()).width > 300, true);
   if (process.env.SPOOL_PAINTER_SCREENSHOTS) {
     const positions = new IcosahedronGeometry(1, 1).getAttribute('position');
     const obj = ['mtllib sample.mtl'];
@@ -245,21 +245,21 @@ try {
     ]);
     await opened('サンプル・オーナメント.obj');
     await page.getByRole('button', {name:'青', exact:true}).click();
-    const demo = await page.locator('canvas').boundingBox();
+    const demo = await page.locator('#viewport canvas').boundingBox();
     await page.mouse.click(demo.x + demo.width / 2 - 60, demo.y + demo.height / 2 - 25);
     await page.mouse.click(demo.x + demo.width / 2 + 45, demo.y + demo.height / 2 + 15);
     await page.locator('#undo').click();
     await page.locator('#diameter').fill('30');
     await page.locator('#finish').selectOption('2');
     await page.getByRole('button', {name:'面選択', exact:true}).click();
-    const box = await page.locator('canvas').boundingBox();
+    const box = await page.locator('#viewport canvas').boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.keyboard.down('Shift');
     await page.mouse.click(box.x + box.width / 2 + 25, box.y + box.height / 2 + 30);
     await page.keyboard.up('Shift');
     await page.screenshot({path:path.join(process.env.SPOOL_PAINTER_SCREENSHOTS, 'SPOOL-model-painter-PC.png'), fullPage:true});
     await page.setViewportSize({width:390,height:844});
-    await page.waitForFunction(() => document.querySelector('canvas').clientWidth < 390);
+    await page.waitForFunction(() => document.querySelector('#viewport canvas').clientWidth < 390);
     await page.screenshot({path:path.join(process.env.SPOOL_PAINTER_SCREENSHOTS, 'SPOOL-model-painter-mobile.png'), fullPage:true});
   }
   assert.deepEqual(errors, []);
@@ -278,12 +278,12 @@ try {
   await input.setInputFiles({name:'dense.obj', mimeType:'text/plain', buffer:Buffer.from(lines.join('\n'))});
   await opened('dense.obj');
   assert.equal(await page.locator('#diameter').inputValue(), '28');
-  await page.locator('canvas').click();
+  await page.locator('#viewport canvas').click();
   await page.locator('#status').filter({hasText:'面を塗りました'}).waitFor();
   assert.ok(parseInt((await page.locator('#status').innerText()).replaceAll(',', '')) > 1);
   assert.deepEqual(errors, []);
   const centerRGB = async () => {
-    const canvas = page.locator('canvas');
+    const canvas = page.locator('#viewport canvas');
     await canvas.scrollIntoViewIfNeeded();
     const png = await canvas.screenshot();
     return page.evaluate(async data => {
@@ -379,8 +379,8 @@ try {
   await page.locator('#region').selectOption('rect');
   for(const through of [false,true]){
     await page.locator('#through').setChecked(through);
-    await page.locator('canvas').scrollIntoViewIfNeeded();
-    const box=await page.locator('canvas').boundingBox();
+    await page.locator('#viewport canvas').scrollIntoViewIfNeeded();
+    const box=await page.locator('#viewport canvas').boundingBox();
     await page.mouse.move(box.x+box.width*.08,box.y+box.height*.13);
     await page.mouse.down();
     await page.mouse.move(box.x+box.width*.9,box.y+box.height*.85,{steps:4});
@@ -460,6 +460,76 @@ try {
   await page.getByRole('button',{name:'青',exact:true}).click();
   assert.match(await page.locator('#used').textContent(),/未着色 1 面/);
   assert.equal((await gltf()).meshes.length,2);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(remote,[]);
+  await page.locator('details:has(#detail) > summary').click();
+  await page.locator('#detail').selectOption('5');
+  await input.setInputFiles({...objects[0],name:'fine.obj'});
+  await opened('fine.obj');
+  assert.equal(await page.locator('#face-count').innerText(),'1,024 面');
+  await page.locator('#stamps summary').click();
+  const viewport=page.locator('#viewport canvas');
+  for(const kind of ['star','text','image']){
+    if(kind==='image') await page.locator('#picture').setInputFiles({name:'stamp.png',mimeType:'image/png',buffer:png});
+    if(kind==='image') await page.waitForFunction(()=>document.querySelector('#stamp-kind').value==='image');
+    await page.locator('#stamp-kind').selectOption(kind);
+    await page.locator('button[data-mode=stamp]').click();
+    await viewport.click();
+    assert.match(await page.locator('#status').innerText(),/面にスタンプ/);
+    const n=Number((await page.locator('#status').innerText()).split(' ')[0]);
+    assert.ok(n>0 && n<1024);
+    if(kind!=='image') await page.locator('#undo').click();
+  }
+  const fine=await download('作業を保存');
+  const paintedCount=await page.locator('#used').textContent();
+  await input.setInputFiles(objects[1]);
+  await opened('right.obj');
+  await input.setInputFiles({name:'fine.spoolpaint',mimeType:'application/octet-stream',buffer:fine});
+  await opened('fine.obj');
+  assert.equal(await page.locator('#face-count').innerText(),'1,024 面');
+  assert.equal(await page.locator('#used').textContent(),paintedCount);
+  assert.deepEqual(errors,[]);
+  await page.locator('#limit').fill('1');
+  await page.locator('#simplify').click();
+  assert.match(await page.locator('#used').textContent(),/^1 色/);
+  await page.locator('#back-step').click();
+  assert.equal(await page.locator('#used').textContent(),paintedCount);
+  await page.locator('#dark').check();
+  await page.keyboard.press('Control+a');
+  assert.equal(await page.locator('#selection-count').innerText(),'1,024 面を選択中');
+  assert.deepEqual(errors,[]);
+  await page.locator('#presentation summary').click();
+  const six=await download('六面図 PNG');
+  assert.equal(six.readUInt32BE(16),2304);
+  assert.equal(six.readUInt32BE(20),1536);
+  if(process.env.SPOOL_VIDEO_TEST){
+    const video=await download('回転 WebM');
+    assert.equal(video.readUInt32BE(0),0x1a45dfa3);
+    assert.ok(video.length>1000);
+  }
+  assert.deepEqual(errors,[]);
+  await page.locator('#advanced > summary').evaluate(el=>el.parentElement.open=true);
+  await page.locator('#region').selectOption('lasso');
+  await page.locator('#through').uncheck();
+  await page.locator('#combine').selectOption('remove');
+  await viewport.scrollIntoViewIfNeeded();
+  const v=await viewport.boundingBox();
+  const move=(x,y)=>page.mouse.move(v.x+v.width*x,v.y+v.height*y);
+  await move(.35,.36);await page.mouse.down();
+  await move(.65,.36);await move(.65,.64);await move(.35,.64);await move(.35,.36);
+  await page.mouse.up();
+  const left=Number((await page.locator('#selection-count').textContent()).replaceAll(',','').split(' ')[0]);
+  assert.ok(left>0 && left<1024,'lasso subtracts only the central area');
+  await page.locator('#selection-count').click();
+  await page.locator('button[data-mode=paint]').click();
+  await page.locator('details:has(#mirror) > summary').click();
+  await page.locator('#mirror').check();
+  await page.locator('#diameter').fill('1');
+  await page.getByRole('button',{name:'黄色',exact:true}).click();
+  await viewport.scrollIntoViewIfNeeded();
+  const brushBox=await viewport.boundingBox();
+  await page.mouse.click(brushBox.x+.47*brushBox.width,brushBox.y+.53*brushBox.height);
+  assert.match(await page.locator('#status').innerText(),/^2 面/);
   assert.deepEqual(errors,[]);
   assert.deepEqual(remote,[]);
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
