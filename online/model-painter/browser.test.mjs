@@ -249,6 +249,17 @@ try {
   await recentRed.click();
   assert.equal(await page.locator('#color').inputValue(), '#cd3b40');
   assert.equal(await recentRed.getAttribute('aria-pressed'), 'true');
+  const dense = new IcosahedronGeometry(1, 29).getAttribute('position');
+  const lines = [];
+  for (let i = 0; i < dense.count; i++) lines.push('v ' + [dense.getX(i), dense.getY(i), dense.getZ(i)].join(' '));
+  for (let i = 1; i <= dense.count; i += 3) lines.push('f ' + [i, i+1, i+2].join(' '));
+  await input.setInputFiles({name:'dense.obj', mimeType:'text/plain', buffer:Buffer.from(lines.join('\n'))});
+  await opened('dense.obj');
+  assert.equal(await page.locator('#diameter').inputValue(), '28');
+  await page.locator('canvas').click();
+  await page.locator('#status').filter({hasText:'面を塗りました'}).waitFor();
+  assert.ok(parseInt((await page.locator('#status').innerText()).replaceAll(',', '')) > 1);
+  assert.deepEqual(errors, []);
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();

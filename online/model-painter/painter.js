@@ -245,14 +245,11 @@ function start(renderer) {
   select('#clear-selection').addEventListener('click', () => changeSelection(null, null, false));
   select('#select-all').addEventListener('click', selectAllFaces);
   paintSelected.addEventListener('click', () => {
-    if (!busy && !stroke && fillSelection()) {
-      // Keep the selection available for a second pass, while showing the
-      // applied color without the selection overlay.
-      selectionOverlay.visible = false;
-      requestRender();
-    }
+    if (!busy && !stroke) fillSelection();
   });
+  let customDiameter = false;
   diameter.addEventListener('input', () => {
+    customDiameter = true;
     select('#diameter-value').textContent = diameter.value === '1' ? '1 面' : diameter.value + ' px';
     brushOutline.hidden = true;
   });
@@ -298,6 +295,10 @@ function start(renderer) {
       select('#face-count').textContent = painted.total.toLocaleString('ja-JP') + ' 面';
       select('#face-count').hidden = false;
       setMode('paint');
+      if (!customDiameter) {
+        diameter.value = painted.total >= 10000 ? '28' : '1';
+        select('#diameter-value').textContent = diameter.value === '1' ? '1 面' : diameter.value + ' px';
+      }
       fit();
       announce('読み込み完了。面をクリック、またはなぞって着色できます。');
     } catch (error) {
@@ -366,6 +367,8 @@ function start(renderer) {
       for (const face of faces) applyColor(changes, entry, face, value);
     }
     record(changes);
+    selectionOverlay.visible = false;
+    requestRender();
     if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
     else announce('選択した面には、この色と質感が適用済みです。');
     return changes.length > 0;
@@ -466,6 +469,8 @@ function start(renderer) {
     try {
       if (stroke.next) drawStroke();
       record(stroke.changes);
+      if (stroke.changes.length) announce(stroke.changes.length.toLocaleString('ja-JP') + (stroke.value ? ' 面を塗りました。' : ' 面を元に戻しました。'));
+      else announce('変更はありません。モデル上で別の色や筆のサイズを試してください。');
     } finally {
       stroke = null;
     }
