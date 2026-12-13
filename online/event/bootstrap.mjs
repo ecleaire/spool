@@ -66,9 +66,11 @@ async function prepareAuthorization(member, directGuestToken){
   };
 }
 
+const workerBlocked='イベントの読み込みに必要な機能がブロックされています。ブラウザーのサイト設定を確認して再読み込みしてください。';
 async function controlWorker(workerURL){
   if(navigator.serviceWorker.controller?.scriptURL!==workerURL){
     const registration=await navigator.serviceWorker.register(workerURL,{scope:'./'});
+    if(!registration)throw Error(workerBlocked);
     registration.active?.postMessage('event-claim');
     await new Promise((resolve,reject)=>{
       const finish=()=>{
@@ -118,6 +120,8 @@ async function start(){
   });
   // Metadata can travel while the first visit installs the media worker.
   const workerReady=Promise.all([authorization,controlWorker(workerURL)]);
+  // Observe early rejection while gallery imports load. Awaiters still receive the failure.
+  workerReady.catch(()=>{});
   if(privateVisit){
     await workerReady;
     const response=await fetch('/api/reaction-invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:invite})});
@@ -187,7 +191,7 @@ start().catch(async error=>{
   await parsed;
   const gate=document.querySelector('#invite-gate');
   if(gate){gate.textContent=error.message;return}
-  const unsupported=!('serviceWorker' in navigator);
+  const unsupported=error.message===workerBlocked||!('serviceWorker' in navigator);
   document.querySelector('#event-loading span').textContent=unsupported
     ? error.message
     : '最新の案内と応募作品を読み込めませんでした。通信状態を確認して再読み込みしてください。';
