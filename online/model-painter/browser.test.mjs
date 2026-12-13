@@ -212,6 +212,7 @@ try {
   await opened('shape.stl');
   assert.equal(await page.locator('#face-count').innerText(), '1 面');
   await page.setViewportSize({width:390,height:844});
+  assert.match(await page.locator('header .version').innerText(), /^v\d+\.\d+\.\d+$/);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal((await page.locator('canvas').boundingBox()).width > 300, true);
   if (process.env.SPOOL_PAINTER_SCREENSHOTS) {

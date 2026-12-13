@@ -38,3 +38,5 @@ canvas[data-mode="select"],canvas[data-mode="pick"],canvas[data-mode="bucket"]{c
 details{margin-top:.7rem}summary{cursor:pointer;color:#284b3d}#status{padding:.6rem .85rem;margin:12px 0 0;background:var(--soft);border-radius:8px;overflow-wrap:anywhere}#status:empty{display:none}#status[data-error]{background:#f9e7e1;color:#762a1d}.stage.dragging{outline:3px solid #24634e;outline-offset:-4px}
 @media(max-width:740px){main{padding:12px}.workspace{grid-template-columns:1fr;gap:12px}.stage{height:40dvh;min-height:200px;position:sticky;top:0;z-index:2}.panel{padding:12px}.palettes{grid-template-columns:repeat(12,minmax(0,1fr))}.palettes button{min-height:28px}}
 @media(max-width:480px){.palettes{grid-template-columns:repeat(6,minmax(0,1fr))}.palettes button{min-height:38px}}
+
+header .version{display:inline-block;margin-inline-start:.35em;color:#d7e7ac;font-size:.75rem;font-weight:600;white-space:nowrap}
