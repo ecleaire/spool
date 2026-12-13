@@ -267,6 +267,40 @@ try {
   await page.locator('#status').filter({hasText:'面を塗りました'}).waitFor();
   assert.ok(parseInt((await page.locator('#status').innerText()).replaceAll(',', '')) > 1);
   assert.deepEqual(errors, []);
+  const centerRGB = async () => {
+    const canvas = page.locator('canvas');
+    await canvas.scrollIntoViewIfNeeded();
+    const png = await canvas.screenshot();
+    return page.evaluate(async data => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + data;
+      await img.decode();
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.drawImage(img, -Math.floor(img.width/2), -Math.floor(img.height/2));
+      return [...ctx.getImageData(0,0,1,1).data].slice(0,3);
+    }, png.toString('base64'));
+  };
+  const expectRed = async label => {
+    const [r,g,b] = await centerRGB();
+    console.log(label, r,g,b);
+    assert.ok(r > 90 && r > g*1.5 && r > b*1.5, label);
+  };
+  await expectRed('dense OBJ');
+  await input.setInputFiles({name:'zero.stl', mimeType:'model/stl', buffer:Buffer.from(
+    'solid test\nfacet normal 0 0 0\nouter loop\nvertex -1 -1 0\nvertex 1 -1 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid test\n'
+  )});
+  await opened('zero.stl');
+  await page.keyboard.press('Control+a');
+  for (const finish of ['0','1','2']) {
+    await page.locator('#finish').selectOption(finish);
+    await page.getByRole('button', {name:'赤', exact:true}).click();
+    await expectRed('STL finish ' + finish);
+    const saved = await download('GLB');
+    await input.setInputFiles({name:'check'+finish+'.glb', mimeType:'model/gltf-binary', buffer:saved});
+    await opened('check'+finish+'.glb');
+    await expectRed('GLB finish ' + finish);
+    await page.keyboard.press('Control+a');
+  }
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();

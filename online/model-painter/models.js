@@ -118,6 +118,29 @@ const paintMaterials = [
   ...options, vertexColors: true, side: THREE.DoubleSide,
 }));
 
+// Some STL writers emit zero normals. Lit paint needs a usable normal even
+// when the original material was unlit or relied on flat shading.
+function repairNormals(geometry) {
+  const normals = geometry.getAttribute('normal');
+  if (!normals) {
+    geometry.computeVertexNormals();
+    return;
+  }
+  const positions = geometry.getAttribute('position');
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  for (let i = 0; i < normals.count; i++) {
+    const lengthSq = normal.fromBufferAttribute(normals, i).lengthSq();
+    if (Number.isFinite(lengthSq) && lengthSq > 1e-12) continue;
+    const start = i - i % 3;
+    a.fromBufferAttribute(positions, start);
+    b.fromBufferAttribute(positions, start + 1);
+    c.fromBufferAttribute(positions, start + 2);
+    THREE.Triangle.getNormal(a, b, c, normal);
+    normals.setXYZ(i, normal.x, normal.y, normal.z);
+  }
+}
+
 export function prepareFaces(root) {
   const originals = new Set();
   const entries = new Map();
@@ -132,6 +155,7 @@ export function prepareFaces(root) {
       total += count;
       if (total > 500000) throw Error('最大50万面まで編集できます。モデルの面数を減らしてください。');
       const geometry = source.index ? source.toNonIndexed() : source.clone();
+      repairNormals(geometry);
       const materials = [mesh.material].flat();
       const base = new Uint32Array(count);
       if (materials.length > 1) {
