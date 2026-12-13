@@ -28,6 +28,7 @@ export async function readModel(files) {
     throw Error('ファイルの合計を200 MB以下にしてください。');
   }
   const [file] = models;
+  const used=new Set([file]);
   const urls = new Map();
   const manager = new THREE.LoadingManager();
   let missingFile;
@@ -42,6 +43,7 @@ export async function readModel(files) {
       return 'data:application/octet-stream,';
     }
     const [asset] = matches;
+    used.add(asset);
     if (!urls.has(asset)) urls.set(asset, URL.createObjectURL(asset));
     return urls.get(asset);
   });
@@ -68,6 +70,7 @@ export async function readModel(files) {
             const name = library.replaceAll('\\','/').split('/').at(-1);
             const asset = available.find(item => item.name.normalize('NFC') === name.normalize('NFC'));
             if (!asset) throw Error('関連ファイル「' + name + '」も一緒に選択してください。');
+            used.add(asset);
             const parsed = mtl.parse(await asset.text(), '');
             for (const key of Object.keys(parsed.materialsInfo)) material.set(key, parsed);
           }
@@ -97,7 +100,7 @@ export async function readModel(files) {
       root.animations = result.animations;
     }
     if (failedAsset || missingFile) throw Error('関連ファイルを読み込めませんでした。');
-    return {root, name: file.name};
+    return {root, name: file.name, sources:[...used]};
   } catch (error) {
     disposeModel(root);
     if (missingFile) throw Error('関連ファイル「' + missingFile + '」を1つ、一緒に選択してください。');
@@ -124,8 +127,9 @@ function repairNormals(geometry) {
   const normals = geometry.getAttribute('normal');
   if (!normals) {
     geometry.computeVertexNormals();
-    return;
+    return geometry.attributes.position.count;
   }
+  let repaired=0;
   const positions = geometry.getAttribute('position');
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const normal = new THREE.Vector3();
@@ -138,7 +142,9 @@ function repairNormals(geometry) {
     c.fromBufferAttribute(positions, start + 2);
     THREE.Triangle.getNormal(a, b, c, normal);
     normals.setXYZ(i, normal.x, normal.y, normal.z);
+    repaired++;
   }
+  return repaired;
 }
 
 export function prepareFaces(root) {
@@ -155,7 +161,7 @@ export function prepareFaces(root) {
       total += count;
       if (total > 500000) throw Error('最大50万面まで編集できます。モデルの面数を減らしてください。');
       const geometry = source.index ? source.toNonIndexed() : source.clone();
-      repairNormals(geometry);
+      const repaired=repairNormals(geometry);
       const materials = [mesh.material].flat();
       const base = new Uint32Array(count);
       if (materials.length > 1) {
@@ -177,7 +183,7 @@ export function prepareFaces(root) {
       mesh.geometry = geometry;
       originals.add(source);
       mesh.material = [...materials, ...paintMaterials];
-      const entry = {mesh, count, base, materials, index, colors, stride, paint: new Map()};
+      const entry = {repaired, mesh, count, base, materials, index, colors, stride, paint: new Map()};
       groupFaces(entry);
       entries.set(mesh, entry);
     });
@@ -278,7 +284,7 @@ export function sampleFace(entry, face, hit) {
 
 // Fill edge-connected faces on the clicked plane without crossing a fold,
 // a gap, or a change in the original material or applied paint.
-export function coplanarFaces(entry, seed) {
+export function coplanarFaces(entry, seed, angle = 0) {
   const {mesh, count, base, paint} = entry;
   const geometry = mesh.geometry;
   geometry.computeBoundingBox();
@@ -313,7 +319,7 @@ export function coplanarFaces(entry, seed) {
     if (color?.hex !== coating?.hex || color?.finish !== coating?.finish || (!color && base[seed] !== base[face])) continue;
     readTriangle(face);
     THREE.Triangle.getNormal(a, b, c, normal);
-    if (planeNormal.dot(normal) < .9995 || !inPlane(a) || !inPlane(b) || !inPlane(c)) continue;
+    if (angle ? planeNormal.dot(normal) < Math.cos(angle * Math.PI / 180) - 1e-7 : planeNormal.dot(normal) < .9995 || !inPlane(a) || !inPlane(b) || !inPlane(c)) continue;
     const u = weldedVertex(a), v = weldedVertex(b), w = weldedVertex(c);
     const edges = [edgeKey(u,v), edgeKey(v,w), edgeKey(w,u)];
     edgesByFace.set(face, edges);

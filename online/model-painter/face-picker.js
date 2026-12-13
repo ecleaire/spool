@@ -85,7 +85,7 @@ export function createFacePicker(renderer, scene, camera, canvas) {
     return null;
   }
 
-  function readStroke(x0, y0, x1, y1, radius, visit) {
+  function readStroke(x0, y0, x1, y1, radius, visit, rectangle=false) {
     const rect = canvas.getBoundingClientRect();
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -114,7 +114,7 @@ export function createFacePicker(renderer, scene, camera, canvas) {
         if (!id || ids.has(id)) continue;
         const x = left + col + .5 - x0;
         const projection = lengthSquared ? THREE.MathUtils.clamp((x * dx + y * dy) / lengthSquared, 0, 1) : 0;
-        if ((x - projection * dx) ** 2 + (y - projection * dy) ** 2 <= radiusSquared) ids.add(id);
+        if (rectangle || (x - projection * dx) ** 2 + (y - projection * dy) ** 2 <= radiusSquared) ids.add(id);
       }
     }
     let found = false;

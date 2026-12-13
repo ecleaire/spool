@@ -132,6 +132,8 @@ try {
   assert.match(await page.locator('#status').innerText(), /2 面を塗りました/);
   await page.locator('#finish').selectOption('2');
   await page.keyboard.press('g');
+  assert.ok(!(await gltf()).materials.some(m => m.name === 'SPOOL glossy paint'), 'switching tools does not paint');
+  await page.locator('#paint-selected').click();
   const glossy = await gltf();
   await page.locator('#clear-selection').click({timeout:3000});
   assert.equal(await page.locator('#selection-count').isVisible(), false);
@@ -313,6 +315,86 @@ try {
     await expectRed('GLB finish ' + finish);
     await page.keyboard.press('Control+a');
   }
+  await page.locator('#selection-count').click();
+  await page.locator('#colors summary').click();
+  await page.locator('#hex-input').fill('2468df');
+  await page.locator('#apply-hex').click();
+  assert.equal(await page.locator('#color').inputValue(),'#2468df');
+  await page.locator('#star').click();
+  assert.equal(await page.locator('#favorites button').count(),1);
+  await page.locator('#stock-file').setInputFiles({name:'stock.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:2,items:[
+    {name:'red',color:'#ff0000',remaining:100},{name:'match',color:'#2468df',remaining:25},{name:'planned',inventoryStatus:'planned',remaining:100,color:'#2468df'}
+  ]}))});
+  await page.waitForFunction(()=>document.querySelectorAll('#stock button').length===2);
+  assert.match(await page.locator('#stock button').first().textContent(),/match.*ΔE 0.0/);
+  await page.locator('#usage summary').click();
+  await page.keyboard.press('Control+a');
+  await page.locator('#apply-hex').click();
+  await page.locator('#usage').getByRole('button',{name:/2468DF/}).click();
+  assert.equal(await page.locator('#selection-count').innerText(),'1 面を選択中');
+  await page.locator('#views summary').click();
+  await page.locator('#flat').check();
+  const rgb=await centerRGB();
+  assert.ok(rgb.every((n,i)=>Math.abs(n-[36,104,223][i])<4), 'flat preview preserves sRGB '+rgb);
+  const png=await download('画像 PNG');
+  assert.equal(png.toString('ascii',1,4),'PNG');
+  assert.match((await download('配色 CSV')).toString(),/#2468df,1,100/);
+  const project=await download('作業を保存');
+  await page.waitForFunction(()=>document.querySelector('#draft-status').textContent.includes('保存済み'));
+  await input.setInputFiles({name:'edit.spoolpaint',mimeType:'application/octet-stream',buffer:project});
+  await page.waitForFunction(()=>document.querySelector('#selection-count').hidden && !document.querySelector('#save-project').disabled);
+  await page.locator('#usage').getByRole('button',{name:/2468DF/}).click();
+  await page.locator('#erase-selection').click();
+  await page.locator('#undo').click();
+  assert.match(await page.locator('#status').textContent(),/取り消し/);
+  await page.waitForFunction(()=>document.querySelector('#draft-status').textContent.includes('保存済み'));
+  await page.reload();
+  await page.locator('#restore').click();
+  await opened('check2.glb');
+  await page.locator('#usage summary').click();
+  await page.locator('#used button').first().waitFor();
+  assert.match(await page.locator('#used').textContent(),/2468DF/);
+  assert.deepEqual(errors,[]);
+  await input.setInputFiles({name:'square.obj',mimeType:'text/plain',buffer:Buffer.from(
+    'v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nf 1 2 3\nf 1 3 4\n'
+  )});
+  await opened('square.obj');
+  assert.equal(await page.locator('#restore').isEnabled(),true);
+  await page.locator('details:has(#inspect) > summary').click();
+  await page.locator('#inspect').click();
+  assert.match(await page.locator('#diagnosis').innerText(),/開いた辺　4/);
+  assert.match(await page.locator('#diagnosis').innerText(),/表面積　4/);
+  await page.locator('#advanced > summary').click();
+  await page.locator('#axis').selectOption({label:'X'});
+  await page.locator('#range-select').click();
+  assert.equal(await page.locator('#selection-count').innerText(),'1 面を選択中');
+  await page.locator('#store-selection').click();
+  await page.locator('#grow').click();
+  assert.equal(await page.locator('#selection-count').innerText(),'2 面を選択中');
+  await page.locator('#shrink').click();
+  assert.equal(await page.locator('#selection-count').isVisible(),false);
+  await page.locator('#recall-selection').click();
+  assert.equal(await page.locator('#selection-count').innerText(),'1 面を選択中');
+  await page.locator('#region').selectOption('rect');
+  for(const through of [false,true]){
+    await page.locator('#through').setChecked(through);
+    await page.locator('canvas').scrollIntoViewIfNeeded();
+    const box=await page.locator('canvas').boundingBox();
+    await page.mouse.move(box.x+box.width*.08,box.y+box.height*.13);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.9,box.y+box.height*.85,{steps:4});
+    await page.mouse.up();
+    assert.equal(await page.locator('#selection-count').innerText(),'2 面を選択中');
+  }
+  await page.locator('#advanced details summary').click();
+  await page.locator('#gradient').click();
+  assert.match(await page.locator('#used').textContent(),/2 色/);
+  await page.locator('#undo').click();
+  assert.match(await page.locator('#used').textContent(),/未着色 2 面/);
+  await page.locator('#redo').click();
+  assert.match(await page.locator('#used').textContent(),/2 色/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(errors,[]);
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();

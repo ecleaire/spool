@@ -14,12 +14,13 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <small class="version">v1.1.0</small></h1>
+    <h1>モデル着色 <small class="version">v1.2.0</small></h1>
   </header>
   <main>
     <div class="workspace">
       <section class="stage" aria-label="モデルのプレビュー">
-        <div id="viewport"></div>
+        <p id="status" role="status" aria-live="polite"></p>
+        <div id="viewport"></div><div id="marquee" hidden></div>
         <div id="empty">
           <h2>モデルを読み込む</h2>
           <p>ここにファイルをドロップ</p>
@@ -27,7 +28,7 @@
           <p class="formats">STL · OBJ · GLB · glTF</p>
         </div>
         <div class="view-actions" id="view-actions" hidden>
-          <span id="selection-count" hidden></span>
+          <button id="selection-count" title="クリックで選択解除" hidden></button>
           <button id="fit" type="button">全体を表示</button>
         </div>
       </section>
@@ -36,6 +37,22 @@
           <h2>モデル</h2>
           <div class="model-row"><p id="model-name">未読み込み</p><button type="button" data-open>ファイルを選択</button></div>
           <p id="face-count" hidden></p>
+          <div class="tools"><button id="save-project" disabled>作業を保存</button><button id="restore" disabled>下書き復元</button></div>
+          <small id="draft-status">端末内に最新の作業を自動保存</small>
+          <details><summary>保存と復元</summary>
+            <p>作業ファイル（.spoolpaint）には元のモデルと使用した関連ファイルと各面の色・質感が入ります。「ファイルを選択」で開けます。履歴は含みません。</p>
+            <label><input id="autosave" type="checkbox" checked> この端末に自動保存（最新1件）</label>
+            <button id="forget">下書きを削除</button>
+          </details>
+          <details><summary>モデル診断</summary><button id="inspect">形状をチェック</button><p id="diagnosis"></p><small>寸法・表面積は読み込み時の座標単位です。辺の接続はパーツ内の同一座標で判定します。</small></details>
+          <details id="views"><summary>表示・カメラ</summary>
+            <div class="tools"><button data-view="0,0,1">正面</button><button data-view="0,0,-1">背面</button><button data-view="-1,0,0">左</button><button data-view="1,0,0">右</button><button data-view="0,1,0">上</button><button data-view="0,-1,0">下</button></div>
+            <label><input type="checkbox" id="flat"> 塗った色を原色で表示</label>
+            <label><input type="checkbox" id="wire"> ワイヤーフレーム</label>
+            <label>背景 <input type="color" id="background" value="#f2f2ed"></label>
+            <label>明るさ <input type="range" id="light" min="10" max="200" value="100"></label>
+            <div class="tools"><button id="bookmark">視点を記録</button><button id="recall" disabled>視点に戻る</button></div>
+          </details>
           <input id="files" aria-label="モデルと関連ファイル" type="file" multiple hidden>
           <details><summary>対応ファイル</summary><p>外部のテクスチャや .bin がある glTF、.mtl がある OBJ は、関連ファイルも一緒に選択してください。上限は50万面、合計200 MBです。ファイルは端末内で処理します。</p></details>
         </section>
@@ -64,9 +81,28 @@
             <button type="button" id="erase-selection" disabled>選択面の塗りを消す</button>
             <button type="button" id="clear-selection" disabled>選択を解除</button>
           </div>
+          <details id="advanced"><summary>範囲指定・塗り分け</summary>
+            <label><input type="checkbox" id="lock"> 筆・消しゴムを選択内に限定</label>
+            <label><input type="checkbox" id="blank"> 未着色面だけに塗る</label>
+            <label>面選択の方法 <select id="region"><option value="one">1面</option><option value="rect">矩形ドラッグ</option><option value="plane">つながる面</option><option value="part">パーツ全体</option><option value="same">同じ塗色</option></select></label>
+            <label><input id="through" type="checkbox"> 矩形で裏側まで選択（面の中心）</label>
+            <div class="tools"><button id="grow">選択を拡大</button><button id="shrink">選択を縮小</button></div>
+            <button id="focus">選択にズーム</button>
+            <label>バケツ・つながる面の許容角 <output id="degrees">0°</output><input id="angle" type="range" min="0" max="180" value="0"></label>
+            <label>高さの軸（表示上の上方向はY） <select id="axis"><option>Z</option><option>Y</option><option>X</option></select></label>
+            <div class="tools"><label>下限 % <input id="low" type="number" min="0" max="100" value="0"></label><label>上限 % <input id="high" type="number" min="0" max="100" value="50"></label></div>
+            <button id="range-select">高さで選択</button>
+            <details><summary>選択面に高さで模様を付ける</summary><p>現在色から第2色まで、モデル全体の高さを基準に面単位で塗ります。</p>
+            <label>第2色 <input type="color" id="second" value="#ffffff"></label>
+            <label>段数 <output id="band-count">6</output><input type="range" id="bands" min="2" max="32" value="6"></label>
+            <div class="tools"><button id="gradient">段階グラデーション</button><button id="stripes">しま模様</button></div></details>
+            <div class="tools"><button id="store-selection">選択を記録</button><button id="recall-selection" disabled>選択を復元</button></div>
+          </details>
           <details class="shortcuts">
             <summary>キーボードショートカット</summary>
             <dl>
+              <dt>作業を保存</dt><dd>Ctrl / ⌘ + S</dd>
+              <dt>筆を縮小・拡大</dt><dd>[ / ]</dd>
               <dt>全選択</dt><dd><kbd>Ctrl / ⌘</kbd> + <kbd>A</kbd></dd>
               <dt>選択を解除</dt><dd><kbd>Esc</kbd></dd>
               <dt>選択を追加</dt><dd><kbd>Shift</kbd> + クリック</dd>
@@ -94,6 +130,22 @@
             <div id="recent-colors" class="palettes" hidden></div>
           </section>
           <div id="palettes" class="palettes" aria-label="色見本"></div>
+          <details id="colors"><summary>色コード・お気に入り</summary>
+            <div class="tools"><input id="hex-input" aria-label="HEX" maxlength="7" value="#1c795d"><button id="apply-hex">HEXを適用</button></div>
+            <div class="tools"><button id="star">★ 登録・解除</button><button id="reset-recent">最近の色を消去</button></div>
+            <div id="favorites" class="palettes"></div>
+            <div class="rgb"><input id="rgb-r" type="number" min="0" max="255" aria-label="赤 R"><input id="rgb-g" type="number" min="0" max="255" aria-label="緑 G"><input id="rgb-b" type="number" min="0" max="255" aria-label="青 B"></div>
+            <button id="rgb-apply">RGBを適用</button>
+            <button id="palette-save">★ パレット保存</button>
+            <label>パレット読込（最大48色）<input type="file" id="palette-load" accept=".json"></label>
+          </details>
+          <details id="stock-panel"><summary>SPOOL 在庫色・近似色</summary>
+            <p>在庫JSONから残量のある所持品をこの画面に読み込みます。ΔE76 は参考HEX同士の色差で、実測値ではありません。</p>
+            <label>在庫 JSON <input type="file" accept=".json" id="stock-file"></label>
+            <label>メーカー・素材・名前 <input type="search" id="stock-filter"></label>
+            <div id="stock"></div><button id="forget-stock">読み込んだ一覧を閉じる</button>
+          </details>
+          <details id="usage"><summary>使用色・一括置換</summary><p>塗色を選択してから、新しい色を選ぶと一括で置き換えられます。</p><div id="used"></div></details>
           <button class="primary" id="paint-selected" type="button" hidden>選択した面を塗る</button>
           <div class="brush-settings">
             <label for="diameter">筆のサイズ <output for="diameter" id="diameter-value">1 面</output></label>
@@ -108,6 +160,11 @@
         </section>
         <section class="panel">
           <h2>書き出し</h2>
+          <div class="tools"><button id="png" title="背景透過・選択表示なし">画像 PNG</button><button id="recipe">配色 CSV</button></div>
+          <details><summary>作業中の比較・履歴</summary><p>比較用の記録はモデルを閉じるまで有効です。</p>
+            <div class="tools"><button id="checkpoint">配色を記録</button><button id="revert" disabled>配色を復元</button></div>
+            <ol id="history"></ol>
+          </details>
           <div class="export">
             <button class="primary" type="button" data-format="glb" disabled>GLB</button>
             <button type="button" data-format="gltf" disabled>glTF</button>
@@ -116,7 +173,6 @@
         </section>
       </aside>
     </div>
-    <p id="status" role="status" aria-live="polite"></p>
   </main>
 </body>
 </html>
