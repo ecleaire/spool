@@ -70,6 +70,18 @@ try {
   assert.equal(paintId(await gltf()), -1);
   await page.locator('#redo').click();
   assert.ok(paintId(await gltf()) >= 0);
+  await page.keyboard.press('v');
+  await page.locator('#unpainted').click();
+  assert.equal(await page.locator('#selection-count').innerText(), '1 面を選択中');
+  await page.locator('#invert-selection').click();
+  await page.locator('#erase-selection').click();
+  assert.equal(paintId(await gltf()), -1);
+  await page.locator('#undo').click();
+  assert.ok(paintId(await gltf()) >= 0);
+  await page.locator('#select-all').click();
+  await page.locator('#invert-selection').click();
+  assert.equal(await page.locator('#selection-count').isVisible(), false);
+  await page.keyboard.press('b');
   const binary = await download('GLB');
   assert.equal(binary.toString('ascii', 0, 4), 'glTF');
   assert.ok(paintId(JSON.parse(binary.toString('utf8', 20, 20 + binary.readUInt32LE(12)))) >= 0);

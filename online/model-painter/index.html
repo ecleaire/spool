@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <small class="version">v1.0.1</small></h1>
+    <h1>モデル着色 <small class="version">v1.1.0</small></h1>
   </header>
   <main>
     <div class="workspace">
@@ -59,6 +59,9 @@
           <div class="selection-tools" id="selection-tools" hidden>
             <button type="button" id="extend-selection" aria-pressed="false">追加選択</button>
             <button type="button" id="select-all" title="Ctrl+A / ⌘A">全選択</button>
+            <button type="button" id="invert-selection">選択を反転</button>
+            <button type="button" id="unpainted" title="読み込み後にまだ塗っていない面を選択">未着色を選択</button>
+            <button type="button" id="erase-selection" disabled>選択面の塗りを消す</button>
             <button type="button" id="clear-selection" disabled>選択を解除</button>
           </div>
           <details class="shortcuts">

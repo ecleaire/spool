@@ -104,7 +104,8 @@ function start(renderer) {
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
-    select('#select-all').disabled = busy || !root;
+    for (const id of ['select-all','invert-selection','unpainted']) select('#' + id).disabled = busy || !root;
+    select('#erase-selection').disabled = busy || !selected.size;
     const count = [...selected.values()].reduce((sum, faces) => sum + faces.size, 0);
     select('#clear-selection').disabled = !count;
     paintSelected.hidden = !count;
@@ -145,19 +146,27 @@ function start(renderer) {
     }
     selectionDirty = true;
     updateButtons();
+    announce(selected.size ? selectionCount.textContent : '選択を解除しました。');
     requestRender();
   }
-  function selectAllFaces() {
+  function selectFaces(kind = 'all') {
     if (!root || busy || stroke) return;
+    const previous = new Map(selected);
     selected.clear();
     for (const entry of entries.values()) {
       const faces = new Set();
-      for (let face = 0; face < entry.count; face++) faces.add(face);
-      selected.set(entry, faces);
+      for (let face = 0; face < entry.count; face++) {
+        if (kind === 'invert' && previous.get(entry)?.has(face)) continue;
+        if (kind === 'unpainted' && entry.paint.has(face)) continue;
+        faces.add(face);
+      }
+      if (faces.size) selected.set(entry, faces);
     }
     selectionDirty = true;
     setMode('select');
     updateButtons();
+    announce(selected.size ? selectionCount.textContent + '。色を選ぶと塗れます。' :
+      kind === 'unpainted' ? 'すべての面が着色済みです。' : '選択を解除しました。');
   }
   const hints = {
     rotate: 'ドラッグで回転。ホイールやピンチで拡大・縮小。',
@@ -177,7 +186,7 @@ function start(renderer) {
     select('#mode-hint').textContent = hints[value];
     select('#selection-tools').hidden = value !== 'select' && value !== 'bucket';
     extend.hidden = value !== 'select';
-    select('#select-all').hidden = value !== 'select';
+    for (const id of ['select-all','invert-selection','unpainted','erase-selection']) select('#' + id).hidden = value !== 'select';
     selectionOverlay.visible = selected.size > 0 && (value === 'select' || value === 'bucket');
     brushOutline.hidden = true;
     requestRender();
@@ -250,7 +259,12 @@ function start(renderer) {
   for (const button of all('button[data-mode]')) button.addEventListener('click', () => activateTool(button.dataset.mode));
   extend.addEventListener('click', () => extend.setAttribute('aria-pressed', String(extend.getAttribute('aria-pressed') !== 'true')));
   select('#clear-selection').addEventListener('click', () => changeSelection(null, null, false));
-  select('#select-all').addEventListener('click', selectAllFaces);
+  select('#select-all').addEventListener('click', () => selectFaces());
+  select('#invert-selection').addEventListener('click', () => selectFaces('invert'));
+  select('#unpainted').addEventListener('click', () => selectFaces('unpainted'));
+  select('#erase-selection').addEventListener('click', () => {
+    if (!busy && !stroke && selected.size) fillSelection(true);
+  });
   paintSelected.addEventListener('click', () => {
     if (!busy && !stroke) fillSelection();
   });
@@ -368,9 +382,9 @@ function start(renderer) {
     rememberColor(changes[0].after?.hex);
     updateButtons();
   }
-  function fillSelection() {
+  function fillSelection(erase = false) {
     const changes = [];
-    const value = paintValue();
+    const value = erase ? undefined : paintValue();
     for (const [entry, faces] of selected) {
       for (const face of faces) applyColor(changes, entry, face, value);
     }
@@ -378,7 +392,8 @@ function start(renderer) {
     if (selectionDirty) rebuildSelection();
     selectionOverlay.visible = false;
     requestRender();
-    if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
+    if (erase) announce(changes.length ? changes.length.toLocaleString('ja-JP') + ' 面を読み込み時の状態に戻しました。' : '選択した面に塗りはありません。');
+    else if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
     else announce('選択した面には、この色と質感が適用済みです。');
     return changes.length > 0;
   }
@@ -506,7 +521,7 @@ function start(renderer) {
     const key = event.key.toLowerCase();
     let action;
     if (event.ctrlKey || event.metaKey) {
-      if (key === 'a' && !event.shiftKey) action = selectAllFaces;
+      if (key === 'a' && !event.shiftKey) action = selectFaces;
       if (key === 'z') action = event.shiftKey ? () => history(redo, undo, true) : () => history(undo, redo, false);
       if (key === 'y' && !event.shiftKey) action = () => history(redo, undo, true);
     } else if (!event.shiftKey) {
