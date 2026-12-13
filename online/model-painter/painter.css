@@ -59,3 +59,5 @@ details input:not([type=checkbox]),details select{min-height:32px;max-width:100%
 #stock button{overflow-wrap:anywhere}
 
 #marquee{position:absolute;pointer-events:none;background:#0b94772b;border:1px solid #086951;outline:1px dashed white}#diagnosis{white-space:pre-line}.rgb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;margin:.5rem 0}.rgb input{min-width:0}
+
+#layer-list,#parts{width:100%;margin-top:.5rem;font:inherit}#layer-list option{padding:.22rem}

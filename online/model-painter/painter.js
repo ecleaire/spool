@@ -1,10 +1,12 @@
+import {exchange} from './exchange.js';
+import {PaintStack} from './layers.js';
 import {resizeSelection,inspect,heightFunction} from './geometry.js';
 import {inventory} from './stock.js';
-import {snapshot,decode,project,unpack,draft,downloadBlob} from './project.js';
+import {decode,project,unpack,draft,downloadBlob} from './project.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
-import {readModel, disposeModel, prepareFaces, setFace, groupFaces, sampleFace, coplanarFaces} from './models.js';
+import {readModel, disposeModel, prepareFaces, groupFaces, sampleFace, coplanarFaces} from './models.js';
 import {createFacePicker} from './face-picker.js';
 
 const select = selector => document.querySelector(selector);
@@ -80,6 +82,42 @@ function start(renderer) {
   const extend = select('#extend-selection');
   const selectionCount = select('#selection-count');
   const paintSelected = select('#paint-selected');
+  let stack;
+  const layerList=select('#layer-list');
+  function showLayers(){
+    const buttons=all('[data-layer]');
+    for(const el of [layerList,select('#layer-name'),...buttons]) el.disabled=!stack || busy;
+    if(!stack) return;
+    layerList.replaceChildren(...stack.layers.map((layer,i)=>new Option(
+      (layer.visible?'● ':'○ ')+(layer.locked?'🔒 ':'')+layer.name,String(i)
+    )).reverse());
+    layerList.value=String(stack.active);
+    select('#layer-name').value=stack.current.name;
+    select('[data-layer="visible"]').textContent=stack.current.visible?'非表示':'表示';
+    select('[data-layer="locked"]').textContent=stack.current.locked?'ロック解除':'ロック';
+  }
+  layerList.onchange=()=>{
+    if(!stack || stroke || busy) return showLayers();
+    stack.active=Number(layerList.value);showLayers();
+    announce(stack.current.name+' を選択しました。');
+  };
+  function refreshStack(){
+    for(const e of entries.values()) modified.add(e);
+    selectionOverlay.visible=false;
+    facePicker.invalidate();requestRender();
+  }
+  for(const button of all('[data-layer]')) button.onclick=()=>{
+    if(!stack||stroke||busy) return;
+    const action=button.dataset.layer;
+    const before=stack.state(), label='レイヤーの'+button.textContent;
+    try {
+      if(!stack.edit(action,select('#layer-name').value)) return;
+      const changes={before,after:stack.state(),label,length:1,weight:stack.parts.reduce((n,e)=>n+e.count,0)};
+      refreshStack();record(changes);announce(label+'を行いました。');
+    } catch(error){announce(error.message,true);}
+  };
+  const denyPaint=()=>!stack?.editable;
+  function lockedMessage(){announce('編集するレイヤーを表示してロックを解除してください。',true);}
   let sources=[], dirty=false, timer, revision=0, storedSelection, savedPaint, savedView;
   const auto=select('#autosave'), restore=select('#restore'), draftStatus=select('#draft-status');
   try { auto.checked=localStorage.getItem('spool-painter-autosave')!=='off'; } catch {}
@@ -100,7 +138,7 @@ function start(renderer) {
     const current=revision;
     if(!root || !auto.checked) return;
     try {
-      await draft('put',project(sources,snapshot(entries)));
+      await draft('put',project(sources,stack));
       restore.disabled=false;
       if(current===revision) draftStatus.textContent='端末に保存済み '+new Date().toLocaleTimeString('ja-JP');
     } catch {storageError();}
@@ -134,7 +172,7 @@ function start(renderer) {
   const basename=()=>fileName.replace(/\.[^.]+$/,'');
   select('#save-project').onclick=()=>{
     if(!root || busy || stroke) return;
-    downloadBlob(project(sources,snapshot(entries)),basename()+'.spoolpaint');
+    downloadBlob(project(sources,stack),basename()+'.spoolpaint');
     dirty=false;
     announce('作業ファイルのダウンロードを開始しました。');
   };
@@ -226,11 +264,12 @@ function start(renderer) {
   stars();
   select('#checkpoint').onclick=()=>{
     if(!root || stroke || busy) return;
-    savedPaint=snapshot(entries); select('#revert').disabled=false;
-    announce('比較用の配色を記録しました。');
+    savedPaint=stack.current.maps.map(a=>a.slice()); select('#revert').disabled=false;
+    announce('編集レイヤーの配色を記録しました。');
   };
   select('#revert').onclick=()=>{
     if(!savedPaint || busy || stroke) return;
+    if(denyPaint()) return lockedMessage();
     const changes=[];
     [...entries.values()].forEach((entry,k)=>savedPaint[k].forEach((code,i)=>applyColor(changes,entry,i,decode(code),true)));
     record(changes); selectionOverlay.visible=false; requestRender();
@@ -240,7 +279,7 @@ function start(renderer) {
     const list=select('#history');
     list.replaceChildren(...undo.slice(-15).reverse().map(changes=>{
       const li=document.createElement('li');
-      li.textContent=changes.length.toLocaleString()+' 面・'+(changes[0].after?.hex||'消去');
+      li.textContent=changes.label || changes.length.toLocaleString()+' 面・'+(changes[0].after?.hex||'消去');
       return li;
     }));
   }
@@ -364,6 +403,7 @@ function start(renderer) {
   };
   function paintPattern(stripes) {
     if(!selected.size || busy || stroke) return announce('模様を付ける面を選んでください。');
+    if(denyPaint()) return lockedMessage();
     const height=heightFunction(wrapper,select('#axis').value.toLowerCase());
     const start=new THREE.Color(color.value), end=new THREE.Color(select('#second').value);
     const steps=Number(select('#bands').value);
@@ -399,6 +439,24 @@ function start(renderer) {
       try {localStorage.setItem(starKey,JSON.stringify(favorites));} catch {}
     } catch {announce('パレットJSONを確認してください。',true);}
   };
+  const parts=select('#parts');
+  for(const action of ['choose-part','zoom-part']) select('#'+action).onclick=()=>{
+    if(!stack || parts.selectedIndex<0) return;
+    choose(entry=>entry===stack.parts[parts.selectedIndex]);
+    if(action==='zoom-part') select('#focus').click();
+  };
+  for(const button of all('[data-exchange]')) button.onclick=async()=>{
+    if(!stack||busy||stroke) return;
+    const type=button.dataset.exchange;
+    try {
+      flushFaces();scene.updateMatrixWorld(true);
+      const blob=exchange(stack,type,['3mf','bambu'].includes(type)?Number(select('#unit').value):1,wrapper,colors=>{
+        select('#slots').textContent=colors.map((hex,i)=>(i+1)+' '+hex.toUpperCase()).join(' ／ ');
+      });
+      downloadBlob(blob,basename()+'-painted.'+(type==='obj'?'zip':type==='bambu'?'bambu.3mf':type));
+      announce('書き出しました。読み込み先で色と寸法を確認してください。');
+    } catch(error) {announce(error.message||'変換できませんでした。GLB形式をお試しください。',true);}
+  };
   const isBrush = () => mode === 'paint' || mode === 'erase';
   function requestRender() {
     if (pendingFrame) return;
@@ -422,10 +480,10 @@ function start(renderer) {
     requestRender();
   }
   function updateButtons() {
-    for (const button of all('[data-format]')) button.disabled = busy || !root;
+    for (const button of all('[data-format],[data-exchange],#choose-part,#zoom-part')) button.disabled = busy || !root;
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     for(const id of ['save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
-    refreshHistory(); usage();
+    refreshHistory(); usage(); showLayers();
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
     for (const id of ['select-all','invert-selection','unpainted']) select('#' + id).disabled = busy || !root;
@@ -616,19 +674,13 @@ function start(renderer) {
     announce('モデルを読み込んでいます…');
     let candidate;
     try {
-      let arrays;
-      if(files.length===1 && /\.spoolpaint$/i.test(files[0].name)) ({files,arrays}=await unpack(files[0]));
+      let saved;
+      if(files.length===1 && /\.spoolpaint$/i.test(files[0].name)) ({files,saved}=await unpack(files[0]));
       const model = await readModel(files);
       candidate = model.root;
       const painted = prepareFaces(candidate);
-      if(arrays) {
-        if(arrays.length!==painted.entries.size) throw Error('パーツ数が一致しません。');
-        [...painted.entries.values()].forEach((entry,k)=>{
-          if(entry.count!==arrays[k].length) throw Error('面数が一致しません。');
-          arrays[k].forEach((code,i)=>{if(code) setFace(entry,i,decode(code));});
-          groupFaces(entry);
-        });
-      }
+      const nextStack=new PaintStack(painted.entries,saved);
+      if(saved) for(const entry of painted.entries.values()) groupFaces(entry);
       const bounds = new THREE.Box3().setFromObject(candidate);
       const size = bounds.getSize(new THREE.Vector3());
       const length = Math.max(size.x, size.y, size.z);
@@ -636,7 +688,7 @@ function start(renderer) {
       const center = bounds.getCenter(new THREE.Vector3());
       clearTimeout(timer); revision++; dirty=false; sources=model.sources;
       storedSelection=savedPaint=savedView=null;
-      select('#diagnosis').textContent='';
+      select('#diagnosis').textContent=select('#slots').textContent='';
       region.value='one';
       for(const id of ['recall','recall-selection','revert']) select('#'+id).disabled=true;
       select('#blank').checked=select('#lock').checked=false;
@@ -648,8 +700,12 @@ function start(renderer) {
       root = candidate;
       candidate = null;
       fileName = model.name;
-      entries = painted.entries;
+      entries = painted.entries; stack=nextStack;
       paintMeshes = [...entries.keys()];
+      parts.replaceChildren();
+      stack.parts.forEach(({mesh,count},index)=>parts.add(new Option((mesh.name||mesh.parent?.name||'パーツ '+(index+1))+'　'+count+' 面',String(index))));
+      parts.selectedIndex=0;
+      select('#unit').value=/\.gl(b|tf)$/i.test(fileName)?'1000':'1';
       undo.length = redo.length = 0;
       modified.clear();
       extend.setAttribute('aria-pressed', 'false');
@@ -670,7 +726,9 @@ function start(renderer) {
         select('#diameter-value').textContent = diameter.value === '1' ? '1 面' : diameter.value + ' px';
       }
       fit();
-      announce('読み込み完了。面をクリック、またはなぞって着色できます。');
+      let approximate=false;
+      root.traverse(node=>{if(node.userData.approximateColors) approximate=true;});
+      announce(approximate?'未対応の3MF配色があり、一部を代替色で表示しています。':'読み込み完了。面をクリック、またはなぞって着色できます。',approximate);
     } catch (error) {
       disposeModel(candidate);
       announce('読み込めませんでした。' + (error.message || 'ファイルの形式を確認してください。'), true);
@@ -718,27 +776,29 @@ function start(renderer) {
   function applyColor(changes, entry, face, value, force=false) {
     if(!force && value && select('#blank').checked && entry.paint.has(face)) return;
     if(!force && stroke && select('#lock').checked && !selected.get(entry)?.has(face)) return;
-    const before = entry.paint.get(face);
+    if(denyPaint()) return;
+    const before = stack.read(entry,face);
     if (before?.hex === value?.hex && before?.finish === value?.finish) return;
-    changes.push({entry, face, before, after: value});
-    setFace(entry, face, value);
+    changes.push({entry, face, before, after: value,layer:stack.current});
+    stack.write(entry,face,value);
     modified.add(entry);
     requestRender();
   }
   function record(changes) {
     if (!changes.length) return;
     undo.push(changes);
-    let weight=changes.length;
+    let weight=changes.weight||changes.length;
     for(let i=undo.length-2;i>=0;i--){
-      weight+=undo[i].length;
-      if(weight>1000000 || undo.length-i>100){undo.splice(0,i+1);break;}
+      weight+=undo[i].weight||undo[i].length;
+      if(weight>2500000 || undo.length-i>100){undo.splice(0,i+1);break;}
     }
     changed();
     redo.length = 0;
-    rememberColor(changes[0].after?.hex);
+    if(!changes.label) rememberColor(changes[0].after?.hex);
     updateButtons();
   }
   function fillSelection(erase = false) {
+    if(denyPaint()) return lockedMessage();
     const changes = [];
     const value = erase ? undefined : paintValue();
     for (const [entry, faces] of selected) {
@@ -800,6 +860,7 @@ function start(renderer) {
   canvas.addEventListener('pointerdown', event => {
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
+    if((isBrush() || mode==='bucket') && denyPaint()) return lockedMessage();
     if(mode==='select' && region.value==='rect'){
       drag={id:event.pointerId,x:event.clientX,y:event.clientY,add:event.shiftKey||extend.getAttribute('aria-pressed')==='true'};
       canvas.setPointerCapture(event.pointerId);
@@ -888,13 +949,15 @@ function start(renderer) {
   function history(from, to, redoing) {
     if (busy || stroke || !from.length) return;
     const changes = from.pop();
-    for (const {entry, face, before, after} of changes) {
-      setFace(entry, face, redoing ? after : before);
+    if(changes.label){
+      stack.restore(redoing?changes.after:changes.before);refreshStack();
+    } else for (const {entry,face,before,after,layer} of changes) {
+      stack.write(entry,face,redoing?after:before,layer);
       modified.add(entry);
     }
     to.push(changes);
     changed();
-    announce(changes.length.toLocaleString()+' 面の変更を'+(redoing?'やり直しました。':'取り消しました。'));
+    announce((changes.label||changes.length.toLocaleString()+' 面の変更')+'を'+(redoing?'やり直しました。':'取り消しました。'));
     requestRender();
     updateButtons();
   }
@@ -944,7 +1007,7 @@ function start(renderer) {
       link.download = fileName.replace(/\.[^.]+$/, '') + '-painted.' + format;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      dirty=false;
+      if(stack.layers.length===1 && stack.current.visible) dirty=false;
       announce(link.download + ' を書き出しました。');
     } catch (error) {
       announce('書き出せませんでした。' + (error.message || '時間をおいて再試行してください。'), true);

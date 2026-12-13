@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <small class="version">v1.2.0</small></h1>
+    <h1>モデル着色 <small class="version">v1.3.0</small></h1>
   </header>
   <main>
     <div class="workspace">
@@ -25,7 +25,7 @@
           <h2>モデルを読み込む</h2>
           <p>ここにファイルをドロップ</p>
           <button class="primary" type="button" data-open>ファイルを選択</button>
-          <p class="formats">STL · OBJ · GLB · glTF</p>
+          <p class="formats">STL · OBJ · GLB · glTF · PLY · 3MF</p>
         </div>
         <div class="view-actions" id="view-actions" hidden>
           <button id="selection-count" title="クリックで選択解除" hidden></button>
@@ -40,9 +40,13 @@
           <div class="tools"><button id="save-project" disabled>作業を保存</button><button id="restore" disabled>下書き復元</button></div>
           <small id="draft-status">端末内に最新の作業を自動保存</small>
           <details><summary>保存と復元</summary>
-            <p>作業ファイル（.spoolpaint）には元のモデルと使用した関連ファイルと各面の色・質感が入ります。「ファイルを選択」で開けます。履歴は含みません。</p>
+            <p>作業ファイル（.spoolpaint）には元のモデルと使用した関連ファイルとレイヤーごとの色・質感が入ります。「ファイルを選択」で開けます。履歴は含みません。</p>
             <label><input id="autosave" type="checkbox" checked> この端末に自動保存（最新1件）</label>
             <button id="forget">下書きを削除</button>
+          </details>
+          <details><summary>パーツ一覧</summary>
+            <select id="parts" size="4" aria-label="パーツ"></select>
+            <div class="tools"><button id="choose-part">パーツ選択</button><button id="zoom-part">選択して拡大</button></div>
           </details>
           <details><summary>モデル診断</summary><button id="inspect">形状をチェック</button><p id="diagnosis"></p><small>寸法・表面積は読み込み時の座標単位です。辺の接続はパーツ内の同一座標で判定します。</small></details>
           <details id="views"><summary>表示・カメラ</summary>
@@ -54,7 +58,7 @@
             <div class="tools"><button id="bookmark">視点を記録</button><button id="recall" disabled>視点に戻る</button></div>
           </details>
           <input id="files" aria-label="モデルと関連ファイル" type="file" multiple hidden>
-          <details><summary>対応ファイル</summary><p>外部のテクスチャや .bin がある glTF、.mtl がある OBJ は、関連ファイルも一緒に選択してください。上限は50万面、合計200 MBです。ファイルは端末内で処理します。</p></details>
+          <details><summary>対応ファイル</summary><p>外部のテクスチャや .bin がある glTF、.mtl がある OBJ は、関連ファイルも一緒に選択してください。3MFは静的な形状と基本色のみ。細分化された塗りや印刷設定は保持されません。複数モデルはX軸に並べます（最大24個、単位変換なし）。上限は50万面、合計200 MBです。ファイルは端末内で処理します。</p></details>
         </section>
         <section class="panel">
           <div class="panel-heading">
@@ -81,6 +85,15 @@
             <button type="button" id="erase-selection" disabled>選択面の塗りを消す</button>
             <button type="button" id="clear-selection" disabled>選択を解除</button>
           </div>
+          <details id="layers"><summary>レイヤー</summary>
+            <small>上のレイヤーを優先します。書き出しは表示中の配色のみ。レイヤーを残すには「作業を保存」を使います。</small>
+            <select id="layer-list" size="4" aria-label="編集レイヤー"></select>
+            <div class="tools"><input id="layer-name" maxlength="40" aria-label="レイヤー名"><button data-layer="rename">名前変更</button>
+            <button data-layer="add">追加</button><button data-layer="copy">複製</button>
+            <button data-layer="visible">非表示</button><button data-layer="locked">ロック</button>
+            <button data-layer="up">上へ</button><button data-layer="down">下へ</button>
+            <button data-layer="merge">下と統合</button><button data-layer="delete">削除</button></div>
+          </details>
           <details id="advanced"><summary>範囲指定・塗り分け</summary>
             <label><input type="checkbox" id="lock"> 筆・消しゴムを選択内に限定</label>
             <label><input type="checkbox" id="blank"> 未着色面だけに塗る</label>
@@ -161,7 +174,7 @@
         <section class="panel">
           <h2>書き出し</h2>
           <div class="tools"><button id="png" title="背景透過・選択表示なし">画像 PNG</button><button id="recipe">配色 CSV</button></div>
-          <details><summary>作業中の比較・履歴</summary><p>比較用の記録はモデルを閉じるまで有効です。</p>
+          <details><summary>作業中の比較・履歴</summary><p>編集レイヤーの配色を1件記録し、現在選んでいるレイヤーに復元します。モデルを閉じるまで有効です。</p>
             <div class="tools"><button id="checkpoint">配色を記録</button><button id="revert" disabled>配色を復元</button></div>
             <ol id="history"></ol>
           </details>
@@ -169,7 +182,15 @@
             <button class="primary" type="button" data-format="glb" disabled>GLB</button>
             <button type="button" data-format="gltf" disabled>glTF</button>
           </div>
-          <p>色とテクスチャを含むファイルを保存します。</p>
+          <p>GLB・glTFには色とテクスチャを含めます。</p>
+          <details id="exchange"><summary>PLY・OBJ・3MF（試験版）</summary>
+            <p>各面を単色に変換します。テクスチャ・質感・アニメーション・AMS設定は含みません。読み込み後の向きと寸法を確認してください。</p>
+            <div class="tools"><button data-exchange="ply">PLY</button><button data-exchange="obj">OBJ＋MTL</button></div>
+            <label>3MFの1座標単位 <select id="unit"><option value="1">1 mm</option><option value="10">1 cm</option><option value="1000">1 m</option><option value="25.4">1 inch</option></select></label>
+            <div class="tools"><button data-exchange="3mf">3MF</button><button data-exchange="bambu">Bambu向け</button></div>
+            <p>標準3MFはBambu Studioで色が消える場合があります。Bambu向けは面ごとに番号を割り当てます（16色まで）。色やAMSは自動設定されません。書き出し後の対応表を見てフィラメントを設定してください。</p>
+            <p id="slots"></p>
+          </details>
         </section>
       </aside>
     </div>

@@ -1,19 +1,14 @@
 // Original files plus stable triangle indices, independent of export material grouping.
 const magic = 'SPOOL-PAINT-1';
-export function snapshot(entries) {
-  return [...entries.values()].map(({count, paint}) => {
-    const data = new Uint32Array(count);
-    for (const [face, coat] of paint) data[face] = (coat.finish+1)*16777216 + parseInt(coat.hex.slice(1),16);
-    return data;
-  });
-}
 export function decode(code) {
   if (!code) return;
   return {hex:'#'+(code & 0xffffff).toString(16).padStart(6,'0'), finish:(code>>>24)-1};
 }
-export function project(files, layers) {
+export function project(files, stack) {
+  const layers=stack.layers.flatMap(layer=>layer.maps);
   const header = new TextEncoder().encode(JSON.stringify({
-    magic, files:files.map(f=>[f.name,f.size]), counts:layers.map(a=>a.length)
+    magic:'SPOOL-PAINT-2', files:files.map(f=>[f.name,f.size]), counts:stack.parts.map(e=>e.count),
+    active:stack.active, layers:stack.layers.map(({name,visible,locked})=>({name,visible,locked}))
   }));
   const size = new DataView(new ArrayBuffer(4));
   size.setUint32(0,header.length);
@@ -21,20 +16,28 @@ export function project(files, layers) {
 }
 export async function unpack(blob) {
   const fail = () => {throw Error('保存データの形式またはサイズが不正です。')};
-  if (blob.size<8 || blob.size>205*1024**2) fail();
+  if (blob.size<8 || blob.size>226*1024**2) fail();
   const n = new DataView(await blob.slice(0,4).arrayBuffer()).getUint32(0);
   if(n>1024**2) fail();
   let offset = n+4;
   const info = JSON.parse(await blob.slice(4,offset).text());
-  if(info.magic!==magic || !Array.isArray(info.counts) || !Array.isArray(info.files) || info.files.length>4096) fail();
-  const arrays = [];
+  if(![magic,'SPOOL-PAINT-2'].includes(info.magic) || !Array.isArray(info.counts) || !Array.isArray(info.files) || info.files.length>4096) fail();
+  if(info.magic===magic) {info.layers=[{name:'ベース',visible:true,locked:false}];info.active=0;}
+  if(!Array.isArray(info.layers)||info.layers.length<1||info.layers.length>12||!Number.isInteger(info.active)||!info.layers[info.active]) fail();
+  const layers=[];
+  for(const layer of info.layers) {
+    if(typeof layer?.name!=='string'||layer.name.length>40||typeof layer.visible!=='boolean'||typeof layer.locked!=='boolean') fail();
+    const arrays = [];
   let faces = 0;
   for(const count of info.counts) {
     if(!Number.isSafeInteger(count) || count<1 || (faces+=count)>500000) fail();
+    if(offset+count*4>blob.size) fail();
     const data = new Uint32Array(await blob.slice(offset,offset+4*count).arrayBuffer());
     if(data.length!==count || data.some(v=>v && ((v>>>24)<1 || (v>>>24)>3))) fail();
     offset+=count*4;
     arrays.push(data);
+  }
+    layers.push({name:layer.name,visible:layer.visible,locked:layer.locked,maps:arrays});
   }
   const files = info.files.map(([name,length])=>{
     if(typeof name!=='string' || /[\\/]/.test(name) || !Number.isSafeInteger(length) || length<0) fail();
@@ -43,7 +46,7 @@ export async function unpack(blob) {
     return f;
   });
   if(offset!==blob.size) fail();
-  return {files,arrays};
+  return {files,saved:{layers,active:info.active}};
 }
 let connection;
 export function draft(action, value) {

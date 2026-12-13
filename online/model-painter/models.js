@@ -1,3 +1,5 @@
+import {read3mf} from './read3mf.js';
+import {PLYLoader} from 'three/addons/loaders/PLYLoader.js';
 import * as THREE from 'three';
 import {STLLoader} from 'three/addons/loaders/STLLoader.js';
 import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
@@ -6,7 +8,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
 export const extension = name => name.split('.').at(-1).toLowerCase();
-const modelTypes = new Set(['stl', 'obj', 'glb', 'gltf']);
+const modelTypes = new Set(['stl', 'obj', 'glb', 'gltf','3mf','ply']);
 const supportedMaterials = /\.mtl$/i;
 
 export function disposeModel(root) {
@@ -22,8 +24,31 @@ export function disposeModel(root) {
 }
 
 export async function readModel(files) {
+  const models=files.filter(file=>modelTypes.has(extension(file.name)));
+  if(models.length<=1) return readSingle(files);
+  if(files.reduce((n,f)=>n+f.size,0)>200*1024**2 || models.length>24) throw Error('一度に24モデル、合計200 MBまでです。');
+  const root=new THREE.Group(), sources=new Set(), assets=files.filter(file=>!models.includes(file));
+  let cursor=0;
+  try {
+    for(const file of models){
+      const model=await readSingle([file,...assets]);
+      const group=new THREE.Group();
+      group.name=file.name;
+      group.add(model.root);root.add(group);
+      if(model.root.animations?.length) throw Error('アニメーション付きモデルは個別に開いてください。');
+      const box=new THREE.Box3().setFromObject(model.root);
+      const width=box.max.x-box.min.x;
+      group.position.x=cursor-box.min.x;
+      cursor+=width+Math.max(width*.08,.001);
+      for(const source of model.sources) sources.add(source);
+    }
+    return {root,sources:[...sources],name:'models-'+models.length};
+  } catch(error){disposeModel(root);throw error;}
+}
+
+async function readSingle(files) {
   const models = files.filter(file => modelTypes.has(extension(file.name)));
-  if (models.length !== 1) throw Error('STL・OBJ・GLB・glTFから、着色するモデルを1つ選んでください。');
+  if (models.length !== 1) throw Error('STL・OBJ・GLB・glTF・PLY・3MFを選んでください。');
   if (files.reduce((bytes, file) => bytes + file.size, 0) > 200 * 1024 ** 2) {
     throw Error('ファイルの合計を200 MB以下にしてください。');
   }
@@ -50,7 +75,12 @@ export async function readModel(files) {
   let root;
   try {
     const format = extension(file.name);
-    if (format === 'stl') {
+    if(format==='3mf') root=read3mf(await file.arrayBuffer());
+    else if(format==='ply'){
+      const geometry=new PLYLoader().parse(await file.arrayBuffer());
+      if(!geometry.index) throw Error('面を持つPLYを選んでください。');
+      root=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({side:THREE.DoubleSide,vertexColors:!!geometry.attributes.color}));
+    } else if (format === 'stl') {
       const geometry = new STLLoader(manager).parse(await file.arrayBuffer());
       const material = new THREE.MeshStandardMaterial({color: geometry.hasColors ? 0xffffff : 0xc0cbc6, vertexColors: !!geometry.hasColors, side: THREE.DoubleSide});
       root = new THREE.Mesh(geometry, material);
