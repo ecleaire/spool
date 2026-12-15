@@ -198,3 +198,15 @@ body:has(#empty:not([hidden])) .model-row{display:none}
 .panel-heading:has(.select-options) {min-height:36px}
 .panel-heading:has(.select-options:not([hidden])) h2{display:block;position:absolute;clip-path:inset(50%);width:1px;height:1px}
 @media(max-width:365px){.select-options{font-size:.76rem}}
+
+/* Keep both swatch rows within reach on short phone screens. */
+@media(max-width:740px) and (max-height:760px) and (orientation:portrait){
+  .workspace{grid-template-rows:39% minmax(0,1fr)}
+  .panel .mode{grid-template-columns:repeat(6,minmax(0,1fr));margin:2px 0}
+  .mode button{font-size:.7rem;min-height:36px}
+  .panel #mode-hint{margin:3px 0;font-size:.74rem}
+  #paint-selected,#open-color-picker{margin:2px 0 5px;min-height:36px;padding-block:4px}
+  .panel:has(#edit-tools){padding:4px 8px}
+  .sections button{min-height:36px}
+  #palettes button{min-height:31px}
+}

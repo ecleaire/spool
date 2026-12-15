@@ -236,33 +236,51 @@ export function prepareFaces(root,detail=0,fix=0) {
 }
 
 const mixedColor = new THREE.Color();
-export function setFace({mesh, colors, stride, paint}, face, value) {
+const brushColor=new THREE.Color();
+let lastHex;
+export function setFace(entry, face, value) {
+  const {mesh, colors, stride, paint}=entry;
+  const slot=value ? entry.materials.length+value.finish : entry.base[face];
+  if(entry.slots[face]!==slot){
+    entry.slots[face]=slot;
+    entry.regroup=true;
+  }
   const attribute = mesh.geometry.getAttribute('color');
   if (value) {
     paint.set(face, value);
-    mixedColor.set(value.hex);
+    if(lastHex!==value.hex){brushColor.set(value.hex);lastHex=value.hex;}
     for (let vertex = face * 3; vertex < face * 3 + 3; vertex++) {
-      if (stride === 4) attribute.setXYZW(vertex, mixedColor.r, mixedColor.g, mixedColor.b, 1);
-      else attribute.setXYZ(vertex, mixedColor.r, mixedColor.g, mixedColor.b);
+      if (stride === 4) attribute.setXYZW(vertex, brushColor.r, brushColor.g, brushColor.b, 1);
+      else attribute.setXYZ(vertex, brushColor.r, brushColor.g, brushColor.b);
     }
   } else {
     paint.delete(face);
     const start = face * 3 * stride;
     attribute.array.set(colors.subarray(start, start + 3 * stride), start);
   }
-  attribute.needsUpdate = true;
+  // Coalesce pending uploads, including edits made while a part is hidden.
+  const start=face*3*stride, size=3*stride;
+  const range=attribute.updateRanges[0];
+  if(!range) attribute.addUpdateRange(start,size);
+  else {
+    const end=Math.max(range.start+range.count,start+size);
+    range.start=Math.min(range.start,start);
+    range.count=end-range.start;
+  }
+  attribute.needsUpdate=true;
 }
 
 // Keep the three vertices of each original face stable while grouping draw calls by material.
-export function groupFaces({mesh, count, base, materials, index, paint}) {
-  const geometry = mesh.geometry;
-  const last = materials.length;
-  const materialIndex = face => {
-    const coating = paint.get(face);
-    return coating ? last + coating.finish : base[face];
-  };
+export function groupFaces(entry) {
+  const {mesh,count,base,materials,index}=entry;
+  if(!entry.slots) entry.slots=base.slice();
+  else if(!entry.regroup) return;
+  entry.regroup=false;
+  const {slots}=entry;
+  const geometry=mesh.geometry;
+  const last=materials.length;
   const sizes = new Uint32Array(last + paintMaterials.length);
-  for (let face = 0; face < count; face++) sizes[materialIndex(face)] += 3;
+  for (let face = 0; face < count; face++) sizes[slots[face]] += 3;
   const offsets = new Uint32Array(sizes.length);
   geometry.clearGroups();
   let start = 0;
@@ -272,7 +290,7 @@ export function groupFaces({mesh, count, base, materials, index, paint}) {
     start += sizes[i];
   }
   for (let face = 0; face < count; face++) {
-    const slot = materialIndex(face);
+    const slot = slots[face];
     const offset = offsets[slot];
     index[offset] = face * 3;
     index[offset + 1] = face * 3 + 1;

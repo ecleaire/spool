@@ -5,6 +5,7 @@ const encode=value=>value ? (value.finish+1)*16777216+parseInt(value.hex.slice(1
 export class PaintStack {
   constructor(entries, saved) {
     this.parts=[...entries.values()];
+    this.visibleCodes=this.parts.map(e=>new Uint32Array(e.count));
     this.indices=new Map(this.parts.map((entry,k)=>[entry,k]));
     this.layers=saved?.layers??[this.empty('ベース')];
     this.active=saved?.active??0;
@@ -27,7 +28,9 @@ export class PaintStack {
       const l=this.layers[i];
       if(l.visible && (code=l.maps[k][face])) break;
     }
-    if(encode(entry.paint.get(face))!==code) setFace(entry,face,decode(code));
+    if(this.visibleCodes[k][face]===code) return;
+    this.visibleCodes[k][face]=code;
+    setFace(entry,face,decode(code));
   }
   refresh() {
     this.parts.forEach((entry,k)=>{
@@ -59,6 +62,7 @@ export class PaintStack {
     } else if(action==='visible'||action==='locked') this.layers[i]={...layer,[action]:!layer[action]};
     else if(action==='rename'&&name?.trim()) this.layers[i]={...layer,name:name.trim().slice(0,40)};
     else return false;
-    this.refresh();return true;
+    if(!['rename','locked','add','copy'].includes(action)) this.refresh();
+    return true;
   }
 }

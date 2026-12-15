@@ -1073,9 +1073,10 @@ function start(renderer) {
   function paintValue() {
     return {hex: color.value, finish: Number(finish.value)};
   }
+  const blankOnly=select('#blank'), selectionOnly=select('#lock');
   function applyColor(changes, entry, face, value, force=false) {
-    if(!force && value && select('#blank').checked && entry.paint.has(face)) return;
-    if(!force && stroke && select('#lock').checked && !selected.get(entry)?.has(face)) return;
+    if(!force && value && blankOnly.checked && entry.paint.has(face)) return;
+    if(!force && stroke && selectionOnly.checked && !selected.get(entry)?.has(face)) return;
     if(denyPaint()) return;
     const before = stack.read(entry,face);
     if (before?.hex === value?.hex && before?.finish === value?.finish) return;
@@ -1175,7 +1176,7 @@ function start(renderer) {
       const changes=[];
       try {
         stamps.stamp(event.clientX,event.clientY,color.value,facePicker,(entry,i,hex)=>{
-          if(!select('#lock').checked || selected.get(entry)?.has(i)) applyColor(changes,entry,i,{hex,finish:+finish.value});
+          if(!selectionOnly.checked || selected.get(entry)?.has(i)) applyColor(changes,entry,i,{hex,finish:+finish.value});
         });
         if(changes.length) announce(changes.length+' 面にスタンプを配置しました。');
       } catch {announce('スタンプの描画に失敗しました。',true);}
