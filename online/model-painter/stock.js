@@ -12,7 +12,7 @@ export function lab(hex) {
 }
 export function inventory(select, color, swatch, announce) {
   const file=select('#stock-file'), filter=select('#stock-filter'), list=select('#stock');
-  let items=[];
+  let items=[],source=null;
   function refresh() {
     list.replaceChildren();
     if(!items.length) return;
@@ -30,21 +30,24 @@ export function inventory(select, color, swatch, announce) {
     }
   }
   file.onchange=async()=>{
-    const source=file.files[0]; file.value='';
-    if(!source) return;
+    const upload=file.files[0]; file.value='';
+    if(!upload) return;
+    source=null;items=[];refresh.invalidate?.();refresh();
     try {
-      if(source.size>100*1024**2) throw Error('100 MB以下のJSONを選択してください。');
-      const data=JSON.parse(await source.text());
+      if(upload.size>100*1024**2) throw Error('100 MB以下のJSONを選択してください。');
+      const data=JSON.parse(await upload.text());
       if(![1,2].includes(data.version)||!Array.isArray(data.items)) throw Error();
       const found=data.items.filter(i=>i && (!i.inventoryStatus||i.inventoryStatus==='owned') && Number(i.remaining)>0 && /^#[0-9a-f]{6}$/i.test(i.color))
         .map(i=>({title:[i.brand,i.material,i.name,i.colorName].filter(Boolean).join(' ').slice(0,180),weight:Number(i.remaining),hex:i.color.toLowerCase(),lab:lab(i.color)}));
-      items=found;
+      items=found;source=data;refresh.invalidate?.();
       filter.value='';
       refresh();
       announce(items.length+' 件の在庫色を読み込みました。');
     } catch {announce('SPOOLの在庫JSON（v1・v2、100 MB以下）を確認してください。',true);}
   };
   filter.oninput=refresh;
-  select('#forget-stock').onclick=()=>{items=[];filter.value='';refresh();};
+  select('#forget-stock').onclick=()=>{items=[];source=null;refresh.invalidate?.();filter.value='';refresh();};
+  refresh.data=()=>source;
+  refresh.colors=()=>[...new Set(items.map(i=>i.hex))];
   return refresh;
 }

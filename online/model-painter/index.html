@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <small class="version">v1.5.0</small></h1><div class="settings"><label><input id="dark" type="checkbox">ダーク</label><button id="fullscreen">全画面</button></div>
+    <h1>モデル着色 <small class="version">v1.6.0</small></h1><div class="settings"><label><input id="dark" type="checkbox">ダーク</label><button id="fullscreen">全画面</button></div>
   </header>
   <main>
     <div class="workspace">
@@ -40,6 +40,17 @@
           <p id="face-count" hidden></p>
           <div class="tools"><button id="save-project" disabled>作業を保存</button><button id="restore" disabled>下書き復元</button></div>
           <small id="draft-status">端末内に最新の作業を自動保存</small>
+          <details id="collab"><summary>共有フォルダー・版管理</summary>
+            <p>同期済みの専用フォルダーを選択してください。新しい版には元のモデルと関連ファイルも入ります。保存すると共有相手が閲覧できます。</p>
+            <button id="connect">フォルダーを選ぶ</button>
+            <fieldset id="collab-actions" disabled>
+              <p id="sync-status"></p><select id="revisions" size="4" aria-label="保存された版"></select>
+              <p id="revision-note"></p>
+              <div class="tools"><button id="sync-open">版を開く</button><button id="sync-refresh">再確認</button></div>
+              <label>変更メモ <textarea id="sync-comment" maxlength="400"></textarea></label>
+              <div class="tools"><button id="sync-save">新規版を保存</button><button id="disconnect">接続を終了</button></div>
+            </fieldset>
+          </details>
           <details id="library"><summary>この端末の作品・配色比較</summary>
             <p>このブラウザー内に別の作品として保存します。サイトデータを消すと失われるため、大切な作品はダウンロードしてください。</p>
             <label>作品名 <input id="work-title" maxlength="64"></label>
@@ -71,7 +82,9 @@
             <div class="tools"><button id="bookmark">視点を記録</button><button id="recall" disabled>視点に戻る</button></div>
           </details>
           <input id="files" aria-label="モデルと関連ファイル" type="file" multiple hidden>
-          <details><summary>次に開くモデルの細分化</summary>
+          <details><summary>次に開くモデルの修復・細分化</summary>
+            <label>形状修復 <select id="repair"><option value="0">変更なし</option><option value="1">重複面・面積ゼロの除去と向きの整合</option><option value="2">上記に加えて三角形の穴を塞ぐ</option></select></label>
+            <small>修復時は法線を再生成します。意図的な開口や二重面を残したい場合はオフにしてください。修復前は1パーツ15万面まで。</small>
           <label>面数倍率 <select id="detail"><option value="0">元のまま</option><option value="1">4倍</option><option value="2">16倍</option><option value="3">64倍</option><option value="4">256倍</option><option value="5">1,024倍</option><option value="6">4,096倍</option><option value="7">16,384倍</option><option value="8">65,536倍</option></select></label>
           <small>静的モデルの読み込み前に選択します。分割後も最大50万面。作業ファイルは保存時の倍率を使用します。</small></details>
           <details><summary>対応ファイル</summary><p>外部のテクスチャや .bin がある glTF、.mtl がある OBJ は、関連ファイルも一緒に選択してください。3MFは静的な形状と基本色のみ。細分化された塗りや印刷設定は保持されません。複数モデルはX軸に並べます（最大24個、単位変換なし）。上限は50万面、合計200 MBです。ファイルは端末内で処理します。</p></details>
@@ -101,6 +114,15 @@
             <button type="button" id="erase-selection" disabled>選択面の塗りを消す</button>
             <button type="button" id="clear-selection" disabled>選択を解除</button>
           </div>
+          <details id="uv-panel"><summary>UV編集・平面投影</summary>
+            <p>パーツ一覧で選んだパーツを編集します。面選択中は選択面に限定します。線の頂点をドラッグして調整できます。</p>
+            <canvas id="uv-canvas" width="512" height="512" aria-label="UV座標"></canvas>
+            <div class="tools"><select id="uv-axis" aria-label="投影方向"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select><button id="uv-project">平面投影</button></div>
+            <div class="tools"><label>U移動<input id="uv-u" type="number" value="0" step=".05"></label><label>V移動<input id="uv-v" type="number" value="0" step=".05"></label>
+            <label>倍率<input id="uv-scale" type="number" value="1" step=".1"></label><label>角度 °<input id="uv-angle" type="number" value="0" step="15"></label></div>
+            <button id="uv-transform">UVを変換</button>
+            <small>UV0の変更は作業ファイルとGLB・glTFに反映されます。塗色がある面では下地テクスチャは隠れます。</small>
+          </details>
           <details id="layers"><summary>レイヤー</summary>
             <small>上のレイヤーを優先します。書き出しは表示中の配色のみ。レイヤーを残すには「作業を保存」を使います。</small>
             <select id="layer-list" size="4" aria-label="編集レイヤー"></select>
@@ -182,6 +204,17 @@
             <button id="palette-save">★ パレット保存</button>
             <label>パレット読込（最大48色）<input type="file" id="palette-load" accept=".json"></label>
           </details>
+          <details id="assistant-colors"><summary>自動配色・画像から抽出</summary>
+          <label>最大色数 <select id="ai-count"><option>4</option><option>2</option><option>3</option><option>6</option><option>8</option><option>16</option></select></label>
+          <label>参考画像 <input id="reference" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <label>テーマ <input id="theme-text" value="海" maxlength="160"></label>
+          <div class="tools"><button id="theme">色名・季節から</button><button id="local-ai">端末AIで提案</button></div>
+          <small>端末AIはブラウザーの言語モデル導入済み環境で動作します。画像は端末内で処理します。</small>
+          <div class="palettes" id="suggestions"></div>
+          <button id="use-stock">候補を所持色に合わせる</button>
+          <label>割り当て <select id="auto-rule"><option value="parts">パーツごと</option><option value="height">高さ Y</option><option value="original">元の色に近い色</option><option value="facing">面の向き</option></select></label>
+          <button id="autocolor">選択面または全体に自動配色</button>
+          </details>
           <details id="stock-panel"><summary>SPOOL 在庫色・近似色</summary>
             <p>在庫JSONから残量のある所持品をこの画面に読み込みます。ΔE76 は参考HEX同士の色差で、実測値ではありません。</p>
             <label>在庫 JSON <input type="file" accept=".json" id="stock-file"></label>
@@ -216,9 +249,23 @@
             <button type="button" data-format="gltf" disabled>glTF</button>
           </div>
           <p>GLB・glTFには色とテクスチャを含めます。</p>
+          <details id="planning"><summary>印刷時間・費用・在庫反映</summary>
+          <label>スライス済み G-code / 3MF<input type="file" id="slice-file" accept=".gcode,.3mf"></label>
+          <p id="slice-info"></p>
+          <div class="tools"><label>時間（分）<input id="minutes" type="number" min="0" value="0"></label>
+          <label>材料 円/kg<input id="price" type="number" min="0" value="2500"></label>
+          <label>平均電力 W<input id="watts" type="number" min="0" value="100"></label>
+          <label>円/kWh<input id="tariff" type="number" min="0" value="31"></label></div>
+          <small>単価と消費電力は入力例です。スライサーのコメントに記載された使用重量と時間を元に概算します。</small>
+          <p id="cost-report"></p>
+          <label>予約名<input id="job-name" maxlength="100"></label>
+          <button id="refresh-stock">在庫JSONの割り当てを更新</button><div id="ams-rows"></div>
+          <p>読み込んだ在庫JSONのコピーを作成します。予約と残量はそれぞれ元のJSONに対する別の変更です。反映前に元データをバックアップしてください。</p>
+          <div class="tools"><button id="booking-copy">予約追加版を保存</button><button id="consume-copy">印刷後の残量版を保存</button></div>
+          </details>
           <details id="presentation"><summary>六面図・360°動画</summary>
             <p>現在の回転中心と距離、背景色を使用します。回転動画は約6秒です。録画中は画面を開いたままにしてください。</p>
-            <div class="tools"><button data-present="six">六面図 PNG</button><button data-present="video">回転 WebM</button></div></details>
+            <div class="tools"><button data-present="six">六面図 PNG</button><button data-present="video">回転 WebM</button><button data-present="gif">回転 GIF</button><button data-present="pdf">配色 PDF</button></div></details>
           <details id="exchange"><summary>PLY・OBJ・3MF（試験版）</summary>
             <p>各面を単色に変換します。テクスチャ・質感・アニメーション・AMS設定は含みません。読み込み後の向きと寸法を確認してください。</p>
             <div class="tools"><button data-exchange="ply">PLY</button><button data-exchange="obj">OBJ＋MTL</button></div>

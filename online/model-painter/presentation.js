@@ -1,6 +1,7 @@
+import {gif,sheet} from './media.js';
 import * as THREE from 'three';
 
-export async function present({type,camera,renderer,controls,render,overlay,bg,signal}) {
+export async function present({type,camera,renderer,controls,render,overlay,bg,signal,title,report}) {
   const canvas=renderer.domElement;
   const output=document.createElement('canvas');
   const ctx=output.getContext('2d');
@@ -12,19 +13,20 @@ export async function present({type,camera,renderer,controls,render,overlay,bg,s
   let stream,recorder;
   try {
     controls.enabled=false;overlay.visible=false;
-    const side=type==='six'?768:1024;
+    const grid=type==='six'||type==='pdf';
+    const side=grid?768:type==='gif'?384:1024;
     renderer.setPixelRatio(1);
     renderer.setSize(side,side,false);
     camera.aspect=1;camera.updateProjectionMatrix();
-    output.width=type==='six'?side*3:side;
-    output.height=type==='six'?side*2:side;
+    output.width=grid?side*3:side;
+    output.height=grid?side*2:side;
     function frame(direction,x=0,y=0) {
       camera.position.copy(direction.normalize().multiplyScalar(distance).add(target));
       camera.lookAt(target);camera.updateMatrixWorld();
       render();
       ctx.fillStyle=bg;ctx.fillRect(x,y,side,side);ctx.drawImage(canvas,x,y);
     }
-    if(type==='six'){
+    if(grid){
       const axes=[[0,0,1],[1,0,0],[0,0,-1],[-1,0,0],[0,1,0],[0,-1,0]];
       axes.forEach((axis,i)=>{
         const x=i%3*side,y=Math.floor(i/3)*side;
@@ -32,7 +34,19 @@ export async function present({type,camera,renderer,controls,render,overlay,bg,s
         ctx.font='bold 25px sans-serif';ctx.fillStyle='#153f34';ctx.fillRect(x+12,y+12,96,46);
         ctx.fillStyle='white';ctx.fillText(['正面','右','背面','左','上','下'][i],x+28,y+44);
       });
+      if(type==='pdf')return sheet(output,title,report);
       return await new Promise(resolve=>output.toBlob(resolve));
+    }
+    if(type==='gif'){
+      const encoder=gif(side),offset=start.clone().sub(target);
+      if(Math.hypot(offset.x,offset.z)<distance*.1)offset.set(distance,.3*distance,distance);
+      for(let i=0;i<60;i++){
+        if(signal.aborted)return null;
+        frame(offset.clone().applyAxisAngle(new THREE.Vector3(0,1,0),i*Math.PI/30));
+        encoder.add(ctx);
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      return encoder.finish();
     }
     if(!window.MediaRecorder || !output.captureStream || !MediaRecorder.isTypeSupported('video/webm')) throw Error('このブラウザーではWebMを出力できません。');
     const offset=start.clone().sub(target);

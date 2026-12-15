@@ -94,3 +94,11 @@ body.dark{--line:#527065;--soft:#263e36;background:#10201b;color:#eff6f0;color-s
 #compare-dialog{width:min(94vw,1200px);border:0;border-radius:12px}
 #compare-dialog::backdrop{background:#0b201dcc}
 #compare-dialog form{text-align:right;margin-bottom:8px}
+
+#uv-canvas{width:100%;height:auto;cursor:crosshair;border-radius:6px;touch-action:none}
+#collab-actions{padding:.5rem;min-width:0;border:1px solid var(--line)}
+#collab textarea,#revisions,#planning input,#assistant-colors input{width:100%;min-width:0}
+#revision-note,#cost-report{white-space:pre-line;overflow-wrap:anywhere}
+#suggestions{margin-block:.75rem}
+#planning label{overflow-wrap:anywhere}
+#cost-report:not(:empty){padding:.7rem;background:var(--soft);border-radius:.5rem}

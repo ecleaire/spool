@@ -1,3 +1,7 @@
+import {setupUV,putUV} from './uv.js';
+import {palettes,nearest} from './palette.js';
+import {workspace} from './workspace.js';
+import {plan} from './planning.js';
 import {library} from './library.js';
 import {present} from './presentation.js';
 import {stampTools} from './detail.js';
@@ -499,6 +503,48 @@ function start(renderer) {
     } catch {announce('パレットJSONを確認してください。',true);}
   };
   const parts=select('#parts');
+  const redrawUV=setupUV(select,()=>({entry:stack?.parts[parts.selectedIndex],selected,busy:busy||!!stroke}),change=>{
+    putUV(change.entry,change.after);record(change);requestRender();announce('UVを更新しました。');
+  },announce);
+  workspace(select,()=>stack&&!busy&&!stroke?project(sources,stack):null,async file=>{
+    const old=root;await load([file]);return root!==old;
+  },announce);
+  refreshStock.invalidate=plan(select,refreshStock.data,()=>root?basename():'',announce);
+  palettes(select,swatch,refreshStock.colors,announce,(colors,rule)=>{
+    if(!stack||busy||stroke)return announce('モデルを読み込んでください。');
+    if(denyPaint())return lockedMessage();
+    const changes=[],values=colors.map(hex=>({hex,finish:+finish.value})),refs=colors.map(lab);
+    const height=heightFunction(wrapper,'y'),lookup=new Map();
+    const a=new THREE.Vector3(),b=a.clone(),c=a.clone(),normal=a.clone(),base=new THREE.Color();
+    stack.parts.forEach((e,k)=>{
+      const only=selected.get(e);
+      if(selected.size&&!only)return;
+      for(let i=0;i<e.count;i++){
+        if(only&&!only.has(i))continue;
+        let index=k%colors.length;
+        if(rule==='height')index=Math.min(values.length-1,Math.floor(height(e,i)*values.length));
+        if(rule==='original'){
+          const m=e.materials[e.base[i]];
+          base.set(m.color??0xffffff);
+          if(m.vertexColors)base.multiply(new THREE.Color().fromArray(e.colors,i*3*e.stride));
+          const hex='#'+base.getHexString();
+          if(!lookup.has(hex))lookup.set(hex,nearest(lab(hex),refs));
+          index=lookup.get(hex);
+        }
+        if(rule==='facing'){
+          e.mesh.getVertexPosition(3*i,a).applyMatrix4(e.mesh.matrixWorld);
+          e.mesh.getVertexPosition(3*i+1,b).applyMatrix4(e.mesh.matrixWorld);
+          e.mesh.getVertexPosition(3*i+2,c).applyMatrix4(e.mesh.matrixWorld);
+          THREE.Triangle.getNormal(a,b,c,normal);
+          const axes=[normal.y,-normal.y,normal.x,-normal.x,normal.z,-normal.z];
+          index=axes.indexOf(Math.max(...axes))%values.length;
+        }
+        applyColor(changes,e,i,values[index]);
+      }
+    });
+    record(changes);selectionOverlay.visible=false;requestRender();announce(changes.length.toLocaleString()+' 面を自動配色しました。');
+  });
+
   for(const action of ['choose-part','zoom-part']) select('#'+action).onclick=()=>{
     if(!stack || parts.selectedIndex<0) return;
     choose(entry=>entry===stack.parts[parts.selectedIndex]);
@@ -585,16 +631,16 @@ function start(renderer) {
     const stop=select('#stop-video');
     const panel=select('aside');
     stop.onclick=()=>controller.abort();
-    busy=true;panel.inert=true;stop.hidden=type!=='video';
+    busy=true;panel.inert=true;stop.hidden=!['video','gif'].includes(type);
     stage.classList.add('recording');
     stage.scrollIntoView({block:'nearest'});
     updateButtons();flushFaces();
     try {
-      announce(type==='video'?'回転動画を作成中…':'六面図を作成中…');
-      const blob=await present({type,camera,renderer,controls,render:renderView,overlay:selectionOverlay,bg:select('#background').value,signal:controller.signal});
+      announce(['video','gif'].includes(type)?'回転動画を作成中…':'六面図を作成中…');
+      const blob=await present({type,camera,renderer,controls,render:renderView,overlay:selectionOverlay,bg:select('#background').value,signal:controller.signal,title:basename(),report:report()});
       if(controller.signal.aborted) return announce('録画を中止しました。');
       if(!blob?.size) throw Error('書き出しに失敗しました。');
-      downloadBlob(blob,basename()+(type==='video'?'-360.webm':'-six.png'));
+      downloadBlob(blob,basename()+({video:'-360.webm',six:'-six.png',pdf:'-colors.pdf',gif:'-360.gif'})[type]);
       announce('書き出しました。');
     }catch(error){announce(error.message,true);}
     finally {
@@ -628,7 +674,7 @@ function start(renderer) {
     for (const button of all('[data-present],[data-format],[data-exchange],#choose-part,#zoom-part')) button.disabled = busy || !root;
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     for(const id of ['store-work','save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
-    refreshHistory(); usage(); showLayers();
+    refreshHistory(); usage(); showLayers(); redrawUV();
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
     select('#back-step').disabled=select('#undo').disabled;
@@ -828,9 +874,11 @@ function start(renderer) {
       const model = await readModel(files);
       candidate = model.root;
       const detail=saved?.detail??Number(select('#detail').value);
-      const painted = prepareFaces(candidate,detail);
+      const fix=saved?.fix??Number(select('#repair').value);
+      const painted = prepareFaces(candidate,detail,fix);
       const nextStack=new PaintStack(painted.entries,saved);
-      nextStack.detail=detail;
+      nextStack.detail=detail;nextStack.fix=fix;
+      saved?.uv?.forEach((values,i)=>{if(values)putUV(nextStack.parts[i],values);});
       if(saved) for(const entry of painted.entries.values()) groupFaces(entry);
       const bounds = new THREE.Box3().setFromObject(candidate);
       const size = bounds.getSize(new THREE.Vector3());
@@ -841,6 +889,12 @@ function start(renderer) {
       storedSelection=savedPaint=savedView=null;
       for(const id of ['work-title','work-notes','work-tags']) select('#'+id).value='';
       select('#diagnosis').textContent=select('#slots').textContent='';
+      select('#repair').value='0';
+      if(fix){
+        const {duplicates,degenerate,flipped,holes}=painted.fixes;
+        select('#diagnosis').textContent='除去した重複面 '+duplicates+' ／ 面積ゼロ '+degenerate+' ／ 方向補正 '+flipped+' ／ 穴埋め '+holes;
+      }
+      select('#job-name').value='';
       region.value='one'; select('#detail').value='0';
       for(const id of ['recall','recall-selection','revert']) select('#'+id).disabled=true;
       select('#blank').checked=select('#lock').checked=false;
@@ -1134,7 +1188,8 @@ function start(renderer) {
   function history(from, to, redoing) {
     if (busy || stroke || !from.length) return;
     const changes = from.pop();
-    if(changes.label){
+    if(changes.uv){putUV(changes.entry,redoing?changes.after:changes.before);}
+    else if(changes.label){
       stack.restore(redoing?changes.after:changes.before);refreshStack();
     } else for (const {entry,face,before,after,layer} of changes) {
       stack.write(entry,face,redoing?after:before,layer);

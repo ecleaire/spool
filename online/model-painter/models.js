@@ -1,3 +1,4 @@
+import {repair} from './repair.js';
 import {subdivide} from './detail.js';
 import {read3mf} from './read3mf.js';
 import {PLYLoader} from 'three/addons/loaders/PLYLoader.js';
@@ -178,28 +179,35 @@ function repairNormals(geometry) {
   return repaired;
 }
 
-export function prepareFaces(root,detail=0) {
+export function prepareFaces(root,detail=0,fix=0) {
   const originals = new Set();
   const entries = new Map();
   let total = 0;
+  const fixes={duplicates:0,degenerate:0,flipped:0,holes:0};
   try {
     root.traverse(mesh => {
       if (!mesh.isMesh) return;
       if (mesh.isInstancedMesh) throw Error('インスタンス化されたモデルは、通常のメッシュに変換してから読み込んでください。');
       const source = mesh.geometry;
       const factor=4**detail;
-      const count = (source.index?.count ?? source.attributes.position?.count ?? 0) / 3 * factor;
+      let count = (source.index?.count ?? source.attributes.position?.count ?? 0) / 3 * factor;
       if (!Number.isInteger(count) || !count) return;
       total += count;
       if (total > 500000) throw Error('最大50万面まで編集できます。モデルの面数を減らしてください。');
       const geometry = source.index ? source.toNonIndexed() : source.clone();
+      const materials=[mesh.material].flat();
+      let sourceBase=new Uint32Array(count/factor);
+      if(materials.length>1)for(const group of source.groups)sourceBase.fill(group.materialIndex,group.start/3,(group.start+group.count)/3);
+      if(fix){
+        const result=repair(geometry,sourceBase,fix===2);
+        for(const key of Object.keys(fixes)) fixes[key]+=result[key];
+        sourceBase=result.material;total-=count;count=sourceBase.length*factor;total+=count;
+        if(total>500000)throw Error('修復後の面数が50万面を超えます。');
+      }
       subdivide(geometry,detail);
       const repaired=repairNormals(geometry);
-      const materials = [mesh.material].flat();
-      const base = new Uint32Array(count);
-      if (materials.length > 1) {
-        for (const group of source.groups) base.fill(group.materialIndex, factor*group.start / 3, factor*(group.start + group.count) / 3);
-      }
+      const base=new Uint32Array(count);
+      for(let i=0;i<count;i++)base[i]=sourceBase[Math.floor(i/factor)];
       const originalColor = geometry.getAttribute('color');
       const stride = originalColor?.itemSize === 4 ? 4 : 3;
       const colors = new Float32Array(count * 3 * stride).fill(1);
@@ -224,7 +232,7 @@ export function prepareFaces(root,detail=0) {
     for (const geometry of originals) geometry.dispose();
   }
   if (!entries.size) throw Error('着色できる三角形の面が見つかりませんでした。');
-  return {entries, total};
+  return {entries, total,fixes};
 }
 
 const mixedColor = new THREE.Color();
