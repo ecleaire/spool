@@ -23,17 +23,125 @@ export function decode(code) {
   if (!code) return;
   return {hex:'#'+(code & 0xffffff).toString(16).padStart(6,'0'), finish:Math.floor(code/16777216)-1};
 }
-export function project(files, stack) {
+// Keep map identity across rename, visibility, merge and paint records.
+function packHistory(stack,undo,redo){
+  const ids=new Map(stack.layers.map((l,i)=>[l.maps,i])), chunks=[], extra=[];
+  function maps(layer){
+    if(!ids.has(layer.maps)){
+      ids.set(layer.maps,ids.size);
+      extra.push(...layer.maps);
+    }
+    return ids.get(layer.maps);
+  }
+  const state=s=>({active:s.active,layers:s.layers.map(l=>({...l,maps:maps(l)}))});
+  function step(c){
+    const head={time:c.time,label:c.label};
+    if(c.shape||c.uv){
+      if(c.before)chunks.push(c.before);
+      if(c.after)chunks.push(c.after);
+      return {...head,kind:c.shape?'shape':'uv',part:stack.indices.get(c.entry),before:!!c.before,after:!!c.after};
+    }
+    if(c.label)return {...head,kind:'layers',before:state(c.before),after:state(c.after)};
+    const data=new Float64Array(c.length*4);
+    const code=v=>v?(v.finish+1)*16777216+parseInt(v.hex.slice(1),16):0;
+    c.forEach(({entry,layer,face,before,after},i)=>{
+      data[4*i]=maps(layer);data[4*i+1]=stack.indices.get(entry)*500000+face;
+      data[4*i+2]=code(before);data[4*i+3]=code(after);
+    });
+    chunks.push(data);
+    if(c.autoUV)chunks.push(c.autoUV.values);
+    return {...head,kind:'paint',operation:c.operation,length:c.length,auto:c.autoUV?stack.indices.get(c.autoUV.entry):null};
+  }
+  const steps=[...undo,...redo.slice().reverse()].map(step);
+  return {meta:{steps,cursor:undo.length,extra:ids.size-stack.layers.length},chunks:[...extra,...chunks]};
+}
+
+export function restoreHistory(stack,saved){
+  const undo=[],redo=[];
+  if(!saved?.history)return {undo,redo};
+  const {steps,cursor,extra}=saved.history, bytes=saved.historyBytes;
+  const fail=()=>{throw Error('作業履歴のデータが不正です。');};
+  const integer=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
+  if(!Array.isArray(steps)||steps.length>100||!integer(cursor,steps.length)||!integer(extra,steps.length))fail();
+  let offset=0,weight=0;
+  function read(Type,n,paint=false){
+    const start=offset;
+    offset+=n*Type.BYTES_PER_ELEMENT;
+    if(offset>bytes.byteLength)fail();
+    const data=new Type(bytes.slice(start,offset));
+    if(!paint&&!data.every(Type===Float64Array?validCoating:Number.isFinite))fail();
+    return data;
+  }
+  const pool=stack.layers.map(l=>l.maps);
+  const count=stack.parts.reduce((n,e)=>n+e.count,0);
+  if(!count||extra*count>2500000)fail();
+  for(let i=0;i<extra;i++)pool.push(stack.parts.map(e=>read(Float64Array,e.count)));
+  function state(s){
+    if(!Array.isArray(s.layers)||!s.layers.length||s.layers.length>12||!integer(s.active,s.layers.length-1))fail();
+    const layers=s.layers.map(({name,visible,locked,maps})=>{
+      if(typeof name!=='string'||name.length>40||typeof visible!=='boolean'||typeof locked!=='boolean'||!integer(maps,pool.length-1))fail();
+      return {name,visible,locked,maps:pool[maps]};
+    });
+    if(new Set(layers.map(l=>l.maps)).size!==layers.length)fail();
+    return {layers,active:s.active};
+  }
+  function part(i){
+    if(!integer(i,stack.parts.length-1))fail();
+    return stack.parts[i];
+  }
+  const refs=pool.map((maps,i)=>stack.layers[i]??{maps});
+  for(const h of steps){
+    if(typeof h.time!=='string'||h.time.length>64)fail();
+    let c;
+    if(h.kind==='paint'){
+      if(!integer(h.length,2500000-weight)||!h.length||h.operation!=null&&(typeof h.operation!=='string'||h.operation.length>100))fail();
+      c=[];c.operation=h.operation;
+      const data=read(Float64Array,h.length*4,true);
+      for(let i=0;i<data.length;i+=4){
+        const layer=refs[data[i]],entry=part(Math.floor(data[i+1]/500000)),face=data[i+1]%500000;
+        if(!layer||!integer(face,entry.count-1)||!validCoating(data[i+2])||!validCoating(data[i+3]))fail();
+        c.push({entry,layer,face,before:decode(data[i+2]),after:decode(data[i+3])});
+      }
+      if(h.auto!==null){
+        const entry=part(h.auto);
+        c.autoUV={entry,values:read(Float32Array,entry.count*6)};
+        c.weight=c.length+entry.count*2;
+      }
+    }else{
+      if(typeof h.label!=='string'||!h.label||h.label.length>100)fail();
+      c={label:h.label,length:1};
+      if(h.kind==='layers'){
+        c.before=state(h.before);c.after=state(h.after);c.weight=count;
+      }else if(h.kind==='uv'||h.kind==='shape'){
+        c.entry=part(h.part);c[h.kind]=true;
+        const n=c.entry.count*(c.shape?9:6);
+        if(h.before)c.before=read(Float32Array,n);
+        if(h.after)c.after=read(Float32Array,n);
+        c.weight=c.entry.count*(c.shape?6:4);
+      }else fail();
+    }
+    weight+=c.weight||c.length;
+    if(weight>2500000&&steps.length>1)fail();
+    c.time=h.time;
+    (undo.length<cursor?undo:redo).push(c);
+  }
+  if(offset!==bytes.byteLength)fail();
+  return {undo,redo:redo.reverse()};
+}
+export function project(files, stack, undo=[], redo=[]) {
+  const history=packHistory(stack,undo,redo);
   const layers=stack.layers.flatMap(layer=>layer.maps);
   const uv=stack.parts.map(e=>e.uvEdited?e.mesh.geometry.attributes.uv.array:null);
   const shape=stack.parts.map(e=>e.shape);
   const header = new TextEncoder().encode(JSON.stringify({
-    shape:shape.map(Boolean),magic:'SPOOL-PAINT-5',uv:uv.map(Boolean), detail:stack.detail||0, fix:stack.fix||0, files:files.map(f=>[f.name,f.size]), counts:stack.parts.map(e=>e.count),
+    history:history.meta,shape:shape.map(Boolean),magic:'SPOOL-PAINT-6',uv:uv.map(Boolean), detail:stack.detail||0, fix:stack.fix||0, files:files.map(f=>[f.name,f.size]), counts:stack.parts.map(e=>e.count),
     active:stack.active, layers:stack.layers.map(({name,visible,locked})=>({name,visible,locked}))
   }));
   const size = new DataView(new ArrayBuffer(4));
   size.setUint32(0,header.length);
-  return new Blob([size,header,...layers,...uv.filter(Boolean),...shape.filter(Boolean),...files], {type:'application/octet-stream'});
+  const blob=new Blob([size,header,...layers,...uv.filter(Boolean),...shape.filter(Boolean),...files,...history.chunks], {type:'application/octet-stream'});
+  if(blob.size>290*1024**2||header.length>1024**2)throw Error("作業ファイルのサイズ上限を超えました。");
+  return blob;
 }
 export async function unpack(blob) {
   const fail = () => {throw Error('保存データの形式またはサイズが不正です。')};
@@ -42,6 +150,12 @@ export async function unpack(blob) {
   if(n>1024**2) fail();
   let offset = n+4;
   const info = JSON.parse(await blob.slice(4,offset).text());
+  let history;
+  if(info.magic==='SPOOL-PAINT-6'){
+    if(!info.history)fail();
+    history=info.history;
+    info.magic='SPOOL-PAINT-5';
+  }
   if(![magic,'SPOOL-PAINT-2','SPOOL-PAINT-3','SPOOL-PAINT-4','SPOOL-PAINT-5'].includes(info.magic) || !Array.isArray(info.counts) || !Array.isArray(info.files) || info.files.length>4096) fail();
   if(info.magic===magic) {info.layers=[{name:'ベース',visible:true,locked:false}];info.active=0;}
   if(!Array.isArray(info.layers)||info.layers.length<1||info.layers.length>12||!Number.isInteger(info.active)||!info.layers[info.active]) fail();
@@ -95,8 +209,9 @@ export async function unpack(blob) {
     offset+=length;
     return f;
   });
-  if(offset!==blob.size) fail();
-  return {files,saved:{layers,active:info.active,detail,uv,fix,shape}};
+  if(offset>blob.size||(!history&&offset!==blob.size))fail();
+  const historyBytes=history?await blob.slice(offset).arrayBuffer():null;
+  return {files,saved:{history,historyBytes,layers,active:info.active,detail,uv,fix,shape}};
 }
 let connection;
 function openDrafts(){

@@ -431,6 +431,9 @@ try {
   await input.setInputFiles({name:'layers.spoolpaint',mimeType:'application/octet-stream',buffer:multi});
   await page.waitForFunction(()=>document.querySelector('#selection-count').hidden && !document.querySelector('#save-project').disabled);
   assert.match(await page.locator('#layer-list').textContent(),/○ 上塗り/);
+  for(let i=0;i<4;i++)await page.locator('#undo').click();
+  assert.match(await page.locator('#used').textContent(),/2 色/);
+  for(let i=0;i<4;i++)await page.locator('#redo').click();
   await layer('visible');
   assert.match(await page.locator('#used').textContent(),/CD3B40/);
   await layer('merge');
@@ -715,6 +718,8 @@ try {
   await input.setInputFiles({name:'edited.spoolpaint',mimeType:'application/octet-stream',buffer:shaped});
   await opened('repair.obj');
   assert.equal(await extent(),inflated);
+  await q('undo').click();assert.equal(await extent(),initial);
+  await q('redo').click();assert.equal(await extent(),inflated);
   await q('select-all').click();
   await page.locator('#palettes button[data-color="#cd3b40"]').click();
   await page.waitForFunction(()=>document.querySelector('#draft-status').textContent.includes('保存済み'));
@@ -919,6 +924,7 @@ try {
   await q('uv-clear').click();
   const sheet=await download('展開図 PNG');
   assert.equal(sheet.readUInt32BE(16),2048);
+  await q('undo').click();
   const unfolded=await download('作業を保存');
   await input.setInputFiles(objects[0]);await opened('left.obj');
   await input.setInputFiles({name:'unfolded.spoolpaint',mimeType:'application/octet-stream',buffer:unfolded});
@@ -927,7 +933,15 @@ try {
   assert.ok(savedU>0);
   await page.locator('[data-jump="uv-panel"]').click();
   assert.equal(await coords(),savedU);
-  assert.ok(await q('undo').isDisabled());
+  assert.ok(await q('undo').isEnabled());
+  assert.ok(await q('redo').isEnabled());
+  assert.match((await download('配色 CSV')).toString(),/#285ac9,2,100/i);
+  await q('versions').click();
+  assert.match(await q('history').innerText(),/やり直し可/);
+  await q('log-undo').click();
+  await q('log-redo').click();
+  await q('log-redo').click();
+  await page.keyboard.press('Escape');
   assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
   assert.deepEqual(errors,[]);
   console.log('PASS UV unfolding, brush, island fill, history, PNG and project');

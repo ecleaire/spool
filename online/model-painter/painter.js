@@ -11,7 +11,7 @@ import {exchange} from './exchange.js';
 import {PaintStack} from './layers.js';
 import {resizeSelection,inspect,heightFunction} from './geometry.js';
 import {inventory,lab} from './stock.js';
-import {finishInfo,mixFinish,usesSource,plainFinish,sourceFinish,decode,project,unpack,draft,downloadBlob} from './project.js';
+import {finishInfo,mixFinish,usesSource,plainFinish,sourceFinish,decode,project,restoreHistory,unpack,draft,downloadBlob} from './project.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
@@ -206,7 +206,7 @@ function start(renderer) {
     if(stroke){clearTimeout(timer);timer=setTimeout(saveDraft,650);return;}
     savingRevision=current;
     try {
-      await draft('put',project(sources,stack));
+      await draft('put',project(sources,stack,undo,redo));
       restore.disabled=false;
       if(current===revision){
         draftPending=false;
@@ -260,7 +260,7 @@ function start(renderer) {
       thumb.getContext('2d').drawImage(canvas,0,0,thumb.width,thumb.height);
     }finally{selectionOverlay.visible=highlight;requestRender();}
     const version=revision;
-    return {thumb:thumb.toDataURL('image/png'),blob:project(sources,stack),name:basename(),
+    return {thumb:thumb.toDataURL('image/png'),blob:project(sources,stack,undo,redo),name:basename(),
       position:camera.position.toArray(),target:controls.target.toArray(),saved:()=>{if(version===revision)dirty=false;}};
   },async work=>{
     const prior=root;
@@ -272,10 +272,10 @@ function start(renderer) {
   const basename=()=>fileName.replace(/\.[^.]+$/,'');
   select('#save-project').onclick=()=>{
     if(!root || busy || stroke) return;
-    try {downloadBlob(project(sources,stack),basename()+'.spoolpaint');}
+    try {downloadBlob(project(sources,stack,undo,redo),basename()+'.spoolpaint');}
     catch {return announce('作業ファイルを作成できませんでした。編集内容は画面に残っています。',true);}
     dirty=false;
-    announce('作業ファイルのダウンロードを開始しました。');
+    announce('変更履歴 '+(undo.length+redo.length)+' 件を含む作業ファイルのダウンロードを開始しました。');
   };
   select('#selection-count').onclick=()=>changeSelection(null,null,false);
   function choose(predicate) {
@@ -663,7 +663,7 @@ function start(renderer) {
     redo.length=0;changed();selectionOverlay.visible=false;requestRender();updateButtons();
     announce(changes.length+' 面の共同編集を反映しました。');
   },announce);
-  workspace(select,()=>stack&&!busy&&!stroke?project(sources,stack):null,async file=>{
+  workspace(select,()=>stack&&!busy&&!stroke?project(sources,stack,undo,redo):null,async file=>{
     const old=root;await load([file]);return root!==old;
   },announce,live,()=>revision);
   const planning=plan(select,refreshStock.data,()=>root?basename():'',announce);
@@ -1195,6 +1195,7 @@ function start(renderer) {
       const fix=saved?.fix??Number(select('#repair').value);
       const painted = prepareFaces(candidate,detail,fix);
       const nextStack=new PaintStack(painted.entries,saved);
+      const timeline=restoreHistory(nextStack,saved);
       nextStack.detail=detail;nextStack.fix=fix;
       saved?.shape?.forEach((v,i)=>{if(v)reshape(nextStack.parts[i],v);});
       saved?.uv?.forEach((values,i)=>{if(values)putUV(nextStack.parts[i],values);});
@@ -1236,6 +1237,7 @@ function start(renderer) {
       parts.selectedIndex=0;
       select('#unit').value=/\.gl(b|tf)$/i.test(fileName)?'1000':'1';
       undo.length = redo.length = 0;
+      undo.push(...timeline.undo);redo.push(...timeline.redo);
       modified.clear();
       extend.setAttribute('aria-pressed', 'false');
       selected.clear();
@@ -1259,7 +1261,7 @@ function start(renderer) {
       fit();
       let approximate=false;
       root.traverse(node=>{if(node.userData.approximateColors) approximate=true;});
-      announce(approximate?'未対応の3MF配色があり、一部を代替色で表示しています。':'読み込み完了。面をクリック、またはなぞって着色できます。',approximate);
+      announce(approximate?'未対応の3MF配色があり、一部を代替色で表示しています。':undo.length+redo.length?'読み込み完了。履歴を復元しました（元に戻す '+undo.length+' 件・やり直す '+redo.length+' 件）。':'読み込み完了。面をクリック、またはなぞって着色できます。',approximate);
     } catch (error) {
       disposeModel(candidate);
       announce('読み込めませんでした。' + (error.message || 'ファイルの形式を確認してください。'), true);
