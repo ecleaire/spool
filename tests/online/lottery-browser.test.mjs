@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import release from '../../supabase/functions/spool-events/release.mjs';
+const records=new Map();
+const bucket={
+ async get(key){return records.get(key)},
+ async list({prefix}){return {objects:[...records.keys()].filter(key=>key.startsWith(prefix)).sort().map(key=>({key})),truncated:false}},
+ async put(key,value,{onlyIf}={}){
+   const old=records.get(key);
+   if(onlyIf?.etagMatches && onlyIf.etagMatches!==old?.etag || onlyIf?.etagDoesNotMatch && old)return null;
+   const record=key.endsWith('.json')?{etag:crypto.randomUUID(),json:async()=>JSON.parse(value)}:{body:await new Response(value).blob()};
+   records.set(key,record);return record;
+ }
+};
+bucket.list=async({prefix})=>({objects:await Promise.all([...records.keys()].filter(k=>k.startsWith(prefix)).map(async key=>({key,value:await records.get(key).json()})) )});
+import {chromium} from '../../online/node_modules/playwright-core/index.mjs';
+import {buildEvent} from '../../online/event/build.mjs';
+import http from 'node:http';
+import fs from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const output=fs.mkdtempSync(join(tmpdir(),'spool-lottery-'));
+let admin=true;
+const server=http.createServer(async(req,res)=>{
+ const path=new URL(req.url,'http://localhost').pathname;
+ if(path.startsWith('/functions/')){
+   const chunks=[];for await(const chunk of req)chunks.push(chunk);
+   const id=admin?'admin':req.headers.authorization.slice(7);
+   const r=await release.fetch(new Request('https://site.test'+path.slice(path.indexOf('/api/')),{method:req.method,headers:{Authorization:'Bearer token','Content-Type':'application/json'},body:chunks.length?Buffer.concat(chunks):undefined}),{BUCKET:bucket,EVENT_IDENTITY:{fetch:async()=>Response.json({id,guest:!admin,allowed:true,canManageEvents:admin})}});
+   res.writeHead(r.status,Object.fromEntries(r.headers)).end(Buffer.from(await r.arrayBuffer()));return;
+ }
+ const file=output+(path==='/event/'?'/event/index.html':path);
+ if(!path.startsWith('/event/')||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return}
+ res.setHeader('content-type',file.endsWith('.html')?'text/html':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'image/webp');res.end(fs.readFileSync(file));
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const url='http://127.0.0.1:'+server.address().port;
+let b;
+try{
+await buildEvent([output],{url,key:'test'},true,'test');
+b=await chromium.launch({executablePath:process.env.SPOOL_CHROMIUM_PATH||'/usr/bin/chromium'});
+const context=await b.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});const p=await context.newPage();
+p.setDefaultTimeout(15000);
+p.on('pageerror',e=>console.log(e.message));
+ await p.goto(url+'/event/');
+ await p.click('#lottery-entry');
+ for(const [name,value] of [['total',10],['hourly',2],['percent',100]])await p.fill('[name='+name+']',String(value));
+ await p.check('dialog[open] input[name=open]');
+ await p.getByText('設定を保存',{exact:true}).last().click();
+ await p.waitForFunction(()=>document.querySelector('[name=link]').value);
+ const link=await p.inputValue('[name=link]');
+ await bucket.put('works/aurora.json',JSON.stringify({id:'aurora',title:'星のオーナメント',visibility:'public',author:'テスト',comment:'',assets:['star.glb'],root:'star.glb',createdAt:Date.now(),backgroundColor:'#eeeeee',photoSlots:[],version:1}));
+ admin=false;
+ await p.goto(link);
+ await p.click('#gallery');
+ await p.waitForSelector('#lottery-entry');
+
+ await p.locator('.work-card').filter({hasText:'星のオーナメント'}).first().click();
+ const like=p.locator('#detail-reactions button[data-reaction-work]').first();
+ await like.waitFor();
+ for(let n=1;n<=10;n++){
+   const saved=p.waitForResponse(r=>r.url().endsWith('/works/aurora/reactions')&&r.status()===200);
+   await like.click();await saved;
+ }
+ await p.click('#close-detail');
+ await p.click('#lottery-entry');
+ await p.waitForSelector('#spin:enabled');
+ assert.equal(await p.innerText('#count'),'10 / 10 回');
+ await p.click('#spin');
+ await p.waitForSelector('#teacher');
+ await p.reload();await p.getByText('当たり画面を表示').click();await p.waitForSelector('#teacher');
+ const other=await p.context().newPage();
+ other.setDefaultTimeout(8000);
+ await other.goto(link);await other.getByText('当たり画面を表示').click();await other.waitForSelector('#teacher');
+ await p.bringToFront();
+ if(!await p.locator('dialog[open]').count())await p.getByText('当たり画面を表示').click();
+ await p.click('#close');await p.click('#proceed');await p.click('#proceed');
+ await p.getByText('景品は受け取り済みです。').waitFor();
+ await other.bringToFront();await other.getByText('景品は受け取り済みです。').waitFor();
+ console.log('PASS real taps, guest handoff, reload and multi-tab claim');
+}finally{
+ await b?.close();server.closeAllConnections();await new Promise(r=>server.close(r));
+ fs.rmSync(output,{recursive:true,force:true});
+}

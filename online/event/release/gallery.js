@@ -1,3 +1,4 @@
+import {setupLottery} from './lottery-admin.js';
 import {workFileURL} from './gallery-requests.js';
 import {validEntryPhotoFile,prepareEntryPhoto,prepareGalleryThumbnail} from './entry-photo.js';
 import {editOperations} from './operations.js';
@@ -699,6 +700,7 @@ async function gb(reads,initialLoad=false){try{
   }else{
     await nd();
   }
+  if(live&&!reactionInvite&&!Ie.canManage)setupLottery(false,reactionQueue);
   syncEventAdmin(Ie),rl=!0,setSubmissionVisibility(Ie.user?.role==="guest"),dr(Ie.content),Ie.environment==="production"&&(document.body.dataset.environment="production",C(".test-badge").hidden=!0,C(".test-notice").hidden=!0,C(".local-data").hidden=!0);
   if (live) {
     if (!hasReactionSnapshot) document.body.setAttribute("data-reactions-loading","");
@@ -1674,6 +1676,7 @@ function syncEventAdmin(session){
  C("#admin-panel").inert=!allowed;
  C("#reaction-settings-open").hidden=!allowed;
  C("#hidden-filter-label").hidden=!allowed;
+ if(allowed&&!reactionInvite)setupLottery(true,reactionQueue);
  if(allowed){if(!Ui)Bp(Xt);if(!ki.isConnected)C(".gallery-heading-actions").prepend(ki)}else ki.remove();
 }
 function openRules(){

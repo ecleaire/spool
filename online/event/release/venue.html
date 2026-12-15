@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ja"><head><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SPOOL.｜プレゼントルーレット</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--green:#174e40;--gutter:clamp(12px,3vw,42px);--top:env(safe-area-inset-top,0px);--bottom:env(safe-area-inset-bottom,0px);--left:env(safe-area-inset-left,0px);--right:env(safe-area-inset-right,0px);color-scheme:light}
+body{margin:0;background:#f4f3ef;color:#203b34;font:16px/1.55 system-ui,-apple-system,"Yu Gothic UI",Meiryo,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%;min-height:100vh;min-height:100svh;display:flex;flex-direction:column}
+header{background:white;border-bottom:1px solid #dedfd8;padding:var(--top) var(--right) 0 var(--left)}
+.brand{display:flex;align-items:center;max-width:1260px;padding:14px var(--gutter);margin:auto;color:var(--green);font-size:25px;font-weight:850;letter-spacing:-.04em}
+.brand svg{width:1.34em;margin-right:9px}
+small{font-size:13px;font-weight:750;color:#577155;letter-spacing:.12em}
+.brand small{margin-left:16px;border-left:1px solid #dedfd8;padding-left:16px;font-size:12px}
+main{width:100%;max-width:1240px;flex:1;display:grid;align-items:center;margin:auto;padding:clamp(16px,4vh,60px) max(var(--right),var(--gutter)) max(var(--bottom),24px) max(var(--left),var(--gutter))}
+article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:center;background:white;border:1px solid #d6dfd5;border-radius:22px;padding:clamp(24px,5vw,72px);gap:24px 6%;box-shadow:0 5px 24px #173f3206}
+.intro{align-self:end}
+.actions{align-self:start;width:100%;min-width:0}
+h1,h2{margin:6px 0 16px;line-height:1.3;color:var(--green);font-size:clamp(23px,3.05vw,42px);letter-spacing:-.04em;text-wrap:balance}
+p{margin:0;font-size:clamp(16px,1.65vw,21px);font-weight:550;line-height:1.7}
+strong{background:linear-gradient(transparent 68%,#e4edc9 68%);font-weight:750;color:var(--green)}
+.wheel{grid-row:1/3;grid-column:2;width:100%;max-width:510px;margin:auto}
+.wheel svg{display:block;width:100%;height:auto;overflow:visible}
+#disc{transform-origin:0 0}
+button,#gallery{display:flex;align-items:center;justify-content:center;width:100%;padding:12px 10px;min-height:52px;background:var(--green);color:white;border:0;border-radius:12px;font:inherit;font-size:clamp(16px,1.5vw,19px);font-weight:700;cursor:pointer;touch-action:manipulation;text-decoration:none;text-align:center}
+@media(hover:hover){button:enabled:hover,#gallery:hover{background:#103d32}}
+button:disabled{opacity:.65;cursor:default}
+:focus-visible{outline:3px solid #d99123;outline-offset:3px}
+dialog{padding:clamp(18px,4vw,32px);width:min(462px,calc(100% - 28px - var(--left) - var(--right)));max-width:none;max-height:92vh;max-height:calc(100dvh - var(--top) - var(--bottom) - 24px);overflow:auto;overscroll-behavior:contain;border:1px solid #c8d4c1;border-radius:18px;color:inherit;text-align:center;background:#fffefb}
+dialog::backdrop{background:#102f28ad}
+body:has(dialog[open]){overflow:hidden}
+dialog svg{display:block;width:clamp(84px,15svh,128px);margin:0 auto 10px}
+dialog h2{font-size:clamp(26px,5vw,36px)}
+dialog p{white-space:pre-line;margin-bottom:18px;font-size:clamp(14px,4vw,18px)}
+#message.thanks{font-weight:800;margin-bottom:10px}
+#retry{font-size:clamp(13px,3.9vw,16px);font-weight:500}
+#teacher{background:#eaf2dd;padding:14px 6px;border-radius:12px;color:var(--green);font-weight:800;text-wrap:balance}
+#receipt h2{font-size:clamp(20px,5vw,24px);outline:none}
+#receipt p{font-size:16px;font-weight:500}
+#back{margin-top:10px;background:#edf2ec;color:var(--green)}
+
+.meter,#event-loading{display:flex;align-items:center;gap:10px}
+.meter{font-size:14px;white-space:nowrap;color:#36594e}
+progress{flex:1;min-width:0;width:0;appearance:none;-webkit-appearance:none;background:#e4ebe4;border:0;height:9px;border-radius:6px;overflow:hidden;accent-color:var(--green)}
+progress::-webkit-progress-bar{background:#e4ebe4}
+progress::-webkit-progress-value{background:var(--green);border-radius:6px}
+progress::-moz-progress-bar{background:var(--green)}
+#event-loading{justify-content:space-between;font-size:15px;text-align:left;font-weight:600;margin:2px 0 6px}
+#gallery{font-size:clamp(14px,1.55vw,18px)}
+#gallery:not([hidden])+#spin{display:none}
+#refresh{background:none;color:var(--green);min-width:44px;width:auto;min-height:44px;font-size:14px;padding:4px;flex:none;text-decoration:underline;text-underline-offset:3px}
+details{font-size:14px;color:#50665b}
+summary{cursor:pointer;min-height:44px;padding:12px 0 8px;touch-action:manipulation}
+details p{font-size:14px;text-align:left;font-weight:400}
+
+@media(max-width:699px),(orientation:portrait) and (max-width:1100px){
+ .brand{padding:10px max(var(--gutter),18px);font-size:22px}
+ main{max-width:760px;padding-top:14px;padding-bottom:max(14px,var(--bottom))}
+ article{grid-template-columns:minmax(0,1fr);text-align:center;padding:clamp(18px,3svh,36px) clamp(14px,5vw,50px);row-gap:clamp(12px,2svh,24px)}
+ .wheel{grid-area:auto;width:min(96%,42svh,510px)}
+ .actions{max-width:510px;justify-self:center}
+ h1{font-size:clamp(21px,6.5vw,39px);margin:4px 0 10px}
+ .intro p{font-size:clamp(14px,4.05vw,20px);line-height:1.6}
+ .lead-break{display:none}
+ .intro small{font-size:clamp(12px,2vw,15px)}
+ body[data-venue] article{padding-bottom:6px}
+ body[data-venue] .wheel{width:min(94%,max(205px,calc(100svh - 464px)),46svh,510px)}
+}
+@media(max-width:430px){
+ #event-loading{font-size:14px;gap:4px}
+ article{border-radius:16px}
+ .meter{font-size:13px}
+}
+@media(max-width:699px) and (max-height:740px){
+ .brand{padding:6px 16px;font-size:20px}
+ main{padding-top:8px;padding-bottom:max(8px,var(--bottom))}
+ article{padding:12px;gap:8px}
+ h1{margin:2px 0 5px;font-size:clamp(20px,6vw,25px)}
+ .intro p{font-size:14px;line-height:1.45}
+ body[data-venue] .wheel{width:min(94%,max(182px,calc(100svh - 390px)),43svh)}
+ #event-loading{margin:0;font-size:13px}
+ button,#gallery{min-height:46px;padding:10px 6px}
+ #gallery{font-size:14px}
+}
+@media(min-width:700px) and (max-height:720px){
+ .brand{padding-block:8px;font-size:21px}
+ main{padding-block:12px max(12px,var(--bottom));max-width:1060px}
+ article{padding:clamp(18px,3.5vh,30px) 4%;gap:14px 5%}
+ .wheel{max-width:min(460px,72svh)}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .brand{font-size:17px;padding-block:4px}
+ .brand small{font-size:10px}
+ main{max-width:900px;padding:6px max(10px,var(--right)) max(6px,var(--bottom)) max(10px,var(--left))}
+ article{grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:8px 3%;border-radius:14px;padding:10px 2.5%;text-align:left}
+ .wheel,body[data-venue] .wheel{grid-column:2;grid-row:1/3;width:min(100%,75svh)}
+ h1{font-size:clamp(18px,3.5vw,26px);margin:0 0 4px}
+ .intro small{display:none}
+ .lead-break{display:none}
+ .intro p,.meter,#event-loading{font-size:13px;line-height:1.4}
+ #event-loading{margin:0}
+ button,#gallery{min-height:44px;font-size:15px;padding:8px 5px}
+ #gallery{font-size:13px}
+ summary{padding:10px 0;font-size:13px}
+}
+@media(max-height:600px){
+ dialog{padding:14px 16px}
+ dialog svg{width:66px;margin-bottom:2px}
+ dialog h2,#receipt h2{font-size:21px;margin:3px 0 8px}
+ dialog p,#receipt p{font-size:14px;line-height:1.45;margin-bottom:10px}
+ #teacher{padding:8px 4px}
+ dialog button{min-height:44px;padding:8px}
+}
+@media(max-height:440px){
+ dialog svg,#gift{display:none!important}
+ dialog:not(#receipt) small{display:none}
+ dialog{width:min(500px,calc(100% - 28px - var(--left) - var(--right)))}
+}
+</style></head><body data-venue>
+<header><div class="brand"><svg id="spool" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#194c3d"/><g fill="none" stroke="#e4edc9" stroke-width="3.5"><circle cx="32" cy="32" r="23"/><circle cx="32" cy="32" r="14"/><circle cx="32" cy="32" r="5"/><path d="M32 9v9m0 28v9M9 32h9m28 0h9"/></g></svg> SPOOL.<small>EVENT</small></div></header>
+<main><article>
+<div class="intro"><small>クリスマスイベント　会場限定</small>
+<h1>プレゼントルーレット</h1>
+<p>当たりが出たら、<br class="lead-break">3Dプリンターでつくった<br><strong>特製キーホルダーをプレゼント！</strong></p></div>
+<div class="wheel">
+<svg viewBox="-153 -165 306 318" role="img" aria-label="クリスマスルーレット。赤いプレゼントが当たり">
+<defs>
+ <g id="snowflake" stroke="currentColor" fill="none" stroke-width="2.2" stroke-linecap="round">
+  <path id="branch" d="M0 0V-15M-5 -11L0 -7L5 -11"/>
+  <use href="#branch" transform="rotate(60)"/><use href="#branch" transform="rotate(120)"/>
+  <use href="#branch" transform="rotate(180)"/><use href="#branch" transform="rotate(240)"/><use href="#branch" transform="rotate(300)"/>
+ </g>
+ <path id="fir" d="M0 -17L-10 -3H-6L-15 11H-2V16H2V11H15L6 -3H10Z" fill="currentColor"/>
+ <path id="present" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linejoin="round" d="M-18 -6H18V2H-18ZM-15 2V18H15V2M0 -6V18M0 -6Q-20 -7 -12 -16Q-4 -21 0 -6Q4 -21 12 -16Q20 -7 0 -6Z"/>
+ <path id="sector" d="M0 0L-68 -117.779A136 136 0 0 1 68 -117.779Z" stroke="#f7e7c0" stroke-width="1.6"/>
+</defs>
+<g id="disc" text-anchor="middle" font-size="18" font-weight="750" fill="#fff8df">
+ <circle r="144" fill="#184d41"/>
+ <g transform="rotate(0)">
+  <use href="#sector" fill="#b93933"/>
+  <use href="#present" transform="translate(0 -104) scale(.92)" color="white"/>
+  <text y="-60">当たり</text><circle cy="-140" r="2" fill="#f7d483"/>
+ </g>
+ <g transform="rotate(60)">
+  <use href="#sector" fill="#21624f"/>
+  <use href="#snowflake" transform="translate(0 -104) scale(.92)" color="#f3e5bf"/>
+  <text y="-60">はずれ</text><circle cy="-140" r="2" fill="#f7d483"/>
+ </g>
+ <g transform="rotate(120)">
+  <use href="#sector" fill="#174e40"/>
+  <use href="#fir" transform="translate(0 -104) scale(.92)" color="#f3e5bf"/>
+  <text y="-60">はずれ</text><circle cy="-140" r="2" fill="#f7d483"/>
+ </g>
+ <g transform="rotate(180)">
+  <use href="#sector" fill="#21624f"/>
+  <use href="#snowflake" transform="translate(0 -104) scale(.92)" color="#f3e5bf"/>
+  <text y="-60">はずれ</text><circle cy="-140" r="2" fill="#f7d483"/>
+ </g>
+ <g transform="rotate(240)">
+  <use href="#sector" fill="#174e40"/>
+  <use href="#fir" transform="translate(0 -104) scale(.92)" color="#f3e5bf"/>
+  <text y="-60">はずれ</text><circle cy="-140" r="2" fill="#f7d483"/>
+ </g>
+ <g transform="rotate(300)">
+  <use href="#sector" fill="#21624f"/>
+  <use href="#snowflake" transform="translate(0 -104) scale(.92)" color="#f3e5bf"/>
+  <text y="-60">はずれ</text><circle cy="-140" r="2" fill="#f7d483"/>
+ </g>
+ <circle r="30" stroke="#184d41" stroke-width="4"/>
+ <path fill="#bf913d" d="M0 -20L5.4 -7.44 19 -6.18 8.75 2.84 11.76 16.18 0 9.2 -11.76 16.18 -8.75 2.84 -19 -6.18 -5.4 -7.44Z"/>
+</g>
+<path d="M-15 -153Q-17 -158 -11 -158H11Q17 -158 15 -153L3 -121Q0 -115 -3 -121Z" stroke="white" stroke-width="3" fill="#b93933"/>
+</svg></div>
+<div class="actions"><div class="meter"><span>リアクション</span><progress id="progress" max="10" value="0" aria-label="リアクション回数"></progress><b id="count">0 / 10 回</b></div>
+<div id="event-loading" role="status"><span>本日のリアクションを確認中…</span> <button id="refresh">更新</button></div>
+<a id="gallery" hidden href="./?venue=1#works">クリスマスの作品にリアクションする →</a>
+<button id="spin" disabled>ルーレットを回す</button><details><summary>抽選ルール・1人1日2回まで</summary><p>作品へのリアクション10回で1回引けます。初回がはずれたら、さらに10回でもう1回。当たりが出たらその日は終了です。毎日0時（日本時間）にリセットされます。抽選結果はサーバーで決まり、盤面は演出です。</p></details></div>
+</article></main>
+<dialog aria-labelledby="result" aria-describedby="message retry teacher">
+<svg id="gift" viewBox="0 0 140 120" aria-hidden="true">
+<g transform="rotate(15 70 60)">
+<circle cx="70" cy="25" r="20" stroke="#83988d" stroke-width="6" fill="none"/>
+<rect x="37" y="39" width="66" height="77" rx="15" fill="#d79930"/>
+<rect x="37" y="34" width="66" height="77" rx="15" fill="#ffda73"/>
+<circle cx="70" cy="45" r="6" fill="white"/>
+<path d="M70 24V45" stroke="#526e61" stroke-width="5" stroke-linecap="round"/>
+<svg x="49" y="58" width="42" height="42" viewBox="0 0 64 64"><use href="#spool"/></svg></g>
+<path fill="#e9ad36" d="M18 14l4 12 11 4-11 4-4 12-4-12-11-4 11-4zm104 48 4 12 11 4-11 4-4 12-4-12-11-4 11-4z"/>
+</svg>
+<small>SPOOL. EVENT</small><h2 id="result"></h2>
+<p id="message"></p>
+<p id="retry" hidden>作品にもう10回リアクションしてくれたら、<br>あと1回だけチャンスがあるかも！</p>
+<p id="teacher">近くの先生にこの画面を見せてね</p>
+<button id="close">閉じる</button>
+</dialog>
+<dialog id="receipt" aria-labelledby="receiptTitle" aria-describedby="receiptNote">
+<small id="receiptStep"></small>
+<h2 id="receiptTitle" tabindex="-1"></h2>
+<p id="receiptNote"></p>
+<button id="proceed"></button>
+<button id="back">当たり画面に戻る</button>
+</dialog>
+<script type="module" src="bootstrap.js"></script></body></html>

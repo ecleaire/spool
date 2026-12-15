@@ -93,7 +93,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     .replace('</body>','</template></body>');
   for(const parent of outputs){
     const dir=path.join(parent,'event');
-    checkDirectory(dir,[...assets,'reaction-history.js','edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
+    checkDirectory(dir,[...assets,'venue.html','reaction-history.js','edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
     mkdirSync(path.join(dir,'assets'),{recursive:true});
     for(const asset of assets)writeFileSync(path.join(dir,asset),asset==='prototype.css'?css:asset==='stl.js'?stl.outputFiles[0].contents:readFileSync(new URL(asset,source)));
     writeFileSync(path.join(dir,'reaction-history.js'),history.outputFiles[0].contents);
@@ -101,6 +101,10 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     writeFileSync(path.join(dir,'submissions.html'),liveHtml);
     writeFileSync(path.join(dir,'announcement.js'),readFileSync(new URL('./announcement.js',import.meta.url)));
     writeFileSync(path.join(dir,'index.html'),submissionsOpen?liveHtml:preview);
+    const venue=readFileSync(new URL('venue.html',source),'utf8')
+      .replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'">')
+      .replace('src="bootstrap.js"','src="bootstrap.js?v='+bootVersion+'"');
+    writeFileSync(path.join(dir,'venue.html'),venue);
     writeFileSync(path.join(dir,'gallery.js'),gallery.outputFiles[0].contents);
     writeFileSync(path.join(dir,'edit-access.js'),editAccess.outputFiles[0].contents);
     writeFileSync(path.join(dir,'auth-client.js'),auth.outputFiles[0].contents);

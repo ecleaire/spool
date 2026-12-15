@@ -96,9 +96,10 @@ async function start(){
     });
     if(!/^[a-f0-9-]{36}$/.test(invite))throw Error('限定ページのURLを確認してください。');
   }
-  const member=privateVisit ? null : eventMember();
+  const venuePage=location.pathname.endsWith('/venue.html');
+  const member=privateVisit||venuePage ? null : eventMember();
   // Start only the poster variants selected by the guest stylesheet.
-  if(!member&&!privateVisit&&!location.hash&&!navigator.connection?.saveData &&
+  if(!member&&!privateVisit&&!venuePage&&!location.hash&&!navigator.connection?.saveData &&
      CSS.supports('background-image','image-set(url("a.avif") type("image/avif"))')){
     const hd=matchMedia('(min-resolution: 1.5dppx)').matches;
     for(const part of ['title','tree']){
@@ -122,6 +123,10 @@ async function start(){
   const workerReady=Promise.all([authorization,controlWorker(workerURL)]);
   // Observe early rejection while gallery imports load. Awaiters still receive the failure.
   workerReady.catch(()=>{});
+  if(venuePage){
+    await Promise.all([workerReady,parsed]);
+    return import('./release/venue.js');
+  }
   if(privateVisit){
     await workerReady;
     const response=await fetch('/api/reaction-invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:invite})});
@@ -189,6 +194,11 @@ async function start(){
 }
 start().catch(async error=>{
   await parsed;
+  if(document.body.hasAttribute('data-venue')){
+    document.querySelector('#event-loading span').textContent=error.message||'読み込みに失敗しました。';
+    document.querySelector('#refresh').onclick=()=>location.reload();
+    return;
+  }
   const gate=document.querySelector('#invite-gate');
   if(gate){gate.textContent=error.message;return}
   const unsupported=error.message===workerBlocked||!('serviceWorker' in navigator);
