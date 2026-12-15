@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.11.0</button></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
+    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.12.0</button></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
@@ -177,20 +177,23 @@
         </section>
         <section class="panel">
           <details id="uv-panel"><summary>UV展開・着色</summary>
-            <label>パーツ <select id="uv-part" aria-label="展開するパーツ"></select></label>
-            <div class="tools"><select id="unwrap-mode" aria-label="展開方法"><option value="auto">自動（面の向き）</option><option value="tri">三角形ごと</option></select><button class="primary" id="unwrap">UV展開</button></div>
-            <small>指定パーツ全体のUVを作り直します。元のテクスチャの位置が変わるため、必要なら先に作業を保存してください。</small>
-            <div class="tools"><select id="uv-tool" aria-label="UVの操作"><option value="brush">筆</option><option value="fill">バケツ</option><option value="erase">消しゴム</option><option value="select">面選択</option><option value="island">区画選択</option><option value="move">頂点移動</option></select><button id="uv-color">色を選ぶ</button></div>
+            <label id="uv-part-row">パーツ <select id="uv-part" aria-label="展開するパーツ"></select></label>
+            <div class="uv-tools"><button data-uv-mode="brush">筆</button><button data-uv-mode="fill">バケツ</button><button data-uv-mode="erase">消しゴム</button><button id="uv-color">色を選ぶ</button></div>
             <div id="uv-swatches" class="palettes" aria-label="UVの色見本"></div>
-            <small id="uv-message">筆でなぞると面ごとに、バケツはつながる区画全体に塗れます。</small>
+            <small id="uv-message" role="status"></small>
             <canvas id="uv-canvas" width="512" height="512" aria-label="UV座標"></canvas>
             <div class="tools"><button id="uv-png">展開図 PNG</button><button id="uv-clear">選択解除</button></div>
+            <details id="uv-advanced"><summary>展開し直す・面選択・位置調整</summary>
+            <div class="uv-tools"><button data-uv-mode="select">面選択</button><button data-uv-mode="island">区画選択</button><button data-uv-mode="move">頂点移動</button></div>
+            <div class="tools"><select id="unwrap-mode" aria-label="展開方法"><option value="auto">自動（面の向き）</option><option value="tri">三角形ごと</option></select><button class="primary" id="unwrap">展開し直す</button></div>
+            <small>指定パーツ全体のUVを作り直します。元のテクスチャの位置が変わるため、必要なら先に作業を保存してください。</small>
             <small>塗装は三角形単位です。UVが重なる場合は「三角形ごと」で再展開してください。選択中の面は黄色で表示します。</small>
             <div class="tools"><select id="uv-axis" aria-label="投影方向"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select><button id="uv-project">平面投影</button></div>
             <div class="tools"><label>U移動<input id="uv-u" type="number" value="0" step=".05"></label><label>V移動<input id="uv-v" type="number" value="0" step=".05"></label>
             <label>倍率<input id="uv-scale" type="number" value="1" step=".1"></label><label>角度 °<input id="uv-angle" type="number" value="0" step="15"></label></div>
             <button id="uv-transform">UVを変換</button>
             <small>UV0の変更は作業ファイルとGLB・glTFに反映されます。塗色がある面では下地テクスチャは隠れます。</small>
+            </details>
           </details>
         </section>
         <section class="panel">
@@ -360,6 +363,7 @@
   <ol id="history"></ol>
   <div class="tools"><button id="log-undo">1つ戻す</button><button id="log-redo">やり直す</button></div>
   <h3>バージョン別の更新内容</h3>
+  <p><b>v1.12.0</b>　UVがないパーツを自動展開。筆・バケツ・消しゴムをすぐ使えるように変更。</p>
   <p><b>v1.11.0</b>　自動UV展開、展開図での着色・選択、PNG出力、変更履歴。</p>
   <p><b>v1.10.0</b>　透明度・メタリック度・光沢度の同時指定。カラーピッカーにHEX入力とスポイトを追加。</p>
   <p><b>v1.9.0</b>　質感の数値指定と作品全体への適用。</p>

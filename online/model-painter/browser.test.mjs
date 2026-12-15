@@ -587,7 +587,8 @@ try {
   assert.match(await q('status').textContent(),/自動配色/);
   await q('reference').setInputFiles({name:'test.png',mimeType:'image/png',buffer:png});
   await page.waitForFunction(()=>document.querySelector('#suggestions button')?.dataset.color!=='#ffffff');
-  await q('uv-panel').locator('summary').click();
+  await q('uv-panel').locator(':scope > summary').click();
+  await q('uv-advanced').locator('summary').click();
   await q('uv-project').click();
   await q('uv-u').fill('0.125');
   await q('uv-transform').click();
@@ -861,8 +862,9 @@ try {
   )});
   await opened('uv-square.obj');
   await page.locator('[data-jump="uv-panel"]').click();
-  await q('unwrap').click();
-  assert.match(await q('uv-message').innerText(),/^1 区画/);
+  await page.waitForFunction(()=>document.querySelector('#uv-message').textContent.startsWith('1 区画を自動展開'));
+  assert.ok(await q('undo').isDisabled());
+  assert.equal(await q('uv-part-row').isVisible(),false);
   const hitUV=async()=>{
     const uv=q('uv-canvas');
     await uv.scrollIntoViewIfNeeded();
@@ -877,14 +879,17 @@ try {
   await q('versions').click();
   assert.match(await q('history').innerText(),/UV着色/);
   await q('log-undo').click();
+  assert.match(await q('uv-message').textContent(),/自動展開/);
   assert.match(await q('history').innerText(),/やり直し可/);
   await q('log-redo').click();
+  assert.match(await q('uv-message').textContent(),/UVあり/);
   await page.locator('#change-log form button').click();
-  await q('uv-tool').selectOption('fill');
+  await page.locator('[data-uv-mode="fill"]').click();
   await page.locator('#uv-swatches [data-color="#cd3b40"]').click();
   await hitUV();
   assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
-  await q('uv-tool').selectOption('island');
+  if(!await q('uv-advanced').evaluate(el=>el.open))await q('uv-advanced').locator('summary').click();
+  await page.locator('[data-uv-mode="island"]').click();
   await hitUV();
   assert.match(await q('selection-count').innerText(),/^2 面/);
   await q('uv-clear').click();
@@ -894,7 +899,11 @@ try {
   await input.setInputFiles(objects[0]);await opened('left.obj');
   await input.setInputFiles({name:'unfolded.spoolpaint',mimeType:'application/octet-stream',buffer:unfolded});
   await opened('uv-square.obj');
-  assert.ok((await coords())>0);
+  const savedU=await coords();
+  assert.ok(savedU>0);
+  await page.locator('[data-jump="uv-panel"]').click();
+  assert.equal(await coords(),savedU);
+  assert.ok(await q('undo').isDisabled());
   assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
   assert.deepEqual(errors,[]);
   console.log('PASS UV unfolding, brush, island fill, history, PNG and project');
