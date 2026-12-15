@@ -325,16 +325,17 @@ let reactionInvite=null;
 const reactionIssues=new Map();
 const reactionQueue=createReactionQueue({
  limit:()=>reactionInvite?Infinity:Xv,state:work=>reactionInvite||Xv===Infinity?{}:eu(work),
- send:(work,type)=>Ge("/works/"+work+"/reactions",{method:"POST",keepalive:true,body:JSON.stringify(reactionInvite?{type,invite:reactionInvite}:{type})}),
+ send:(work,type)=>Ge("/works/"+work+"/reactions",{method:"POST",keepalive:true,signal:AbortSignal.timeout(20000),body:JSON.stringify(reactionInvite?{type,invite:reactionInvite}:{type})}),
  acknowledge:(work,result)=>{reactionIssues.delete(work);Jc[work]=result.counts;gi[work]={until:result.until,batch:result.batch}},
  changed:Zc,
  failed:async(work,error,unsent)=>{
   if(error.status===429)gi[work]={until:Date.now()+$h};
-  const message=error.message+(unsent?' 残り'+unsent+'回は未送信です。':'');
+  const reason=error.name==='TimeoutError'||error instanceof TypeError?'保存結果を確認できませんでした。件数を確認してから再度お試しください。':error.message;
+  const message=reason+(unsent?' 残り'+unsent+'回は未送信です。':'');
   reactionIssues.set(work,message);Xt(message);
   const previous=Jc[work];
   try{
-   const {counts}=await Ge("/reactions");
+   const {counts}=await Ge("/reactions",{signal:AbortSignal.timeout(12000)});
    if(Jc[work]===previous){Jc[work]=counts[work]||{};Zc()}
   }catch{if(reactionIssues.get(work)===message){reactionIssues.set(work,message+' 最新件数を確認できませんでした。');Zc()}}
  }
@@ -681,9 +682,11 @@ async function gb(reads,initialLoad=false){try{
   try {
     await nu(await reads?.reactions);
     if (live) {
+      const firstSnapshot=!hasReactionSnapshot;
       hasReactionSnapshot = true;
       Zc();
       document.body.removeAttribute("data-reactions-loading");
+      if(firstSnapshot&&!initialLoad&&Ie.mode==="shared")resumeReactions();
     }
   } catch(error) {
     if (!live) throw error;

@@ -1851,6 +1851,25 @@ try{
     await visitor.waitForFunction(n=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===n,expected+12);
     assert.equal(await visitor.evaluate(()=>sessionStorage.getItem('spool-reaction-reload-v1')),null);
     console.log('PASS forced reload with 1 pending response and 11 queued taps');
+    // Drop the first response after the mock server has recorded the tap.
+    await visitor.evaluate(()=>{
+      const original=window.fetch;
+      window.fetch=async(url,options)=>{
+        if(options?.method==='POST'&&String(url).endsWith('/reactions')&&options.signal){
+          window.fetch=original;
+          await original(url,options);
+          throw new DOMException('deadline','TimeoutError');
+        }
+        return original(url,options);
+      };
+    });
+    await like.evaluate(button=>{button.click();button.click()});
+    await visitor.locator('#detail-reactions .reaction-status').filter({hasText:'残り1回は未送信'}).waitFor({timeout:5000});
+    await visitor.waitForFunction(n=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===n,expected+13);
+    assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,expected+13);
+    assert.ok(await like.isEnabled());
+    console.log('PASS lost reaction response reconciled without duplicate POST');
+
     console.log('PASS regular guest: legacy settings, 20 more taps without cooldown and exact persisted count');
   }finally{documents.set(settingsKey,configured)}
 
