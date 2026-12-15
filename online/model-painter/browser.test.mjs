@@ -169,9 +169,11 @@ try {
   const erased = await gltf();
   assert.ok(erased.materials.some(m => m.name === 'copper'), 'wide eraser restores base material');
   assert.ok(!erased.materials.some(m => m.name === 'SPOOL glossy paint'), 'wide footprint reaches both visible faces');
-  page.on('dialog', dialog => dialog.accept());
+  let confirmMessage='';
+  page.on('dialog', dialog => {confirmMessage=dialog.message();return dialog.accept();});
   await input.setInputFiles({name:'roundtrip.glb', mimeType:'model/gltf-binary', buffer:binary});
   await opened('roundtrip.glb');
+  assert.match(confirmMessage,/保存していない編集/);
   assert.equal(await page.locator('#face-count').innerText(), '2 面');
   const [buffer] = painted.buffers;
   const payload = Buffer.from(buffer.uri.split(',')[1], 'base64');
@@ -410,6 +412,8 @@ try {
   await layer('add');
   assert.equal(await page.locator('#layer-list option').count(),2);
   await page.locator('#layer-name').fill('上塗り');
+  await page.locator('#select-all').click();
+  assert.equal(await page.locator('#layer-name').inputValue(),'上塗り');
   await layer('rename');
   await page.getByRole('button',{name:'赤',exact:true}).click();
   assert.match(await page.locator('#used').textContent(),/1 色.*CD3B40/);
@@ -628,8 +632,16 @@ try {
   assert.deepEqual(remote,[]);
   await page.locator('details:has(#repair) > summary').click();
   await q('repair').selectOption('2');
+  await q('combine').evaluate(el=>el.value='remove');
+  await q('through').evaluate(el=>el.checked=true);
   await input.setInputFiles({name:'repair.obj',mimeType:'text/plain',buffer:Buffer.from('v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 1 3 2\nf 1 1 2\n')});
   await opened('repair.obj');
+  assert.equal(await q('ams-rows').locator('select').count(),0);
+  assert.equal(await q('minutes').inputValue(),'0');
+  assert.equal(await q('combine').inputValue(),'replace');
+  assert.equal(await q('through').isChecked(),false);
+  assert.equal(await q('slice-info').textContent(),'');
+  assert.equal(await q('cost-report').textContent(),'');
   assert.match(await q('diagnosis').textContent(),/重複面 1 .*面積ゼロ 1 .*穴埋め 1/);
   assert.equal(await q('face-count').innerText(),'4 面');
   await page.locator('details:has(#inspect) > summary').click();
@@ -698,6 +710,25 @@ try {
   await input.setInputFiles({name:'edited.spoolpaint',mimeType:'application/octet-stream',buffer:shaped});
   await opened('repair.obj');
   assert.equal(await extent(),inflated);
+  await q('select-all').click();
+  await page.locator('#palettes button[data-color="#cd3b40"]').click();
+  await page.waitForFunction(()=>document.querySelector('#draft-status').textContent.includes('保存済み'));
+  await q('forget').evaluate(el=>el.click());
+  await page.waitForFunction(()=>document.querySelector('#restore').disabled);
+  const attempts=await page.evaluate(async()=>{
+    const original=IDBObjectStore.prototype.put;
+    let writes=0;
+    IDBObjectStore.prototype.put=function(...args){writes++;return original.apply(this,args);};
+    try{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise(resolve=>setTimeout(resolve,0));
+      return writes;
+    }finally{delete document.hidden;IDBObjectStore.prototype.put=original;}
+  });
+  assert.equal(attempts,0);
+  await page.locator('#palettes button[data-color="#285ac9"]').click();
+  await page.waitForFunction(()=>!document.querySelector('#restore').disabled);
   assert.deepEqual(errors,[]);
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {

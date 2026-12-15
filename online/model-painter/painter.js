@@ -96,6 +96,7 @@ function start(renderer) {
   const paintSelected = select('#paint-selected');
   let stack;
   const layerList=select('#layer-list');
+  let displayedLayer;
   function showLayers(){
     const buttons=all('[data-layer]');
     for(const el of [layerList,select('#layer-name'),...buttons]) el.disabled=!stack || busy;
@@ -104,7 +105,10 @@ function start(renderer) {
       (layer.visible?'● ':'○ ')+(layer.locked?'🔒 ':'')+layer.name,String(i)
     )).reverse());
     layerList.value=String(stack.active);
-    select('#layer-name').value=stack.current.name;
+    if(displayedLayer!==stack.current){
+      displayedLayer=stack.current;
+      select('#layer-name').value=stack.current.name;
+    }
     select('[data-layer="visible"]').textContent=stack.current.visible?'非表示':'表示';
     select('[data-layer="locked"]').textContent=stack.current.locked?'ロック解除':'ロック';
   }
@@ -138,34 +142,41 @@ function start(renderer) {
     restore.disabled=!data;
     draftStatus.textContent=data?'復元できる下書きがあります':auto.checked?'端末内に最新の作業を自動保存':'自動保存オフ';
   }).catch(storageError);
+  let draftPending=false;
   function changed() {
     dirty=true;
     revision++;
     clearTimeout(timer);
     if(!auto.checked) return;
+    draftPending=true;
     draftStatus.textContent='自動保存待ち…';
     timer=setTimeout(saveDraft,650);
   }
   async function saveDraft() {
     const current=revision;
-    if(!root || !auto.checked) return;
+    if(!root || !auto.checked || !draftPending) return;
+    if(stroke){clearTimeout(timer);timer=setTimeout(saveDraft,650);return;}
     try {
       await draft('put',project(sources,stack));
       restore.disabled=false;
-      if(current===revision) draftStatus.textContent='端末に保存済み '+new Date().toLocaleTimeString('ja-JP');
-    } catch {storageError();}
+      if(current===revision){
+        draftPending=false;
+        draftStatus.textContent='端末に保存済み '+new Date().toLocaleTimeString('ja-JP');
+      }
+    } catch {if(current===revision) storageError();}
   }
   auto.onchange=()=>{
     try {localStorage.setItem('spool-painter-autosave',auto.checked?'on':'off');} catch {}
     clearTimeout(timer);
     revision++;
     draftStatus.textContent=auto.checked?'自動保存オン':'自動保存オフ';
-    if(auto.checked && root) saveDraft();
+    draftPending=auto.checked && !!root;
+    if(draftPending) saveDraft();
   };
   select('#forget').onclick=async()=>{
     if(!confirm('この端末の下書きを削除しますか？')) return;
-    clearTimeout(timer); revision++;
-    try {await draft('delete'); restore.disabled=true; draftStatus.textContent='下書きを削除しました。';}
+    clearTimeout(timer); draftPending=false; const current=++revision;
+    try {await draft('delete'); restore.disabled=true; if(current===revision) draftStatus.textContent='下書きを削除しました。';}
     catch {storageError();}
   };
   restore.onclick=async()=>{
@@ -179,7 +190,7 @@ function start(renderer) {
     if(dirty || stroke?.changes.length) {event.preventDefault(); event.returnValue=true;}
   });
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden && dirty && auto.checked) {clearTimeout(timer); saveDraft();}
+    if(document.hidden && draftPending && auto.checked) {clearTimeout(timer); saveDraft();}
   });
   library(select,()=>{
     if(!root||busy||stroke)return;
@@ -552,7 +563,8 @@ function start(renderer) {
   workspace(select,()=>stack&&!busy&&!stroke?project(sources,stack):null,async file=>{
     const old=root;await load([file]);return root!==old;
   },announce,live,()=>revision);
-  refreshStock.invalidate=plan(select,refreshStock.data,()=>root?basename():'',announce);
+  const planning=plan(select,refreshStock.data,()=>root?basename():'',announce);
+  refreshStock.invalidate=planning.invalidate;
   palettes(select,swatch,refreshStock.colors,announce,(colors,rule,indices)=>{
     if(!stack||busy||stroke)return announce('モデルを読み込んでください。');
     if(denyPaint())return lockedMessage();
@@ -953,7 +965,7 @@ function start(renderer) {
   async function load(files) {
     if (busy || stroke || drag || !files.length) return;
     if (dirty &&
-        !confirm('着色中のモデルを閉じて、新しいモデルを読み込みますか？')) return;
+        !confirm('作業ファイルに保存していない編集があります。現在のモデルを閉じて次のモデルを開きますか？')) return;
     busy = true;
     updateButtons();
     announce('モデルを読み込んでいます…');
@@ -976,7 +988,7 @@ function start(renderer) {
       const length = Math.max(size.x, size.y, size.z);
       if (!Number.isFinite(length) || length <= 0) throw Error('モデルの寸法を読み取れませんでした。');
       const center = bounds.getCenter(new THREE.Vector3());
-      live.end();clearTimeout(timer); revision++; dirty=false; sources=model.sources;
+      live.end();clearTimeout(timer); revision++; draftPending=false; dirty=false; sources=model.sources;
       storedSelection=savedPaint=savedView=null;
       for(const id of ['work-title','work-notes','work-tags']) select('#'+id).value='';
       select('#diagnosis').textContent=select('#slots').textContent='';
@@ -986,8 +998,11 @@ function start(renderer) {
         const {duplicates,degenerate,flipped,holes}=painted.fixes;
         select('#diagnosis').textContent='除去した重複面 '+duplicates+' ／ 面積ゼロ '+degenerate+' ／ 方向補正 '+flipped+' ／ 穴埋め '+holes;
       }
-      select('#job-name').value='';
+      planning.reset();
+      draftStatus.textContent=auto.checked?(restore.disabled?'端末内に最新の作業を自動保存':'復元できる下書きがあります'):'自動保存オフ';
       region.value='one'; select('#detail').value='0';
+      select('#combine').value='replace';
+      select('#through').checked=false;
       for(const id of ['recall','recall-selection','revert']) select('#'+id).disabled=true;
       select('#blank').checked=select('#lock').checked=false;
       for(const copy of wireCopies.values()) copy.dispose();
@@ -1319,7 +1334,7 @@ function start(renderer) {
     if(event.target.tagName==='SELECT' && !event.ctrlKey && !event.metaKey && key.length===1 && event.target.matches('#layer-list,#parts')) return;
     if (event.ctrlKey || event.metaKey) {
       if (key === 's' && !event.shiftKey) action = () => select('#save-project').click();
-      if (key === 'a' && !event.shiftKey) action = selectFaces;
+      if (key === 'a' && !event.shiftKey) action = () => select('#select-all').click();
       if (key === 'z') action = event.shiftKey ? () => history(redo, undo, true) : () => history(undo, redo, false);
       if (key === 'y' && !event.shiftKey) action = () => history(redo, undo, true);
     } else if (!event.shiftKey) {
@@ -1354,7 +1369,6 @@ function start(renderer) {
       link.download = fileName.replace(/\.[^.]+$/, '') + '-painted.' + format;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      if(stack.layers.length===1 && stack.current.visible) dirty=false;
       announce(link.download + ' を書き出しました。');
     } catch (error) {
       announce('書き出せませんでした。' + (error.message || '時間をおいて再試行してください。'), true);

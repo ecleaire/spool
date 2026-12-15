@@ -17,7 +17,17 @@ export function parseSlice(text){
   return {minutes:Math.ceil(minutes),weights,changes};
 }
 export function plan(select,getData,name,notify) {
-  let weights=[],data;
+  let weights=[],data,readId=0;
+  function reset(){
+    readId++;
+    data=null;
+    weights=[];
+    rows.replaceChildren();
+    report.textContent='';
+    select('#minutes').value='0';
+    select('#job-name').value='';
+    select('#slice-info').textContent='';
+  }
   const report=select('#cost-report'),rows=select('#ams-rows');
   const number=id=>select('#'+id).valueAsNumber;
   function update(){
@@ -57,6 +67,10 @@ export function plan(select,getData,name,notify) {
   select('#slice-file').onchange=async event=>{
     const file=event.target.files[0];event.target.value='';
     if(!file)return;
+    const current=++readId;
+    weights=[];data=null;rows.replaceChildren();report.textContent='';
+    select('#minutes').value='0';
+    select('#slice-info').textContent='読み込み中…';
     try{
       if(file.size>160*1024**2)throw Error('160 MB以下のファイルを指定してください。');
       let text;
@@ -70,13 +84,14 @@ export function plan(select,getData,name,notify) {
         if(Object.keys(zip).length!==1)throw Error('1プレート分のG-codeを選んでください。');
         text=strFromU8(Object.values(zip)[0]);
       }else text=await file.text();
+      if(current!==readId)return;
       const result=parseSlice(text);
       if(!result.minutes && !result.weights.some(Boolean))throw Error('時間または重量を取得できません。');
       weights=result.weights;
       select('#minutes').value=String(result.minutes);
       select('#slice-info').textContent=file.name+' ／ T番号の切り替え '+result.changes+' 回'+(!result.minutes?' ／ 時間不明、入力が必要です':'')+(!weights.some(Boolean)?' ／ 重量不明、材料費を含みません':'');
       build();
-    }catch(error){weights=[];rows.replaceChildren();report.textContent='';select('#slice-info').textContent=error.message;}
+    }catch(error){if(current!==readId)return;weights=[];rows.replaceChildren();report.textContent='';select('#slice-info').textContent=error.message;}
   };
   function output(consume){
     try {
@@ -107,5 +122,5 @@ export function plan(select,getData,name,notify) {
   }
   select('#booking-copy').onclick=()=>output(false);
   select('#consume-copy').onclick=()=>output(true);
-  return ()=>{data=null;rows.replaceChildren();update();};
+  return {reset,invalidate(){data=null;rows.replaceChildren();update();}};
 }
