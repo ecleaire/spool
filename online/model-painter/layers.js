@@ -5,14 +5,14 @@ const encode=value=>value ? (value.finish+1)*16777216+parseInt(value.hex.slice(1
 export class PaintStack {
   constructor(entries, saved) {
     this.parts=[...entries.values()];
-    this.visibleCodes=this.parts.map(e=>new Uint32Array(e.count));
+    this.visibleCodes=this.parts.map(e=>new Float64Array(e.count));
     this.indices=new Map(this.parts.map((entry,k)=>[entry,k]));
     this.layers=saved?.layers??[this.empty('ベース')];
     this.active=saved?.active??0;
     if(!this.layers.every(layer=>layer.maps.length===this.parts.length && this.parts.every((e,i)=>e.count===layer.maps[i].length))) throw Error('形状とレイヤーの面数が一致しません。');
     if(saved) this.refresh();
   }
-  empty(name) {return {name,visible:true,locked:false,maps:this.parts.map(e=>new Uint32Array(e.count))};}
+  empty(name) {return {name,visible:true,locked:false,maps:this.parts.map(e=>new Float64Array(e.count))};}
   get current() {return this.layers[this.active];}
   get editable() {return this.current.visible && !this.current.locked;}
   read(entry,face) {return decode(this.current.maps[this.indices.get(entry)][face]);}

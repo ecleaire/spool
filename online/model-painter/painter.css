@@ -210,3 +210,15 @@ body:has(#empty:not([hidden])) .model-row{display:none}
   .sections button{min-height:36px}
   #palettes button{min-height:31px}
 }
+
+#finish-controls{grid-column:1/-1;display:grid;gap:7px;padding:10px;background:var(--soft);border-radius:10px}
+#finish-controls small{font-size:.78rem;line-height:1.45}
+#finish-controls strong{font-size:.87rem}
+.amount-line{display:flex;align-items:center;gap:5px}
+#amount-label{margin-right:auto}
+#finish-number{width:5em;min-height:36px;border:1px solid var(--line);border-radius:6px;padding:4px;font:inherit;text-align:right}
+#finish-range{margin:8px 0;width:100%}
+.presets,.finish-actions{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.finish-actions{grid-template-columns:1fr 1.1fr}
+#finish-controls button{padding:4px 1px;font-size:.82rem;min-height:38px}
+#amount-help{display:block;margin-top:6px}

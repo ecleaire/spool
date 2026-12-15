@@ -1,3 +1,4 @@
+import {finishInfo} from './project.js';
 import {repair} from './repair.js';
 import {subdivide} from './detail.js';
 import {read3mf} from './read3mf.js';
@@ -19,7 +20,7 @@ export function disposeModel(root) {
     if (node.geometry) resources.add(node.geometry);
     for (const material of [node.material].flat().filter(Boolean)) {
       resources.add(material);
-      for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
+      for (const value of Object.values(material)) if (value?.isTexture && value!==reflections) resources.add(value);
     }
   });
   for (const resource of resources) resource.dispose();
@@ -145,13 +146,52 @@ async function readSingle(files) {
   }
 }
 
-const paintMaterials = [
-  {name: 'SPOOL face paint', roughness: .66},
-  {name: 'SPOOL matte paint', roughness: 1},
-  {name: 'SPOOL glossy paint', roughness: .22},
-].map(options => new THREE.MeshStandardMaterial({
-  ...options, vertexColors: true, side: THREE.DoubleSide,
-}));
+// A neutral studio with broad light panels gives metals reflections even offline.
+let reflections;
+function studio(){
+  if(reflections)return reflections;
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  const sky=ctx.createLinearGradient(0,0,0,256);
+  for(const [y,color] of [[0,'#fcfcff'],[.43,'#9099a3'],[.51,'#35383e'],[.62,'#a6a6a6'],[1,'#545457']])sky.addColorStop(y,color);
+  ctx.fillStyle=sky;ctx.fillRect(0,0,512,256);
+  ctx.fillStyle='#fff';
+  for(const [x,w] of [[20,60],[153,14],[252,90],[420,22]])ctx.fillRect(x,38,w,104);
+  reflections=new THREE.CanvasTexture(canvas);
+  reflections.mapping=THREE.EquirectangularReflectionMapping;
+  reflections.colorSpace=THREE.SRGBColorSpace;
+  return reflections;
+}
+function setupFinish(material){
+  if(!material.isMeshStandardMaterial||!/^SPOOL (metallic|glossy|clear)/.test(material.name))return;
+  material.envMap=studio();
+  material.envMapIntensity=material.metalness>0?1.1:.42;
+  if(material.transparent)material.depthWrite=false;
+}
+function coatingSlot(entry,face,id){
+  const base=id>=400?entry.base[face]:-1;
+  const key=id+1024*(base+1);
+  if(entry.coats.has(key))return entry.coats.get(key);
+  const [type,amount]=finishInfo(id),t=amount/100;
+  const source=entry.materials[base];
+  const opt={side:THREE.DoubleSide,vertexColors:true,roughness:.66,name:'SPOOL face paint'};
+  if(source){
+    opt.color=source.color??0xffffff;
+    opt.map=source.map??null;
+    opt.vertexColors=!!source.vertexColors;
+    opt.normalMap=source.normalMap??null;
+  }
+  if(type===1)Object.assign(opt,{roughness:1,name:'SPOOL matte paint'});
+  if(type===2)Object.assign(opt,{roughness:amount===75?.22:.7-.64*t,clearcoat:t,clearcoatRoughness:.45-.42*t,name:'SPOOL glossy paint'});
+  if(type===3)Object.assign(opt,{roughness:.16,transparent:t>0,opacity:1-t,depthWrite:t===0,name:'SPOOL clear '+amount});
+  if(type===4)Object.assign(opt,{roughness:.3,metalness:t,name:'SPOOL metallic paint'});
+  const material=type===2?new THREE.MeshPhysicalMaterial(opt):new THREE.MeshStandardMaterial(opt);
+  setupFinish(material);
+  const slot=entry.mesh.material.push(material)-1;
+  entry.coats.set(key,slot);
+  return slot;
+}
 
 // Some STL writers emit zero normals. Lit paint needs a usable normal even
 // when the original material was unlit or relied on flat shading.
@@ -223,8 +263,9 @@ export function prepareFaces(root,detail=0,fix=0) {
       geometry.clearGroups();
       mesh.geometry = geometry;
       originals.add(source);
-      mesh.material = [...materials, ...paintMaterials];
-      const entry = {repaired, mesh, count, base, materials, index, colors, stride, paint: new Map()};
+      mesh.material = [...materials];
+      mesh.material.forEach(setupFinish);
+      const entry = {coats:new Map(),repaired, mesh, count, base, materials, index, colors, stride, paint: new Map()};
       groupFaces(entry);
       entries.set(mesh, entry);
     });
@@ -240,21 +281,20 @@ const brushColor=new THREE.Color();
 let lastHex;
 export function setFace(entry, face, value) {
   const {mesh, colors, stride, paint}=entry;
-  const slot=value ? entry.materials.length+value.finish : entry.base[face];
+  const slot=value ? coatingSlot(entry,face,value.finish) : entry.base[face];
   if(entry.slots[face]!==slot){
     entry.slots[face]=slot;
     entry.regroup=true;
   }
   const attribute = mesh.geometry.getAttribute('color');
-  if (value) {
-    paint.set(face, value);
+  if(value)paint.set(face,value);else paint.delete(face);
+  if (value && value.finish<400) {
     if(lastHex!==value.hex){brushColor.set(value.hex);lastHex=value.hex;}
     for (let vertex = face * 3; vertex < face * 3 + 3; vertex++) {
       if (stride === 4) attribute.setXYZW(vertex, brushColor.r, brushColor.g, brushColor.b, 1);
       else attribute.setXYZ(vertex, brushColor.r, brushColor.g, brushColor.b);
     }
   } else {
-    paint.delete(face);
     const start = face * 3 * stride;
     attribute.array.set(colors.subarray(start, start + 3 * stride), start);
   }
@@ -278,8 +318,7 @@ export function groupFaces(entry) {
   entry.regroup=false;
   const {slots}=entry;
   const geometry=mesh.geometry;
-  const last=materials.length;
-  const sizes = new Uint32Array(last + paintMaterials.length);
+  const sizes = new Uint32Array(mesh.material.length);
   for (let face = 0; face < count; face++) sizes[slots[face]] += 3;
   const offsets = new Uint32Array(sizes.length);
   geometry.clearGroups();
@@ -307,13 +346,14 @@ const uv = new THREE.Vector2(), vertices = [new THREE.Vector3(), new THREE.Vecto
 const barycentric = new THREE.Vector3();
 export function sampleFace(entry, face, hit) {
   const painted = entry.paint.get(face);
-  if (painted) return painted.hex;
+  if (painted && painted.finish<400) return painted.hex;
   const {mesh, base, materials, colors, stride} = entry;
   const material = materials[base[face]];
   const result = material.color?.clone() ?? new THREE.Color(0xffffff);
   if (material.vertexColors) {
     for (let i = 0; i < 3; i++) mesh.getVertexPosition(face * 3 + i, vertices[i]);
-    THREE.Triangle.getBarycoord(mesh.worldToLocal(hit.point.clone()), ...vertices, barycentric);
+    if(hit)THREE.Triangle.getBarycoord(mesh.worldToLocal(hit.point.clone()), ...vertices, barycentric);
+    else barycentric.setScalar(1/3);
     if (barycentric.x >= 0 && barycentric.y >= 0 && barycentric.z >= 0) {
       const start = face * 3 * stride;
       const channel = i => colors[start + i] * barycentric.x +
@@ -322,7 +362,7 @@ export function sampleFace(entry, face, hit) {
     }
   }
   const map = material.map;
-  const mapUV = map?.channel === 1 ? hit.uv1 : hit.uv;
+  const mapUV = map?.channel === 1 ? hit?.uv1 : hit?.uv;
   if (map?.image && mapUV && sampleContext) {
     try {
       map.updateMatrix();

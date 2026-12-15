@@ -11,7 +11,7 @@ import {exchange} from './exchange.js';
 import {PaintStack} from './layers.js';
 import {resizeSelection,inspect,heightFunction} from './geometry.js';
 import {inventory,lab} from './stock.js';
-import {decode,project,unpack,draft,downloadBlob} from './project.js';
+import {finishInfo,decode,project,unpack,draft,downloadBlob} from './project.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
@@ -92,6 +92,32 @@ function start(renderer) {
   }
   const diameter = select('#diameter');
   const finish = select('#finish');
+  const levels=[0,0,75,50,75];
+  const number=select('#finish-number'),slider=select('#finish-range');
+  function setLevel(amount,editing=false){
+    const type=Number(finish.value);
+    levels[type]=Math.min(100,Math.max(0,Math.round(amount)));
+    slider.value=String(levels[type]);
+    if(!editing)number.value=slider.value;
+    for(const button of all('[data-amount]'))button.setAttribute('aria-pressed',String(button.dataset.amount===slider.value));
+    select('#amount-help').textContent=type===3?(levels[type]===100?'完全に透明になります。':'値が大きいほど背景が透けます。'):'値が大きいほど強くなります。';
+  }
+  function showFinish(){
+    const type=Number(finish.value);
+    select('#amount-controls').hidden=type<2;
+    select('#amount-label').textContent=['','','光沢度','透明度','メタリック度'][type];
+    setLevel(levels[type]);
+  }
+  function finishId(){
+    const type=Number(finish.value);
+    return type<2 || (type===2 && levels[type]===75)?type:3+101*(type-2)+levels[type];
+  }
+  finish.onchange=showFinish;
+  number.oninput=()=>{if(Number.isFinite(number.valueAsNumber))setLevel(number.valueAsNumber,true);};
+  number.onchange=number.onblur=()=>setLevel(levels[Number(finish.value)]);
+  slider.oninput=()=>setLevel(+slider.value);
+  for(const button of all('[data-amount]'))button.onclick=()=>setLevel(+button.dataset.amount);
+  showFinish();
   const extend = select('#extend-selection');
   const selectionCount = select('#selection-count');
   const paintSelected = select('#paint-selected');
@@ -513,7 +539,7 @@ function start(renderer) {
     const start=new THREE.Color(color.value), end=new THREE.Color(select('#second').value);
     const steps=Number(select('#bands').value);
     const colors=Array.from({length:steps},(_,j)=>({
-      hex:'#'+start.clone().lerp(end,stripes?j%2:j/(steps-1)).getHexString(),finish:Number(finish.value)
+      hex:'#'+start.clone().lerp(end,stripes?j%2:j/(steps-1)).getHexString(),finish:finishId()
     }));
     const changes=[];
     for(const [entry,faces] of selected) for(const i of faces){
@@ -581,7 +607,7 @@ function start(renderer) {
   palettes(select,swatch,refreshStock.colors,announce,(colors,rule,indices)=>{
     if(!stack||busy||stroke)return announce('モデルを読み込んでください。');
     if(denyPaint())return lockedMessage();
-    const changes=[],values=colors.map(hex=>({hex,finish:+finish.value})),refs=colors.map(lab);
+    const changes=[],values=colors.map(hex=>({hex,finish:finishId()})),refs=colors.map(lab);
     const height=heightFunction(wrapper,'y'),lookup=new Map();
     const a=new THREE.Vector3(),b=a.clone(),c=a.clone(),normal=a.clone(),base=new THREE.Color();
     stack.parts.forEach((e,k)=>{
@@ -688,7 +714,7 @@ function start(renderer) {
     stack.current.maps.forEach((data,k)=>data.forEach((code,i)=>{
       if(!code) return;
       const hex=map.get(code&0xffffff);
-      if((code&0xffffff)!==parseInt(hex.slice(1),16)) applyColor(changes,stack.parts[k],i,{hex,finish:(code>>>24)-1},true);
+      if((code&0xffffff)!==parseInt(hex.slice(1),16)) applyColor(changes,stack.parts[k],i,{hex,finish:decode(code).finish%400},true);
     }));
     record(changes);selectionOverlay.visible=false;requestRender();
     announce(changes.length+' 面の色を変更しました。元に戻す操作で取り消せます。');
@@ -817,6 +843,8 @@ function start(renderer) {
     select('#clear-selection').disabled = !count;
     paintSelected.hidden = !count;
     paintSelected.disabled = busy || !count;
+    select('#finish-only').disabled=busy||!count;
+    select('#finish-all').disabled=busy||!root;
     paintSelected.textContent = '選択した ' + count.toLocaleString('ja-JP') + ' 面を塗る';
     selectionCount.hidden = !count;
     selectionCount.textContent = count.toLocaleString('ja-JP') + ' 面を選択中';
@@ -1126,7 +1154,7 @@ function start(renderer) {
     return {entry: entries.get(hit.object), face: Math.floor(hit.face.a / 3), hit};
   }
   function paintValue() {
-    return {hex: color.value, finish: Number(finish.value)};
+    return {hex: color.value, finish: finishId()};
   }
   const blankOnly=select('#blank'), selectionOnly=select('#lock');
   function applyColor(changes, entry, face, value, force=false) {
@@ -1154,6 +1182,38 @@ function start(renderer) {
     if(!changes.label) rememberColor(changes[0].after?.hex);
     updateButtons();
   }
+  function applyFinish(whole){
+    if(!root||busy||stroke||drag||(!whole&&!selected.size))return;
+    const changes=[],id=finishId();
+    let protectedFaces=0;
+    for(const [k,entry] of stack.parts.entries()){
+      const faces=whole?null:selected.get(entry);
+      if(!whole&&!faces)continue;
+      for(let face=0;face<entry.count;face++){
+        if(faces&&!faces.has(face))continue;
+        let layer=stack.current;
+        for(let n=stack.layers.length-1;n>=0;n--){
+          const candidate=stack.layers[n];
+          if(candidate.visible&&candidate.maps[k][face]){layer=candidate;break;}
+        }
+        if(!layer.visible||layer.locked){protectedFaces++;continue;}
+        const before=entry.paint.get(face);
+        const original=!before||before.finish>=400;
+        const after={hex:before?.hex??sampleFace(entry,face),finish:id+(original?400:0)};
+        if(before?.finish===after.finish)continue;
+        changes.push({entry,face,before,after,layer});
+        stack.write(entry,face,after,layer);modified.add(entry);
+      }
+    }
+    if(changes.length)record(changes);
+    if(selectionDirty)rebuildSelection();
+    selectionOverlay.visible=false;
+    select('#flat').checked=false;select('#surface').value='normal';
+    requestRender();
+    announce(changes.length.toLocaleString()+' 面の質感を変更しました。'+(protectedFaces?protectedFaces+' 面は非表示・ロックのため対象外です。':''));
+  }
+  select('#finish-only').onclick=()=>applyFinish(false);
+  select('#finish-all').onclick=()=>applyFinish(true);
   function fillSelection(erase = false) {
     if(denyPaint()) return lockedMessage();
     const changes = [];
@@ -1231,7 +1291,7 @@ function start(renderer) {
       const changes=[];
       try {
         stamps.stamp(event.clientX,event.clientY,color.value,facePicker,(entry,i,hex)=>{
-          if(!selectionOnly.checked || selected.get(entry)?.has(i)) applyColor(changes,entry,i,{hex,finish:+finish.value});
+          if(!selectionOnly.checked || selected.get(entry)?.has(i)) applyColor(changes,entry,i,{hex,finish:finishId()});
         });
         if(changes.length) announce(changes.length+' 面にスタンプを配置しました。');
       } catch {announce('スタンプの描画に失敗しました。',true);}
@@ -1261,7 +1321,10 @@ function start(renderer) {
       }
       if (mode === 'pick' && point) {
         const coat=point.entry.paint.get(point.face);
-        if(coat) finish.value=String(coat.finish);
+        if(coat){
+          const [type,level]=finishInfo(coat.finish);
+          finish.value=String(type);levels[type]=level;showFinish();
+        }
         color.value = sampleFace(point.entry, point.face, point.hit);
         showColor();
         setMode('paint');

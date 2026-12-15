@@ -782,6 +782,43 @@ try {
     console.log('PASS WebGL recovery');
   }
   assert.deepEqual(errors,[]);
+  await input.setInputFiles(objects);await opened('models-2');
+  await q('parts').evaluate(el=>el.selectedIndex=1);
+  await q('choose-part').evaluate(el=>el.click());
+  await q('finish').selectOption('0');
+  await page.locator('#palettes [data-color="#285ac9"]').click();
+  const finishMaterials=async()=>{
+    const doc=await gltf();
+    return doc.meshes.flatMap(mesh=>mesh.primitives.map(p=>doc.materials[p.material]));
+  };
+  await q('finish').selectOption('3');
+  await page.locator('[data-amount="25"]').click();
+  assert.equal(await q('finish-number').inputValue(),'25');
+  await q('finish-number').fill('37');
+  await q('finish-only').click();
+  const clear=(await finishMaterials()).filter(m=>m.alphaMode==='BLEND');
+  assert.equal(clear.length,1);
+  assert.equal(clear[0].pbrMetallicRoughness.baseColorFactor[3],.63);
+  await q('finish').selectOption('2');
+  await q('finish-range').fill('63');
+  await q('finish-all').click();
+  const shiny=await finishMaterials();
+  assert.equal(shiny.length,2);
+  assert.ok(shiny.every(m=>m.extensions.KHR_materials_clearcoat.clearcoatFactor===.63));
+  await q('undo').click();
+  assert.equal((await finishMaterials()).filter(m=>m.alphaMode==='BLEND').length,1);
+  await q('finish').selectOption('4');
+  await q('finish-number').fill('87');
+  await q('finish-all').click();
+  assert.ok((await finishMaterials()).every(m=>m.pbrMetallicRoughness.metallicFactor===.87));
+  assert.match((await download('配色 CSV')).toString(),/#285ac9/i);
+  const metalProject=await download('作業を保存');
+  await input.setInputFiles(objects[0]);await opened('left.obj');
+  await input.setInputFiles({name:'metal.spoolpaint',mimeType:'application/octet-stream',buffer:metalProject});
+  await opened('models-2');
+  assert.ok((await finishMaterials()).every(m=>m.pbrMetallicRoughness.metallicFactor===.87));
+  assert.deepEqual(errors,[]);
+  console.log('PASS clear, gloss, metal, selection, all, undo and project');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();

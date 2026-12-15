@@ -1,7 +1,7 @@
 // One immutable patch per stroke in a user-chosen shared folder. Patches
 // address a fixed project revision and layer. Later logical clocks win,
 // with a stable peer tiebreaker for simultaneous edits of the same face.
-import {decode} from './project.js';
+import {decode,validCoating} from './project.js';
 export function collaboration(select,getState,onReceive,notify){
   let session;
   const indicator=select('#live-status');
@@ -44,8 +44,8 @@ export function collaboration(select,getState,onReceive,notify){
         if(data[0]!==0x53504c31 || data[1]!==clock || data[2]!==data.length/3-1)continue;
         const changes=[];
         for(let i=3;i<data.length;i+=3){
-          const k=data[i],f=data[i+1],code=data[i+2];
-          if(!s.layer.maps[k] || f>=s.layer.maps[k].length || (code&&((code>>>24)<1 || (code>>>24)>3)))continue;
+          const k=data[i],f=data[i+1]&0xfffff,code=data[i+2]+(data[i+1]>>>20)*4294967296;
+          if(!s.layer.maps[k] || f>=s.layer.maps[k].length || !validCoating(code))continue;
           const key=k*500001+f,prior=s.clocks.get(key);
           if(prior && (clock<prior.clock || clock===prior.clock&&peer<=prior.peer))continue;
           s.clocks.set(key,{clock,peer});
@@ -73,7 +73,7 @@ export function collaboration(select,getState,onReceive,notify){
   function send(changes,undo=false){
     const s=session;
     if(!s || !valid(s))return;
-    if(changes.label || changes[0]?.layer!==s.layer){
+    if(changes.label || changes.some(c=>c.layer!==s.layer)){
       end();notify('レイヤー・UVの変更により共同着色を終了しました。');return;
     }
     const clock=++s.time;
@@ -81,7 +81,9 @@ export function collaboration(select,getState,onReceive,notify){
     bytes.set([0x53504c31,clock,changes.length]);
     for(let i=0;i<changes.length;i++){
       const c=changes[i],k=s.stack.indices.get(c.entry);
-      bytes.set([k,c.face,s.layer.maps[k][c.face]],3+3*i);
+      // Face IDs use fewer than 20 bits. Older clients skip extended codes.
+      const code=s.layer.maps[k][c.face];
+      bytes.set([k,c.face+Math.floor(code/4294967296)*1048576,code],3+3*i);
       s.clocks.set(k*500001+c.face,{clock,peer:who});
     }
     s.pending++;
