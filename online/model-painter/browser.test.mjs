@@ -730,6 +730,58 @@ try {
   await page.locator('#palettes button[data-color="#285ac9"]').click();
   await page.waitForFunction(()=>!document.querySelector('#restore').disabled);
   assert.deepEqual(errors,[]);
+  // A failed import must leave the open project's paint and history intact.
+  const beforeFailure=await download('配色 CSV');
+  await input.setInputFiles({name:'broken.spoolpaint',mimeType:'application/octet-stream',buffer:shaped.subarray(0,30)});
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('読み込めませんでした'));
+  assert.deepEqual(await download('配色 CSV'),beforeFailure);
+  assert.ok(await q('undo').isEnabled());
+
+  const recovery=await context.newPage();
+  recovery.on('pageerror',e=>errors.push(e.message));
+  await recovery.addInitScript(()=>{
+    const open=IDBFactory.prototype.open;
+    IDBFactory.prototype.open=function(...args){
+      IDBFactory.prototype.open=open;
+      throw new DOMException('temporary','UnknownError');
+    };
+    const put=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(...args){
+      IDBObjectStore.prototype.put=put;
+      const req=put.apply(this,args);
+      this.transaction.abort();
+      return req;
+    };
+  });
+  await recovery.goto(page.url());
+  await recovery.waitForFunction(()=>document.querySelector('#draft-status').textContent.includes('保存できません'));
+  await recovery.locator('#files').setInputFiles(objects[0]);
+  await recovery.waitForFunction(()=>document.querySelector('#model-name').textContent==='left.obj');
+  await recovery.locator('#select-all').click();
+  await recovery.locator('#palettes [data-color="#cd3b40"]').click();
+  await recovery.waitForFunction(()=>document.querySelector('#draft-status').textContent.includes('保存済み'),null,{timeout:8000});
+  assert.ok(await recovery.locator('#restore').isEnabled());
+  await recovery.close();
+
+  const canLose=await page.evaluate(()=>{
+    const canvas=document.querySelector('#viewport canvas');
+    const ext=canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+    if(!ext)return false;
+    window.recoverPainter=()=>ext.restoreContext();
+    ext.loseContext();
+    return true;
+  });
+  if(canLose){
+    await page.waitForFunction(()=>document.querySelector('#png').disabled);
+    assert.ok((await download('作業を保存')).length>100);
+    await page.evaluate(()=>window.recoverPainter());
+    await page.waitForFunction(()=>!document.querySelector('#png').disabled);
+    assert.deepEqual(await download('配色 CSV'),beforeFailure);
+    await page.locator('#palettes [data-color="#cd3b40"]').click();
+    assert.match((await download('配色 CSV')).toString(),/#cd3b40/i);
+    console.log('PASS WebGL recovery');
+  }
+  assert.deepEqual(errors,[]);
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();

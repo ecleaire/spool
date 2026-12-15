@@ -77,20 +77,42 @@ export async function unpack(blob) {
   return {files,saved:{layers,active:info.active,detail,uv,fix,shape}};
 }
 let connection;
-export function draft(action, value, key="current") {
-  connection ??= new Promise((resolve,reject)=>{
+function openDrafts(){
+  if(connection) return connection;
+  const opening=new Promise((resolve,reject)=>{
     const req=indexedDB.open('spool-model-painter-v1',1);
     req.onupgradeneeded=()=>req.result.createObjectStore('drafts');
-    req.onsuccess=()=>resolve(req.result);
+    req.onsuccess=()=>{
+      const db=req.result;
+      const detach=()=>{if(connection===opening)connection=undefined;};
+      db.onclose=detach;
+      db.onversionchange=()=>{detach();db.close();};
+      resolve(db);
+    };
     req.onerror=()=>reject(req.error);
   });
-  return connection.then(db=>new Promise((resolve,reject)=>{
-    const tx=db.transaction('drafts',action.startsWith('get')?'readonly':'readwrite');
+  connection=opening;
+  opening.catch(()=>{if(connection===opening)connection=undefined;});
+  return opening;
+}
+export async function draft(action, value, key="current") {
+  const opening=openDrafts();
+  const db=await opening;
+  const mode=action.startsWith('get')?'readonly':'readwrite';
+  let tx;
+  try {tx=db.transaction('drafts',mode);}
+  catch(error){
+    // Retry only if the connection closed before any request was submitted.
+    if(error.name!=='InvalidStateError')throw error;
+    if(connection===opening)connection=undefined;
+    tx=(await openDrafts()).transaction('drafts',mode);
+  }
+  return new Promise((resolve,reject)=>{
     const store=tx.objectStore('drafts');
     const request=action==='put'?store.put(value,key):store[action](key);
     tx.oncomplete=()=>resolve(request.result);
-    tx.onabort=()=>reject(tx.error);
-  }));
+    tx.onabort=()=>reject(tx.error ?? new DOMException('保存処理が中断されました。','AbortError'));
+  });
 }
 export function downloadBlob(blob,name) {
   const link=document.createElement('a');

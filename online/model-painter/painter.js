@@ -63,14 +63,15 @@ function start(renderer) {
     if (!viewport.clientWidth || !viewport.clientHeight) return;
     camera.aspect = viewport.clientWidth / viewport.clientHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(viewport.clientWidth, viewport.clientHeight, false);
+    if(!graphicsLost) renderer.setSize(viewport.clientWidth, viewport.clientHeight, false);
+    facePicker.invalidate();
     requestRender();
   }).observe(viewport);
 
   let root, fileName, entries, mode, pendingFrame, stroke;
   let paintMeshes = [];
   let selectionDirty = false;
-  let busy = false;
+  let busy = false, graphicsLost=false;
   const undo = [], redo = [], modified = new Set();
   const selected = new Map();
   const vertex = new THREE.Vector3();
@@ -140,9 +141,10 @@ function start(renderer) {
   const storageError=()=>{draftStatus.textContent='端末に保存できません。「作業を保存」を使ってください。';};
   draft('get').then(data=>{
     restore.disabled=!data;
+    if(revision)return;
     draftStatus.textContent=data?'復元できる下書きがあります':auto.checked?'端末内に最新の作業を自動保存':'自動保存オフ';
-  }).catch(storageError);
-  let draftPending=false;
+  }).catch(()=>{if(!revision) storageError();});
+  let draftPending=false, savingRevision, retryRevision;
   function changed() {
     dirty=true;
     revision++;
@@ -154,8 +156,9 @@ function start(renderer) {
   }
   async function saveDraft() {
     const current=revision;
-    if(!root || !auto.checked || !draftPending) return;
+    if(!root || !auto.checked || !draftPending || savingRevision===current) return;
     if(stroke){clearTimeout(timer);timer=setTimeout(saveDraft,650);return;}
+    savingRevision=current;
     try {
       await draft('put',project(sources,stack));
       restore.disabled=false;
@@ -163,7 +166,15 @@ function start(renderer) {
         draftPending=false;
         draftStatus.textContent='端末に保存済み '+new Date().toLocaleTimeString('ja-JP');
       }
-    } catch {if(current===revision) storageError();}
+    } catch(error){
+      if(current!==revision)return;
+      if(retryRevision!==current && ['AbortError','UnknownError','InvalidStateError'].includes(error.name)){
+        retryRevision=current;
+        draftStatus.textContent='自動保存を再試行しています…';
+        clearTimeout(timer);
+        timer=setTimeout(saveDraft,1000);
+      }else storageError();
+    } finally {if(savingRevision===current)savingRevision=undefined;}
   }
   auto.onchange=()=>{
     try {localStorage.setItem('spool-painter-autosave',auto.checked?'on':'off');} catch {}
@@ -215,7 +226,8 @@ function start(renderer) {
   const basename=()=>fileName.replace(/\.[^.]+$/,'');
   select('#save-project').onclick=()=>{
     if(!root || busy || stroke) return;
-    downloadBlob(project(sources,stack),basename()+'.spoolpaint');
+    try {downloadBlob(project(sources,stack),basename()+'.spoolpaint');}
+    catch {return announce('作業ファイルを作成できませんでした。編集内容は画面に残っています。',true);}
     dirty=false;
     announce('作業ファイルのダウンロードを開始しました。');
   };
@@ -343,6 +355,7 @@ function start(renderer) {
   select('#lighting').oninput=event=>{key.color.set(event.target.value);requestRender();};
   const flatPaint=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
   function renderView() {
+    if(graphicsLost)return;
     const restore=[];
     const highlighted=selectionOverlay.visible;
     if(select('#flat').checked) selectionOverlay.visible=false;
@@ -743,8 +756,34 @@ function start(renderer) {
     }
   };
   const isBrush = () => mode === 'paint' || mode === 'erase';
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    graphicsLost=true;
+    if(pendingFrame)cancelAnimationFrame(pendingFrame);
+    pendingFrame=null;
+    if(stroke){
+      const changes=stroke.changes;
+      stroke=null;
+      record(changes);
+    }
+    drag=null;
+    marquee.hidden=trace.hidden=brushOutline.hidden=true;
+    stamps.hide();
+    if(stage.classList.contains('recording'))select('#stop-video').click();
+    updateButtons();
+    announce('3D表示が一時停止しました。復旧を待つ間も「作業を保存」が使えます。',true);
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    graphicsLost=false;
+    if(viewport.clientWidth && viewport.clientHeight)
+      renderer.setSize(viewport.clientWidth,viewport.clientHeight,false);
+    facePicker.invalidate();
+    updateButtons();
+    requestRender();
+    announce('3D表示が復旧しました。');
+  });
   function requestRender() {
-    if (pendingFrame) return;
+    if (graphicsLost || pendingFrame) return;
     pendingFrame = requestAnimationFrame(() => {
       pendingFrame = null;
       if (stroke?.next) drawStroke();
@@ -768,6 +807,7 @@ function start(renderer) {
     for (const button of all('[data-present],[data-format],[data-exchange],#choose-part,#zoom-part')) button.disabled = busy || !root;
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     for(const id of ['store-work','save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
+    if(graphicsLost)for(const button of all('[data-present],#png,#store-work'))button.disabled=true;
     refreshHistory(); usage(); showLayers(); redrawUV();
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
@@ -1183,7 +1223,7 @@ function start(renderer) {
     paintWithRays(active, previousX, previousY, x, y);
   }
   canvas.addEventListener('pointerdown', event => {
-    if(event.pointerType==='touch' && penOnly.checked) return;
+    if(graphicsLost || (event.pointerType==='touch' && penOnly.checked)) return;
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     if(mode==='stamp'){
