@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <small class="version">v1.9.0</small></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
+    <h1>モデル着色 <small class="version">v1.10.0</small></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
@@ -62,9 +62,13 @@
             <span>カラーピッカー</span><span class="current-swatch" aria-hidden="true"></span><span id="hex">#1C795D</span><span aria-hidden="true">▾</span>
           </button>
           <div id="color-picker" popover aria-labelledby="picker-heading">
-            <h3 id="picker-heading">カラーピッカー</h3>
-            <label class="picker-input">カスタム色 <input type="color" id="color" value="#1c795d"></label>
-            <button type="button" id="picker-eyedropper">スポイト</button>
+            <div class="picker-top"><h3 id="picker-heading">カラーピッカー</h3><button popovertarget="color-picker" popovertargetaction="hide" aria-label="閉じる">×</button></div>
+            <input type="hidden" id="color" value="#1c795d">
+            <div id="spectrum" tabindex="0" role="group" aria-label="左右で彩度、上下で明るさを調整"><span></span></div>
+            <input id="picker-hue" type="range" min="0" max="360" step="1" aria-label="色相">
+            <div class="picker-code"><span id="picker-sample"></span><label for="picker-hex">HEX</label><input id="picker-hex" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#FF8040"></div>
+            <small id="picker-error" role="alert" hidden>16進数を3桁または6桁で入力してください。</small>
+            <div class="picker-buttons"><button type="button" id="picker-eyedropper">スポイト</button><button class="primary" id="picker-apply">この色を使う</button></div>
           </div>
           <div id="palettes" class="palettes" aria-label="色見本"></div>
           <section class="recent-colors" aria-labelledby="recent-colors-heading">
@@ -82,6 +86,7 @@
               <option value="2">光沢</option>
               <option value="3">クリアカラー</option>
               <option value="4">メタリック</option>
+              <option value="5">組み合わせ</option>
             </select>
             <div id="finish-controls">
               <div id="amount-controls" hidden>
@@ -93,6 +98,24 @@
                   <button data-amount="0">0</button><button data-amount="25">25</button><button data-amount="50">50</button><button data-amount="75">75</button><button data-amount="100">100</button>
                 </div>
                 <small id="amount-help"></small>
+              </div>
+              <div id="mix-controls" hidden>
+                <div id="mix-3" class="mix-row">
+                  <div class="amount-line"><label for="mix-number-3">透明度</label><input id="mix-number-3" type="number" min="0" max="100" step="1" inputmode="numeric"> %</div>
+                  <input type="range" min="0" max="100" step="1" aria-label="透明度">
+                  <div class="presets" role="group" aria-label="透明度のプリセット"><button>0</button><button>25</button><button>50</button><button>75</button><button>100</button></div>
+                </div>
+                <div id="mix-4" class="mix-row">
+                  <div class="amount-line"><label for="mix-number-4">メタリック度</label><input id="mix-number-4" type="number" min="0" max="100" step="1" inputmode="numeric"> %</div>
+                  <input type="range" min="0" max="100" step="1" aria-label="メタリック度">
+                  <div class="presets" role="group" aria-label="メタリック度のプリセット"><button>0</button><button>25</button><button>50</button><button>75</button><button>100</button></div>
+                </div>
+                <div id="mix-2" class="mix-row">
+                  <div class="amount-line"><label for="mix-number-2">光沢度</label><input id="mix-number-2" type="number" min="0" max="100" step="1" inputmode="numeric"> %</div>
+                  <input type="range" min="0" max="100" step="1" aria-label="光沢度">
+                  <div class="presets" role="group" aria-label="光沢度のプリセット"><button>0</button><button>25</button><button>50</button><button>75</button><button>100</button></div>
+                </div>
+                <small id="mix-warning" hidden>透明度100％では面が見えなくなります。</small>
               </div>
               <strong>色を保って質感を変更</strong>
               <div class="finish-actions"><button id="finish-only" disabled>選択面に適用</button><button id="finish-all" disabled>作品全体に適用</button></div>

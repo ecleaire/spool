@@ -106,8 +106,8 @@ try {
   assert.equal(await page.locator('button[data-mode=select]').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#selection-count').innerText(), '2 面を選択中');
   await page.locator('#open-color-picker').click();
-  await page.locator('#color').fill('#cd3b40');
-  await page.keyboard.press('Escape');
+  await page.locator('#picker-hex').fill('#cd3b40');
+  await page.locator('#picker-apply').click();
   assert.match(await page.locator('#status').innerText(), /1 面を塗りました/);
   const applySelected = page.getByRole('button', {name: '選択した 2 面を塗る'});
   await applySelected.click();
@@ -818,7 +818,44 @@ try {
   await opened('models-2');
   assert.ok((await finishMaterials()).every(m=>m.pbrMetallicRoughness.metallicFactor===.87));
   assert.deepEqual(errors,[]);
-  console.log('PASS clear, gloss, metal, selection, all, undo and project');
+  await q('finish').selectOption('5');
+  await q('mix-number-3').fill('37');
+  await q('mix-number-4').fill('87');
+  await q('mix-number-2').fill('63');
+  await q('finish-all').click();
+  const checkMix=async()=>{
+    const mats=await finishMaterials();
+    assert.equal(mats.length,2);
+    for(const m of mats){
+      assert.equal(m.pbrMetallicRoughness.metallicFactor,.87);
+      assert.equal(m.extensions.KHR_materials_clearcoat.clearcoatFactor,.63);
+      assert.equal(m.pbrMetallicRoughness.baseColorFactor[3],.63);
+    }
+  };
+  await checkMix();
+  await q('undo').click();
+  assert.ok((await finishMaterials()).every(m=>m.name==='SPOOL metallic paint'));
+  await q('redo').click();
+  const mixedProject=await download('作業を保存');
+  await input.setInputFiles(objects[0]);await opened('left.obj');
+  await input.setInputFiles({name:'mix.spoolpaint',mimeType:'application/octet-stream',buffer:mixedProject});
+  await opened('models-2');await checkMix();
+  await q('select-all').click();
+  await q('open-color-picker').click();
+  await q('spectrum').click();
+  await q('picker-hex').fill('ZZZ');
+  await q('picker-apply').click();
+  assert.ok(await q('picker-error').isVisible());
+  await q('picker-hex').fill('F8C');
+  await q('picker-hex').press('Enter');
+  assert.equal(await q('color').inputValue(),'#ff88cc');
+  await checkMix();
+  await q('open-color-picker').click();
+  await q('picker-hex').fill('#000');
+  await page.keyboard.press('Escape');
+  assert.equal(await q('color').inputValue(),'#ff88cc');
+  assert.deepEqual(errors,[]);
+  console.log('PASS mixed materials and direct color picker');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();

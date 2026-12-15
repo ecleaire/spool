@@ -1,4 +1,4 @@
-import {finishInfo} from './project.js';
+import {finishInfo,usesSource} from './project.js';
 import {repair} from './repair.js';
 import {subdivide} from './detail.js';
 import {read3mf} from './read3mf.js';
@@ -164,16 +164,16 @@ function studio(){
   return reflections;
 }
 function setupFinish(material){
-  if(!material.isMeshStandardMaterial||!/^SPOOL (metallic|glossy|clear)/.test(material.name))return;
+  if(!material.isMeshStandardMaterial||!/^SPOOL (metallic|glossy|clear|mixed)/.test(material.name))return;
   material.envMap=studio();
   material.envMapIntensity=material.metalness>0?1.1:.42;
   if(material.transparent)material.depthWrite=false;
 }
 function coatingSlot(entry,face,id){
-  const base=id>=400?entry.base[face]:-1;
-  const key=id+1024*(base+1);
+  const base=usesSource(id)?entry.base[face]:-1;
+  const key=id+2097152*(base+1);
   if(entry.coats.has(key))return entry.coats.get(key);
-  const [type,amount]=finishInfo(id),t=amount/100;
+  const [type,amount,metal,gloss]=finishInfo(id),t=amount/100;
   const source=entry.materials[base];
   const opt={side:THREE.DoubleSide,vertexColors:true,roughness:.66,name:'SPOOL face paint'};
   if(source){
@@ -186,7 +186,12 @@ function coatingSlot(entry,face,id){
   if(type===2)Object.assign(opt,{roughness:amount===75?.22:.7-.64*t,clearcoat:t,clearcoatRoughness:.45-.42*t,name:'SPOOL glossy paint'});
   if(type===3)Object.assign(opt,{roughness:.16,transparent:t>0,opacity:1-t,depthWrite:t===0,name:'SPOOL clear '+amount});
   if(type===4)Object.assign(opt,{roughness:.3,metalness:t,name:'SPOOL metallic paint'});
-  const material=type===2?new THREE.MeshPhysicalMaterial(opt):new THREE.MeshStandardMaterial(opt);
+  if(type===5){
+    const shine=gloss/100;
+    Object.assign(opt,{name:'SPOOL mixed paint',transparent:t>0,opacity:1-t,depthWrite:t===0,
+      metalness:metal/100,roughness:.66-.6*shine,clearcoat:shine,clearcoatRoughness:.45-.42*shine});
+  }
+  const material=(type===2||type===5)?new THREE.MeshPhysicalMaterial(opt):new THREE.MeshStandardMaterial(opt);
   setupFinish(material);
   const slot=entry.mesh.material.push(material)-1;
   entry.coats.set(key,slot);
@@ -288,7 +293,7 @@ export function setFace(entry, face, value) {
   }
   const attribute = mesh.geometry.getAttribute('color');
   if(value)paint.set(face,value);else paint.delete(face);
-  if (value && value.finish<400) {
+  if (value && !usesSource(value.finish)) {
     if(lastHex!==value.hex){brushColor.set(value.hex);lastHex=value.hex;}
     for (let vertex = face * 3; vertex < face * 3 + 3; vertex++) {
       if (stride === 4) attribute.setXYZW(vertex, brushColor.r, brushColor.g, brushColor.b, 1);
@@ -346,7 +351,7 @@ const uv = new THREE.Vector2(), vertices = [new THREE.Vector3(), new THREE.Vecto
 const barycentric = new THREE.Vector3();
 export function sampleFace(entry, face, hit) {
   const painted = entry.paint.get(face);
-  if (painted && painted.finish<400) return painted.hex;
+  if (painted && !usesSource(painted.finish)) return painted.hex;
   const {mesh, base, materials, colors, stride} = entry;
   const material = materials[base[face]];
   const result = material.color?.clone() ?? new THREE.Color(0xffffff);

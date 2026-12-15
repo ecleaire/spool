@@ -1,12 +1,21 @@
 // Original files plus stable triangle indices, independent of export material grouping.
 const magic = 'SPOOL-PAINT-1';
-// Codes 0..2 retain the original finishes. 400 marks a finish over the source material.
+// Keep the original single-finish IDs. Mixed finishes use three base-101
+// digits and one bit for retaining the underlying color and texture.
+export const mixFinish=(clear,metal,gloss)=>1024+2*(clear+101*(metal+101*gloss));
+export const usesSource=id=>id>=1024 ? id%2===1 : id>=400;
+export const plainFinish=id=>id>=1024 ? id-id%2 : id%400;
+export const sourceFinish=id=>id+(id>=1024?1:400);
 export function validCoating(code){
   if(code===0)return true;
   const finish=Math.floor(code/16777216)-1;
-  return Number.isSafeInteger(code)&&finish>=0&&(finish<=305||(finish>=400&&finish<=705));
+  return Number.isSafeInteger(code)&&finish>=0&&(finish<=305||(finish>=400&&finish<=705)||(finish>=1024&&finish<=mixFinish(100,100,100)+1));
 }
 export function finishInfo(id){
+  if(id>=1024){
+    const n=Math.floor((id-1024)/2);
+    return [5,n%101,Math.floor(n/101)%101,Math.floor(n/10201)];
+  }
   id%=400;
   return id<3 ? [id,id===2?75:0] : [2+Math.floor((id-3)/101),(id-3)%101];
 }

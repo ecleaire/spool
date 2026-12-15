@@ -44,7 +44,9 @@ export function collaboration(select,getState,onReceive,notify){
         if(data[0]!==0x53504c31 || data[1]!==clock || data[2]!==data.length/3-1)continue;
         const changes=[];
         for(let i=3;i<data.length;i+=3){
-          const k=data[i],f=data[i+1]&0xfffff,code=data[i+2]+(data[i+1]>>>20)*4294967296;
+          const k=data[i]&0x7fffffff,f=data[i+1]&0xfffff;
+          const high=(data[i+1]>>>20)+(data[i]>>>31)*4096;
+          const code=data[i+2]+high*4294967296;
           if(!s.layer.maps[k] || f>=s.layer.maps[k].length || !validCoating(code))continue;
           const key=k*500001+f,prior=s.clocks.get(key);
           if(prior && (clock<prior.clock || clock===prior.clock&&peer<=prior.peer))continue;
@@ -83,7 +85,9 @@ export function collaboration(select,getState,onReceive,notify){
       const c=changes[i],k=s.stack.indices.get(c.entry);
       // Face IDs use fewer than 20 bits. Older clients skip extended codes.
       const code=s.layer.maps[k][c.face];
-      bytes.set([k,c.face+Math.floor(code/4294967296)*1048576,code],3+3*i);
+      // Store the extra mixed-finish bit in the part word, retaining legacy packets.
+      const high=Math.floor(code/4294967296);
+      bytes.set([k+(high>>>12)*2147483648,c.face+(high&4095)*1048576,code],3+3*i);
       s.clocks.set(k*500001+c.face,{clock,peer:who});
     }
     s.pending++;

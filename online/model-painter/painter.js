@@ -11,7 +11,7 @@ import {exchange} from './exchange.js';
 import {PaintStack} from './layers.js';
 import {resizeSelection,inspect,heightFunction} from './geometry.js';
 import {inventory,lab} from './stock.js';
-import {finishInfo,decode,project,unpack,draft,downloadBlob} from './project.js';
+import {finishInfo,mixFinish,usesSource,plainFinish,sourceFinish,decode,project,unpack,draft,downloadBlob} from './project.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
@@ -102,14 +102,34 @@ function start(renderer) {
     for(const button of all('[data-amount]'))button.setAttribute('aria-pressed',String(button.dataset.amount===slider.value));
     select('#amount-help').textContent=type===3?(levels[type]===100?'完全に透明になります。':'値が大きいほど背景が透けます。'):'値が大きいほど強くなります。';
   }
+  const mixTypes=[3,4,2];
+  const mixRows=mixTypes.map(type=>{
+    const row=select('#mix-'+type);
+    const field=row.querySelector('input[type=number]'),range=row.querySelector('input[type=range]');
+    function sync(amount,typing=false){
+      levels[type]=Math.min(100,Math.max(0,Math.round(amount)));
+      range.value=String(levels[type]);
+      if(!typing)field.value=range.value;
+      for(const b of row.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.textContent===range.value));
+      select('#mix-warning').hidden=levels[3]!==100;
+    }
+    field.oninput=()=>{if(Number.isFinite(field.valueAsNumber))sync(field.valueAsNumber,true);};
+    field.onblur=field.onchange=()=>sync(levels[type]);
+    range.oninput=()=>sync(+range.value);
+    for(const b of row.querySelectorAll('button'))b.onclick=()=>sync(+b.textContent);
+    return ()=>sync(levels[type]);
+  });
   function showFinish(){
     const type=Number(finish.value);
-    select('#amount-controls').hidden=type<2;
+    select('#amount-controls').hidden=type<2||type===5;
+    select('#mix-controls').hidden=type!==5;
+    if(type===5){mixRows.forEach(sync=>sync());return;}
     select('#amount-label').textContent=['','','光沢度','透明度','メタリック度'][type];
     setLevel(levels[type]);
   }
   function finishId(){
     const type=Number(finish.value);
+    if(type===5)return mixFinish(levels[3],levels[4],levels[2]);
     return type<2 || (type===2 && levels[type]===75)?type:3+101*(type-2)+levels[type];
   }
   finish.onchange=showFinish;
@@ -334,9 +354,14 @@ function start(renderer) {
     recentColors=[]; renderRecentColors();
     try {localStorage.removeItem(recentKey);} catch {}
   };
+  function parseHex(text){
+    let digits=text.trim().replace(/^#/,'').toLowerCase();
+    if(digits.length===3)digits=[...digits].map(c=>c+c).join('');
+    return validColor('#'+digits)?'#'+digits:null;
+  }
   select('#apply-hex').onclick=()=>{
-    const hex='#'+select('#hex-input').value.trim().replace(/^#/,'').toLowerCase();
-    if(!validColor(hex)) return announce('HEXは #FF8040 のように6桁で入力してください。',true);
+    const hex=parseHex(select('#hex-input').value);
+    if(!hex) return announce('HEXは #F80 または #FF8800 のように入力してください。',true);
     color.value=hex; showColor();
     if(mode!=='select' && mode!=='bucket') setMode('paint');
     applyChosenColor();
@@ -714,7 +739,7 @@ function start(renderer) {
     stack.current.maps.forEach((data,k)=>data.forEach((code,i)=>{
       if(!code) return;
       const hex=map.get(code&0xffffff);
-      if((code&0xffffff)!==parseInt(hex.slice(1),16)) applyColor(changes,stack.parts[k],i,{hex,finish:decode(code).finish%400},true);
+      if((code&0xffffff)!==parseInt(hex.slice(1),16)) applyColor(changes,stack.parts[k],i,{hex,finish:plainFinish(decode(code).finish)},true);
     }));
     record(changes);selectionOverlay.visible=false;requestRender();
     announce(changes.length+' 面の色を変更しました。元に戻す操作で取り消せます。');
@@ -954,7 +979,7 @@ function start(renderer) {
   function applyChosenColor() {
     if (!busy && !stroke && selected.size && (mode === 'select' || mode === 'bucket')) fillSelection();
   }
-  color.addEventListener('change', applyChosenColor);
+
   function swatch(name, value) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -983,6 +1008,76 @@ function start(renderer) {
     try { localStorage.setItem(recentKey, JSON.stringify(recentColors)); } catch {}
     renderRecentColors();
   }
+  const spectrum=select('#spectrum'),hue=select('#picker-hue'),hexField=select('#picker-hex');
+  let saturation=0,brightness=1;
+  function previewHex(hex,typing=false){
+    const [r,g,b]=hex.slice(1).match(/../g).map(pair=>parseInt(pair,16)/255);
+    brightness=Math.max(r,g,b);
+    const delta=brightness-Math.min(r,g,b);
+    saturation=brightness?delta/brightness:0;
+    if(delta){
+      const h=brightness===r?(g-b)/delta:brightness===g?2+(b-r)/delta:4+(r-g)/delta;
+      hue.value=String(Math.round((h*60+360)%360));
+    }
+    paintSpectrum(hex,typing);
+  }
+  function paintSpectrum(hex,typing=false){
+    const h=+hue.value;
+    if(!hex){
+      const channel=n=>{
+        const k=(n+h/60)%6;
+        const v=brightness*(1-saturation*Math.max(0,Math.min(k,4-k,1)));
+        return Math.round(255*v).toString(16).padStart(2,'0');
+      };
+      hex='#'+[5,3,1].map(channel).join('');
+    }
+    spectrum.style.setProperty('--hue','hsl('+h+' 100% 50%)');
+    spectrum.firstElementChild.style.left=saturation*100+'%';
+    spectrum.firstElementChild.style.top=(1-brightness)*100+'%';
+    select('#picker-sample').style.backgroundColor=hex;
+    select('#picker-error').hidden=true;
+    if(!typing)hexField.value=hex.toUpperCase();
+  }
+  const clampUnit=n=>Math.min(1,Math.max(0,n));
+  function pickAt(event){
+    const rect=spectrum.getBoundingClientRect();
+    saturation=clampUnit((event.clientX-rect.left)/rect.width);
+    brightness=clampUnit(1-(event.clientY-rect.top)/rect.height);
+    paintSpectrum();
+  }
+  spectrum.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    spectrum.setPointerCapture(e.pointerId);
+    pickAt(e);
+  };
+  spectrum.onpointermove=e=>{if(spectrum.hasPointerCapture(e.pointerId))pickAt(e);};
+  spectrum.onkeydown=e=>{
+    if(!e.key.startsWith('Arrow'))return;
+    e.preventDefault();
+    const step=e.shiftKey ? .1 : .01;
+    saturation=clampUnit(saturation+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0));
+    brightness=clampUnit(brightness+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0));
+    paintSpectrum();
+  };
+  hue.oninput=()=>paintSpectrum();
+  hexField.oninput=()=>{
+    const hex=parseHex(hexField.value);
+    if(hex)previewHex(hex,true);
+  };
+  function commitPicker(){
+    const hex=parseHex(hexField.value);
+    if(!hex){select('#picker-error').hidden=false;hexField.focus();positionColorPicker();return;}
+    colorPicker.hidePopover();
+    color.value=hex;
+    showColor();
+    if(mode!=='select'&&mode!=='bucket')setMode('paint');
+    applyChosenColor();
+  }
+  select('#picker-apply').onclick=commitPicker;
+  hexField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitPicker();}};
+  colorPicker.addEventListener('beforetoggle',e=>{
+    if(e.newState==='open')previewHex(color.value);
+  });
   function positionColorPicker() {
     if (!colorPicker.matches(':popover-open')) return;
     const anchor = openPicker.getBoundingClientRect();
@@ -994,13 +1089,10 @@ function start(renderer) {
   colorPicker.addEventListener('toggle', positionColorPicker);
   window.addEventListener('resize', positionColorPicker);
   window.addEventListener('scroll', positionColorPicker, {passive: true});
+  inspector.addEventListener('scroll',positionColorPicker,{passive:true});
   select('#picker-eyedropper').addEventListener('click', () => {
     colorPicker.hidePopover();
     setMode('pick');
-  });
-  color.addEventListener('input', () => {
-    showColor();
-    if (mode !== 'select' && mode !== 'bucket') setMode('paint');
   });
   function activateTool(value) {
     setMode(value);
@@ -1198,8 +1290,8 @@ function start(renderer) {
         }
         if(!layer.visible||layer.locked){protectedFaces++;continue;}
         const before=entry.paint.get(face);
-        const original=!before||before.finish>=400;
-        const after={hex:before?.hex??sampleFace(entry,face),finish:id+(original?400:0)};
+        const original=!before||usesSource(before.finish);
+        const after={hex:before?.hex??sampleFace(entry,face),finish:original?sourceFinish(id):id};
         if(before?.finish===after.finish)continue;
         changes.push({entry,face,before,after,layer});
         stack.write(entry,face,after,layer);modified.add(entry);
@@ -1322,8 +1414,10 @@ function start(renderer) {
       if (mode === 'pick' && point) {
         const coat=point.entry.paint.get(point.face);
         if(coat){
-          const [type,level]=finishInfo(coat.finish);
-          finish.value=String(type);levels[type]=level;showFinish();
+          const [type,...values]=finishInfo(coat.finish);
+          if(type===5)mixTypes.forEach((key,i)=>levels[key]=values[i]);
+          else levels[type]=values[0];
+          finish.value=String(type);showFinish();
         }
         color.value = sampleFace(point.entry, point.face, point.hit);
         showColor();
