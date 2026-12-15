@@ -390,7 +390,7 @@ function resumeReactions(){
   },1500);
 }
 function reactionDisabled(work){return Ie.mode==="shared"?reactionQueue.full(work):Kc(work)>0}
-function Ia(){if(Ie.mode!=="shared")try{let i=localStorage.getItem(Qh);if(i!==null){let e=JSON.parse(i);gi=e&&typeof e=="object"&&!Array.isArray(e)?e:{}}else{let e=JSON.parse(localStorage.getItem(Wv)||"{}");gi={};for(let[t,n]of Object.entries(e||{}))Array.isArray(n)&&(gi[t]={counts:Object.fromEntries(fs.map(s=>[s.id,n.includes(s.id)?1:0])),batch:0,until:0})}}catch{gi={}}}function eu(i){let e=gi[i];return e&&typeof e=="object"&&!Array.isArray(e)?e:{counts:{},batch:0,until:0}}function fr(i,e){let t=Ie.mode==="shared"?Jc[i]?.[e]:eu(i).counts?.[e];return (Number.isSafeInteger(t)&&t>=0?t:0)+(Ie.mode==="shared"?reactionQueue.pending(i,e):0)}function tu(i){return fs.filter(e=>e.enabled).reduce((e,t)=>e+fr(i,t.id),0)}function Kc(i){return reactionInvite?0:Math.max(0,Math.min($h,(eu(i).until||0)-Date.now()))}function pr(){document.querySelectorAll("[data-reaction-work]").forEach(i=>{let e=i.dataset.reactionWork,t=i.dataset.reaction,n=fs.find(r=>r.id===t);if(!n)return;let s=fr(e,t);i.setAttribute("aria-label",n.label+" "+s),i.querySelector(".reaction-count").textContent=String(s),i.tagName==="BUTTON"&&(i.disabled=reactionDisabled(e),i.dataset.reacted=String(s>0))}),document.querySelectorAll("[data-reaction-status]").forEach(i=>{let e=i.dataset.reactionStatus,t=Kc(e);const remaining=reactionQueue.remaining(e);const issue=remaining?"保存中 ・ 残り "+remaining+" 件":reactionIssues.get(e)||"";if(i.textContent!==issue)i.textContent=issue;t>0&&!jh.has(e)&&jh.set(e,setTimeout(()=>{jh.delete(e),Ia(),pr()},t+10))})}function Zc(){pr(),window.dispatchEvent(new Event("reactionschange"))}async function nu(reactions){Ie.mode==="shared"?(fs=Ie.reactions.types,Jc=(await initialData(reactions,"/reactions")).counts):Ia()}async function iu(){if(Ie.mode==="shared"){let[i,e]=await Promise.all([Ge("/session"),Ge("/reactions")]),t=JSON.stringify(fs)!==JSON.stringify(i.reactions.types);syncEventAdmin(i),Ie.reactions=i.reactions,Jc=e.counts,t&&su(i.reactions.types),Zc()}}function su(i){fs=i,window.dispatchEvent(new Event("reactiontypeschange"))}Ia();function jc(i,e,t=!1){let n=document.createElement(t?"span":"div");n.className=t?"work-reactions reaction-summary":"work-reactions",n.setAttribute("role","group"),n.setAttribute("aria-label","\u4F5C\u54C1\u3078\u306E\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3");for(let s of fs.filter(r=>r.enabled)){let r=document.createElement(t?"span":"button");t||(r.type="button"),r.className=t?"reaction-total":"reaction-button",r.dataset.reactionWork=i,r.dataset.reaction=s.id,r.setAttribute("aria-label",s.label+" "+fr(i,s.id)),t||(r.disabled=reactionDisabled(i),r.dataset.reacted=String(fr(i,s.id)>0));let a=document.createElement("span");a.textContent=s.icon,a.setAttribute("aria-hidden","true");let o=document.createElement("span");o.textContent=s.label;let c=document.createElement("span");c.className="reaction-count",c.textContent=String(fr(i,s.id)),t?r.append(a,c):r.append(a,o,c),t||r.addEventListener("click",async()=>{if(Ia(),reactionDisabled(i)){pr();return}if(Ie.mode==="shared"){reactionQueue.tap(i,s.id);return}let l=eu(i),h=l.until?0:l.batch||0,u={...l.counts||{},[s.id]:fr(i,s.id)+1},d={...gi,[i]:{counts:u,batch:h+1,until:h+1===Xv?Date.now()+$h:0}};try{localStorage.setItem(Qh,JSON.stringify(d)),gi=d,Zc()}catch{e("\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002")}}),n.append(r)}if(!t){let s=document.createElement("p");s.className="reaction-status",s.setAttribute("role","status"),s.dataset.reactionStatus=i,n.append(s),queueMicrotask(pr)}return n}window.addEventListener("storage",i=>{(i.key===Qh||i.key===null)&&(Ia(),Zc())});function zp(i){let e=i.querySelector("#background-picker"),t=i.querySelector("#background-hex"),n=["r","g","b"].map(c=>i.querySelector("#background-"+c)),s=i.querySelector("#background-swatch"),r=ru,a=0;function o(c,l){a++,r=ps(c),e.value=r,l!==t&&(t.value=r);let h=[1,3,5].map(u=>parseInt(r.slice(u,u+2),16));n.forEach((u,d)=>{l!==u&&(u.value=h[d]),u.setCustomValidity("")}),t.setCustomValidity(""),i.dispatchEvent(new CustomEvent("backgroundchange",{detail:r})),s.style.backgroundColor=r,s.textContent=r.toUpperCase(),s.style.color=h[0]*.299+h[1]*.587+h[2]*.114>150?"#173f32":"#ffffff"}return e.addEventListener("input",()=>o(e.value)),t.addEventListener("input",()=>{let c=t.value.trim().replace(/^#?/,"#");/^#[0-9a-f]{6}$/i.test(c)?o(c,t):t.setCustomValidity("16\u9032\u6570\u306F6\u6841\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1A#123ABC\uFF09\u3002")}),t.addEventListener("change",()=>{t.validity.valid&&o(r)}),n.forEach(c=>c.addEventListener("input",()=>{n.every(l=>l.value!==""&&l.validity.valid)&&o("#"+n.map(l=>Number(l.value).toString(16).padStart(2,"0")).join(""))})),i.addEventListener("reset",()=>{let c=a;queueMicrotask(()=>{a===c&&o(ru)})}),o(r),()=>r}var C=i=>document.querySelector(i),dn=i=>[...document.querySelectorAll(i)],Ut=C("#entry-form"),_r=C("#submission"),Fn=C("#work-detail"),rl=!1,Na=null,al=crypto.randomUUID(),Un=[],xs=!1,Vu,ku,$n=null,On=0,wt=null,Ua=null,Da=new Map,zu=[],ol=[],em,gr=!1,bt=null,xi=0,Wt=null,Ye=null,nm=zp(Ut),hl=qc(Xc(Ut,{key:()=>Ye?.id||"new",extra:()=>({pendingId:al,kept:Ye?.model.files.map(i=>i.name),view:bt?.getView()||Wt}),restoreExtra:i=>{!Ye&&i?.pendingId&&(al=i.pendingId),Ye&&i?.kept&&(Ye.model={...Ye.model,files:Ye.model.files.filter(e=>i.kept.includes(e.name))},ul()),Wt=i?.view||Wt}}));function Xt(i){C("#toast").textContent=i,C("#toast").hidden=!1,clearTimeout(em),em=setTimeout(()=>C("#toast").hidden=!0,4500)}let localDatabase;
+function Ia(){if(Ie.mode!=="shared")try{let i=localStorage.getItem(Qh);if(i!==null){let e=JSON.parse(i);gi=e&&typeof e=="object"&&!Array.isArray(e)?e:{}}else{let e=JSON.parse(localStorage.getItem(Wv)||"{}");gi={};for(let[t,n]of Object.entries(e||{}))Array.isArray(n)&&(gi[t]={counts:Object.fromEntries(fs.map(s=>[s.id,n.includes(s.id)?1:0])),batch:0,until:0})}}catch{gi={}}}function eu(i){let e=gi[i];return e&&typeof e=="object"&&!Array.isArray(e)?e:{counts:{},batch:0,until:0}}function fr(i,e){let t=Ie.mode==="shared"?Jc[i]?.[e]:eu(i).counts?.[e];return (Number.isSafeInteger(t)&&t>=0?t:0)+(Ie.mode==="shared"?reactionQueue.pending(i,e):0)}function tu(i){return fs.filter(e=>e.enabled).reduce((e,t)=>e+fr(i,t.id),0)}function Kc(i){return reactionInvite?0:Math.max(0,Math.min($h,(eu(i).until||0)-Date.now()))}function pr(){document.querySelectorAll("[data-reaction-work]").forEach(i=>{let e=i.dataset.reactionWork,t=i.dataset.reaction,n=fs.find(r=>r.id===t);if(!n)return;let s=fr(e,t);i.setAttribute("aria-label",n.label+" "+s),i.querySelector(".reaction-count").textContent=String(s),i.tagName==="BUTTON"&&(i.disabled=reactionDisabled(e),i.dataset.reacted=String(s>0))}),document.querySelectorAll("[data-reaction-status]").forEach(i=>{let e=i.dataset.reactionStatus,t=Kc(e);const remaining=reactionQueue.remaining(e);const issue=remaining?"保存中 ・ 残り "+remaining+" 件":reactionIssues.get(e)||"";if(i.textContent!==issue)i.textContent=issue;t>0&&!jh.has(e)&&jh.set(e,setTimeout(()=>{jh.delete(e),Ia(),pr()},t+10))})}function Zc(){pr(),window.dispatchEvent(new Event("reactionschange"))}async function nu(reactions){Ie.mode==="shared"?(fs=Ie.reactions.types,Jc=(await initialData(reactions,"/reactions")).counts):Ia()}async function iu(){if(Ie.mode==="shared"){let[i,e]=await Promise.all([Ge("/session"),Ge("/reactions")]),t=JSON.stringify(fs)!==JSON.stringify(i.reactions.types);syncEventAdmin(i),Ie.reactions=i.reactions,Jc=e.counts,t&&su(i.reactions.types),Zc()}}function su(i){fs=i,window.dispatchEvent(new Event("reactiontypeschange"))}Ia();function jc(i,e,t=!1){let n=document.createElement(t?"span":"div");n.className=t?"work-reactions reaction-summary":"work-reactions",n.setAttribute("role","group"),n.setAttribute("aria-label","\u4F5C\u54C1\u3078\u306E\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3");for(let s of fs.filter(r=>r.enabled)){let r=document.createElement(t?"span":"button");t||(r.type="button"),r.className=t?"reaction-total":"reaction-button",r.dataset.reactionWork=i,r.dataset.reaction=s.id,r.setAttribute("aria-label",s.label+" "+fr(i,s.id)),t||(r.disabled=reactionDisabled(i),r.dataset.reacted=String(fr(i,s.id)>0));let a=document.createElement("span");a.textContent=s.icon,a.setAttribute("aria-hidden","true");let o=document.createElement("span");o.textContent=s.label;let c=document.createElement("span");c.className="reaction-count",c.textContent=String(fr(i,s.id)),t?r.append(a,c):r.append(a,o,c),t||r.addEventListener("click",async()=>{if(Ia(),reactionDisabled(i)){pr();return}if(Ie.mode==="shared"){reactionQueue.tap(i,s.id);return}let l=eu(i),h=l.until?0:l.batch||0,u={...l.counts||{},[s.id]:fr(i,s.id)+1},d={...gi,[i]:{counts:u,batch:h+1,until:h+1===Xv?Date.now()+$h:0}};try{localStorage.setItem(Qh,JSON.stringify(d)),gi=d,Zc()}catch{e("\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002")}}),n.append(r)}if(!t){let s=document.createElement("p");s.className="reaction-status",s.setAttribute("role","status"),s.dataset.reactionStatus=i;const group=document.createDocumentFragment();group.append(n,s);queueMicrotask(pr);return group}return n}window.addEventListener("storage",i=>{(i.key===Qh||i.key===null)&&(Ia(),Zc())});function zp(i){let e=i.querySelector("#background-picker"),t=i.querySelector("#background-hex"),n=["r","g","b"].map(c=>i.querySelector("#background-"+c)),s=i.querySelector("#background-swatch"),r=ru,a=0;function o(c,l){a++,r=ps(c),e.value=r,l!==t&&(t.value=r);let h=[1,3,5].map(u=>parseInt(r.slice(u,u+2),16));n.forEach((u,d)=>{l!==u&&(u.value=h[d]),u.setCustomValidity("")}),t.setCustomValidity(""),i.dispatchEvent(new CustomEvent("backgroundchange",{detail:r})),s.style.backgroundColor=r,s.textContent=r.toUpperCase(),s.style.color=h[0]*.299+h[1]*.587+h[2]*.114>150?"#173f32":"#ffffff"}return e.addEventListener("input",()=>o(e.value)),t.addEventListener("input",()=>{let c=t.value.trim().replace(/^#?/,"#");/^#[0-9a-f]{6}$/i.test(c)?o(c,t):t.setCustomValidity("16\u9032\u6570\u306F6\u6841\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1A#123ABC\uFF09\u3002")}),t.addEventListener("change",()=>{t.validity.valid&&o(r)}),n.forEach(c=>c.addEventListener("input",()=>{n.every(l=>l.value!==""&&l.validity.valid)&&o("#"+n.map(l=>Number(l.value).toString(16).padStart(2,"0")).join(""))})),i.addEventListener("reset",()=>{let c=a;queueMicrotask(()=>{a===c&&o(ru)})}),o(r),()=>r}var C=i=>document.querySelector(i),dn=i=>[...document.querySelectorAll(i)],Ut=C("#entry-form"),_r=C("#submission"),Fn=C("#work-detail"),rl=!1,Na=null,al=crypto.randomUUID(),Un=[],xs=!1,Vu,ku,$n=null,On=0,wt=null,Ua=null,Da=new Map,zu=[],ol=[],em,gr=!1,bt=null,xi=0,Wt=null,Ye=null,nm=zp(Ut),hl=qc(Xc(Ut,{key:()=>Ye?.id||"new",extra:()=>({pendingId:al,kept:Ye?.model.files.map(i=>i.name),view:bt?.getView()||Wt}),restoreExtra:i=>{!Ye&&i?.pendingId&&(al=i.pendingId),Ye&&i?.kept&&(Ye.model={...Ye.model,files:Ye.model.files.filter(e=>i.kept.includes(e.name))},ul()),Wt=i?.view||Wt}}));function Xt(i){C("#toast").textContent=i,C("#toast").hidden=!1,clearTimeout(em),em=setTimeout(()=>C("#toast").hidden=!0,4500)}let localDatabase;
 function openLocalDatabase(){return localDatabase??=new Promise((i,e)=>{try{let t=indexedDB.open("spool-event-prototype-v1",1);t.onupgradeneeded=()=>t.result.createObjectStore("works",{keyPath:"id"}),t.onsuccess=()=>{let n=t.result;n.onversionchange=()=>n.close(),i(n)},t.onerror=()=>e(Error("\u30C6\u30B9\u30C8\u6295\u7A3F\u306E\u4FDD\u5B58\u5148\u3092\u958B\u3051\u307E\u305B\u3093\u3002\u30D6\u30E9\u30A6\u30B6\u30FC\u306E\u4FDD\u5B58\u8A2D\u5B9A\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002")),t.onblocked=()=>e(Error("\u5225\u306E\u30BF\u30D6\u3092\u9589\u3058\u3066\u304B\u3089\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002"))}catch{e(Error("\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u3067\u306F\u6295\u7A3F\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002\u4FDD\u5B58\u8A2D\u5B9A\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"))}});}
 async function Gu(i,e){let t=await openLocalDatabase();return new Promise((n,s)=>{let r=t.transaction("works",i),a=e(r.objectStore("works")),o;a.onsuccess=()=>o=a.result,r.oncomplete=()=>n(o),r.onerror=r.onabort=()=>s(Error("\u6295\u7A3F\u306E\u4FDD\u5B58\u30FB\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002\u7AEF\u672B\u306E\u7A7A\u304D\u5BB9\u91CF\u3084\u30D6\u30E9\u30A6\u30B6\u30FC\u306E\u4FDD\u5B58\u8A2D\u5B9A\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u5165\u529B\u5185\u5BB9\u306F\u4FDD\u6301\u3055\u308C\u3066\u3044\u307E\u3059\u3002"))})}function xr(i){i.splice(0).forEach(e=>URL.revokeObjectURL(e))}function Wu(i,e){let t=URL.createObjectURL(i);return e.push(t),t}function Xu(){
  const now=Date.now(),velocity=w=>tu(w.id)/Math.max(1,(now-new Date(w.createdAt).getTime())/3600000);
@@ -808,15 +808,18 @@ const realFile=C("#real-photo").files[0],modelFile=C("#model-photo").files[0];
 const realPhoto=entryPhoto(realFile,Ye?.realPhoto,Ye?.modelView?.hasRealImage);
 const modelPhoto=entryPhoto(modelFile,Ye?.modelPhoto,Ye?.modelView?.hasModelImage);
 Bu(!0);try{(Ie.mode!=="shared"||Ye&&!Ye.shared&&!Ye.isDemo)&&await openLocalDatabase(),C("#save-progress").textContent="\u5199\u771F\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026";let[s,r]=await Promise.all([realFile?preparePhoto(realFile,"実物写真"):realPhoto,modelFile?preparePhoto(modelFile,"モデル画像"):modelPhoto]);C("#save-progress").textContent="3D\u30E2\u30C7\u30EB\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u2026";let a=await fm(C("#preview-model-select").value),o=C("#preview-model-select").value;a.files.some(h=>h.name===o&&/\.(gltf|glb)$/i.test(h.name))&&(a.root=o);const viewer=await loadViewer();
-const refreshImage=!r || (Ye && !C("#model-photo").files.length &&
-  (C("#model-files").files.length || a.files.length!==originalModelFileCount || a.root!==Ye.model.root));
+const surfaceFinish=C("#entry-finish").value;
+const finishChanged=surfaceFinish!==(Ye?.modelView?.surfaceFinish||"original");
+const automatic=!!modelFile&&modelFile===autoShot;
+const refreshImage=!r || (automatic&&autoFinish!==surfaceFinish) || (Ye && !C("#model-photo").files.length &&
+  ((finishChanged&&Ye.modelView?.generatedImage) || C("#model-files").files.length || a.files.length!==originalModelFileCount || a.root!==Ye.model.root));
 for(const root of ll(a)){
   if(!(refreshImage && root===a.root) && bt && renderedEntry?.viewer===bt &&
      renderedEntry.files===a.files && renderedEntry.root===root)continue;
   const parsed=await viewer.parseModel({...a,root});
   if(refreshImage && root===a.root){
     try {
-      r=await renderModelImage(viewer,parsed,nm(),bt?.getView()||Wt);
+      r=await renderModelImage(viewer,parsed,nm(),bt?.getView()||Wt,surfaceFinish);
     } catch(error) {
       if(!s)throw Error("モデル画像を作成できません。画像を選ぶか、サムネイルに実物写真を指定してください。",{cause:error});
       r=null;
@@ -826,6 +829,7 @@ for(const root of ll(a)){
 let c={...Ye,id:Ye?.id||al,title:e,comment:t,author:n,realPhoto:s,modelPhoto:r,model:a,backgroundColor:nm(),modelView:{
   ...(bt?.getView()||Wt||{position:[0,0,0],target:[0,0,0]}),
   thumbnailSource:s&&r?C("#entry-thumbnail").value:s?"real":"model",hasModelImage:!!r,hasRealImage:!!s,
+  surfaceFinish,generatedImage:!!r&&(automatic||refreshImage||(!modelFile&&!!Ye?.modelView?.generatedImage)),
   shadowStrength:C("#entry-shadow").value
 },createdAt:Ye?.createdAt||Date.now()};C("#save-progress").textContent=Ie.mode==="shared"?"\u5171\u6709\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3057\u3066\u3044\u307E\u3059\u2026":"\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u306B\u4FDD\u5B58\u3057\u3066\u3044\u307E\u3059\u2026",Ie.mode==="shared"&&(!Ye||Ye.shared||Ye.isDemo)?(await saveGalleryWork(c,!!Ye)):(await Gu("readwrite",h=>Ye?h.put(c):h.add(c)),Un=Un.filter(h=>h.id!==c.id),Un.unshift(c),Bn()),await hl.clear(),al=crypto.randomUUID(),Ut.reset(),Ye=null,Ku(),Wt=null,C("#preview-model-select").replaceChildren(),C("#preview-model-select-label").hidden=!0,invalidateEntryPreview(),bt?.dispose(),bt=null,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0,Object.keys(Fa).forEach(h=>gs(document.getElementById(h))),Bu(!1),qu()||(C("#works").scrollIntoView({block:"start"}),C("#works").focus({preventScroll:!0})),Xt(Ie.mode==="shared"?"\u4F5C\u54C1\u3092\u30B5\u30FC\u30D0\u30FC\u306B\u4FDD\u5B58\u3057\u307E\u3057\u305F\u3002":"\u30C6\u30B9\u30C8\u6295\u7A3F\u3092\u4FDD\u5B58\u3057\u307E\u3057\u305F\u3002")}catch(s){ut(Ut,"error"),C("#submission-error").textContent=entrySaveError(s),C("#submission-error").hidden=!1,C("#submission-error").scrollIntoView({block:"nearest"})}finally{Bu(!1)}});const detailPhotos = new Map();
 function updateDetailPhotoState(image) {
@@ -973,14 +977,14 @@ function im(i){dn("[data-media]").forEach(e=>e.setAttribute("aria-pressed",Strin
   C("#detail-model-name").textContent = Ie.canManage ? root : "";
   return {model, source: await readModelBytes(model, {parsedGltf:true,signal,onProgress})};
 }
-async function renderModelImage(viewer,parsed,background,view){
+async function renderModelImage(viewer,parsed,background,view,surfaceFinish=view?.surfaceFinish){
   const host=document.createElement("div");
   host.className="model-thumbnail-render";
   host.setAttribute("aria-hidden","true");
   document.body.append(host);
   let thumbnail;
   try{
-    thumbnail=viewer.renderModel(host,parsed,background,view);
+    thumbnail=viewer.renderModel(host,parsed,background,view,{surfaceFinish});
     return await thumbnail.snapshot({framed:true});
   }finally{
     if(thumbnail)thumbnail.dispose();else parsed.dispose();
@@ -1217,7 +1221,7 @@ async function loadDetailViewer() {
     const renderer=warmDetailRenderer?.request===request?warmDetailRenderer.renderer:undefined;
     const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view, {
       renderer,
-      contactShadow:true,shadowStrength:work.modelView?.shadowStrength,gestureHint:true,
+      surfaceFinish:work.modelView?.surfaceFinish,contactShadow:true,shadowStrength:work.modelView?.shadowStrength,gestureHint:true,
       onFirstFrame(){
         if(request!==On)return;
         poster.hidden=true;
@@ -1335,20 +1339,24 @@ for(const [id,direction] of [["#previous-work",-1],["#next-work",1]]){
     if(warmingModel?.target===button)cancelModelWarmup();
   });
 }
-function setCapturedPhoto(blob){
+let autoShot=null,autoFinish;
+function setCapturedPhoto(blob,automatic=false){
   const input=C("#model-photo"),transfer=new DataTransfer();
   transfer.items.add(new File([blob],"model-view.png",{type:"image/png"}));
   input.files=transfer.files;
   capturedModelPhoto=input.files[0];
+  autoShot=automatic?capturedModelPhoto:null;
   input.dispatchEvent(new Event("change",{bubbles:true}));
 }
 async function showModelPhotoPreview(viewer,revision){
   const input=C("#model-photo");
   if(!C("#model-files").files.length || input.files.length)return;
   try{
+    const finish=entryFinish.value;
     const blob=await viewer.snapshot({photo:true});
     if(revision!==xi || input.files.length || !_r.open)return;
-    setCapturedPhoto(blob);
+    autoFinish=finish;
+    setCapturedPhoto(blob,true);
     C("#model-feedback").textContent="モデル画像を自動撮影しました。";
   }catch{
     if(revision===xi)C("#model-feedback").textContent="自動撮影できませんでした。モデル画像を選ぶか、撮影をお試しください。";
@@ -1396,7 +1404,7 @@ async function Yu(){
     C("#submission-viewer").hidden=false;
     C("#preview-tools").hidden=false;
     bt=viewer.renderModel(C("#submission-viewer"),parsed,nm(),Wt,{
-      contactShadow:true,shadowStrength:C("#entry-shadow").value,gestureHint:true
+      surfaceFinish:C("#entry-finish").value,contactShadow:true,shadowStrength:C("#entry-shadow").value,gestureHint:true
     });
     renderedEntry={files:model.files,root,viewer:bt};
     status.textContent="モデル画像を準備中…";
@@ -1529,6 +1537,8 @@ async function lm(work){
     for(const id of Object.keys(Fa))gs(document.getElementById(id));
     Wt=work.modelView||null;
     C("#entry-thumbnail").value=thumbnailSource(work);
+    entryFinish.value=work.modelView?.surfaceFinish||"original";
+    if(!entryFinish.value)entryFinish.value="original";
     const shadowInput=C("#entry-shadow");
     shadowInput.value=work.modelView?.shadowStrength ?? "soft";
     if(!shadowInput.value)shadowInput.value="soft";
@@ -1678,6 +1688,10 @@ async function fm(preferred){
     !preferred && entry.replacementIndex>=0?model.files[entry.replacementIndex].name:model.root;
   return {...model,root};
 }function ul(){if(C("#existing-assets").hidden=!Ye,!Ye)return;let i=new Map([...C("#model-files").files].map(t=>[t.webkitRelativePath||t.name,t])),e=new Map(Ye.model.files.map(t=>[t.name,{blob:t.blob,added:!1}]));for(let[t,n]of i)e.set(t,{blob:n,added:!0});C("#existing-model-files").replaceChildren(...[...e].map(([t,n])=>{let s=document.createElement("li"),r=document.createElement("span");r.textContent=t+" \xB7 "+(n.blob.size/1024/1024).toFixed(2)+"MB"+(n.added?"\uFF08\u8FFD\u52A0\u30FB\u5DEE\u3057\u66FF\u3048\uFF09":"");let a=document.createElement("button");return a.type="button",a.className="text-button",a.textContent="\u524A\u9664",a.setAttribute("aria-label",t+"\u3092\u524A\u9664"),a.addEventListener("click",()=>{Ye.model={...Ye.model,files:Ye.model.files.filter(c=>c.name!==t)};let o=new DataTransfer;for(let c of C("#model-files").files)(c.webkitRelativePath||c.name)!==t&&o.items.add(c);C("#model-files").files=o.files,gs(C("#model-files")),Ut.dispatchEvent(new Event("draftchange"))}),s.append(r,a),s}))}C("#upload-cancel").addEventListener("click",()=>{sd(),C("#upload-cancel").disabled=!0,C("#upload-cancel").textContent="\u4E2D\u65AD\u4E2D\u2026"});window.addEventListener("uploadcommitting",()=>{C("#upload-cancel").disabled=!0,C("#save-progress").textContent="\u4FDD\u5B58\u3092\u78BA\u5B9A\u3057\u3066\u3044\u307E\u3059\u2026"});window.addEventListener("uploadretry",i=>{C("#save-progress").textContent="\u901A\u4FE1\u3092\u518D\u8A66\u884C\u3057\u3066\u3044\u307E\u3059\u2026 "+i.detail+"/2"});C("#admin-search").addEventListener("input",_i);C("#admin-sort").addEventListener("change",_i);C("#admin-work-kind").addEventListener("change",_i);Ip(sl);window.addEventListener("uploadstart",()=>{C("#upload-cancel").hidden=!1});Ut.addEventListener("draftrestored",()=>{C("#background-hex").dispatchEvent(new Event("input",{bubbles:!0})),Ye&&ul()});const entrySettings = C("#entry-settings");
+const entryFinish=C("#entry-finish");
+const updateFinish=()=>bt?.setFinish(entryFinish.value);
+entryFinish.addEventListener("change",updateFinish);
+Ut.addEventListener("draftrestored",updateFinish);
 const entryShadow=C("#entry-shadow");
 const updateEntryShadow=()=>bt?.setShadow?.(entryShadow.value);
 entryShadow.addEventListener("change",updateEntryShadow);

@@ -45,7 +45,7 @@ body.prototype{margin:0;display:block;background:#f4f3ef;color:#203b34;font-size
 .prototype #work-detail #detail-photo-caption{margin:0;padding:8px 0}
 .background-settings{margin:26px 0;padding:18px;border:1px solid #c8d4c1;border-radius:10px;background:#f7f9f2}
 .background-settings h3{font-size:17px;margin:20px 0 0}.prototype .background-settings .field-label{margin-top:8px}
-.prototype #entry-thumbnail{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid #9aaf92;border-radius:8px;background-color:#fff;color:#203b34;font:inherit}
+.prototype #entry-finish,.prototype #entry-thumbnail{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid #9aaf92;border-radius:8px;background-color:#fff;color:#203b34;font:inherit}
 .background-controls{display:grid;grid-template-columns:minmax(6em,1fr) minmax(0,1.3fr) minmax(0,2fr);align-items:end;gap:16px;margin:14px 0}
 .background-controls label{display:block;min-width:0;font-size:15px;font-weight:600}
 .background-rgb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -1119,8 +1119,14 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 #entry-field-issues ul { margin: .3em 0 0; padding-inline-start: 1.25em; }
 #entry-field-issues button { color: inherit; font: inherit; background: transparent; border: 0; padding: .35em 0; text-align: start; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
 
-.prototype #detail-reactions .reaction-status:not(:empty) { display: block; grid-column: 1 / -1; }
-
+/* Keep progress in its own row, including while the request is pending. */
+.prototype #work-detail #detail-reactions .reaction-status {
+  display:block; flex:0 0 100%; grid-column:1/-1; min-width:0; min-height:22px;
+  font-size:14px; line-height:22px; text-align:center; overflow-wrap:anywhere;
+}
+.prototype #work-detail #detail-reactions .reaction-count {
+  min-width:3ch; font-variant-numeric:tabular-nums;
+}
 #work-open-wait:not([hidden]) {
   display:flex;
   align-items:center;

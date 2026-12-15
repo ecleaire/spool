@@ -13,6 +13,7 @@ import {
   LoadingManager,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
@@ -267,7 +268,7 @@ function createModelRenderer() {
   }
 }
 
-function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame,renderer}={}) {
+function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame,renderer}={}) {
   let s;
   try { s = renderer ?? createModelRenderer(); }
   catch (error) { e.dispose(); throw error; }
@@ -293,6 +294,40 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
       }
     }
   });
+  // Share textures, but keep authored material instances intact for a lossless reset.
+  const surfaces=[];
+  e.scene.traverse(mesh=>{if(mesh.isMesh&&mesh.material)surfaces.push([mesh,mesh.material])});
+  const overrides=new Map();
+  function setFinish(mode){
+    for(const material of overrides.values())material.dispose();
+    overrides.clear();
+    function finish(src){
+      if(!src||!["metal","gloss","clear"].includes(mode))return src;
+      if(overrides.has(src))return overrides.get(src);
+      const m=new MeshStandardMaterial();
+      for(const key of ["map","alphaMap","normalMap","aoMap","bumpMap","side","vertexColors","flatShading","alphaTest","transparent","opacity","depthWrite","emissiveMap","emissiveIntensity","displacementMap","displacementScale","displacementBias"]){
+        if(src[key]!==undefined)m[key]=src[key];
+      }
+      if(src.color)m.color.copy(src.color);
+      if(src.normalScale)m.normalScale.copy(src.normalScale);
+      if(src.emissive)m.emissive.copy(src.emissive);
+      m.envMap=src.envMap??(reflections??=createReflectionMap());
+      m.envMapIntensity=mode==="metal" ? 1 : .18;
+      m.metalness=mode==="metal" ? .88:0;
+      m.roughness=mode==="metal" ? .25:mode==="gloss" ? .13:.09;
+      if(mode==="clear"){
+        // Tint bright clear plastics so pale geometry stays visible against light backdrops.
+        m.color.multiplyScalar(.56);
+        m.transparent=true;
+        m.opacity=Math.min(.60,m.opacity);
+        m.depthWrite=false;
+      }
+      overrides.set(src,m);
+      return m;
+    }
+    for(const [mesh,original] of surfaces)mesh.material=Array.isArray(original)?original.map(finish):finish(original);
+    needsRender=true;
+  }
   a.add(e.scene);
   let o = e.box.getCenter(new Vector3()), c = e.box.getSize(new Vector3()), l = 2 / Math.max(c.x, c.y, c.z, 1e-4);
   a.scale.setScalar(l), a.position.copy(o.multiplyScalar(-l)), r.add(a);
@@ -376,6 +411,7 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
     interactionUntil=0;
     s.setAnimationLoop(null);
   }
+  setFinish(surfaceFinish);
   setShadow(shadowStrength);
   f.addEventListener("change", () => { needsRender = true; });
   const g = () => fitModel();
@@ -464,7 +500,7 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
   m.observe(i);
   x();
   s.setAnimationLoop(drawFrame);
-  return { reset: g, setShadow,
+  return { reset: g, setShadow, setFinish,
     pause: pauseRenderer,
     detach() {
       pauseRenderer();
@@ -516,6 +552,8 @@ function renderModel(i, e, t, n, {contactShadow=false,shadowStrength="soft",gest
       shadow.material.map.dispose();
       shadow.material.dispose();
     }
+    setFinish("original");
+    reflections?.dispose();
     idle?.dispose(), m.disconnect(), s.setAnimationLoop(null), f.dispose(), e.dispose(), s.dispose(), s.forceContextLoss(), s.domElement.remove();
   } };
 }

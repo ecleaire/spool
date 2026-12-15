@@ -512,6 +512,9 @@ try{
   await settingsToggle.click();
   assert.equal(await thumbnailSource.inputValue(),'real');
   assert.equal(await shadowInput.inputValue(),'soft');
+  const finish=page.locator('#entry-finish');
+  assert.equal(await finish.inputValue(),'original');
+  for(const value of ['metal','gloss','original','clear'])await finish.selectOption(value);
   await shadowInput.selectOption('strong');
   await backgroundHex.fill('#ecf1e7');
   await settingsToggle.click();
@@ -580,6 +583,9 @@ try{
   assert.ok(bounds.left>0 && bounds.right<bounds.width-1 && bounds.top>0 && bounds.bottom<bounds.height-1,JSON.stringify(bounds));
   await page.locator('[data-clear="model-files"]').click();
   await preview.waitFor({state:'hidden'});
+  await settingsToggle.click();
+  await finish.selectOption('original');
+  await settingsToggle.click();
   const glossy = await colorGlb(page);
   const broken = Buffer.from(glossy.buffer);
   const pngSignature = broken.indexOf(Buffer.from([137,80,78,71,13,10,26,10]));
@@ -599,6 +605,14 @@ try{
   },firstPreviewUrl);
   const thumbnailColors = await visibleSwatches(captured);
   assert.ok(thumbnailColors.every(count => count > 100),'Preview RGB pixel counts: '+thumbnailColors);
+  const finishes=new Set();
+  for(const value of ['original','metal','gloss','clear']){
+    await finish.selectOption(value,{force:true});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    finishes.add((await preview.screenshot()).toString('base64'));
+  }
+  assert.equal(finishes.size,4,'Four live finishes must render differently');
+  await finish.selectOption('original',{force:true});
   const pastels=await pastelGlb(page);
   const glossyUrl=await captured.getAttribute('src');
   await modelInput.setInputFiles(pastels.file);
@@ -656,6 +670,7 @@ try{
   assert.equal(await page.evaluate(()=>window.postPhotoDecodes),photoDecodes,'Saving reuses the prepared photo');
   assert.equal((await response.json()).work.model.root,'star.glb');
   assert.equal((await response.json()).work.modelView.thumbnailSource,'real');
+  assert.equal((await response.json()).work.modelView.surfaceFinish,'original');
   assert.equal((await response.json()).work.modelView.shadowStrength,'strong');
   assert.equal((await response.json()).work.backgroundColor.toLowerCase(),'#ecf1e7');
   assert.equal(prompts.length,5);
@@ -1335,6 +1350,8 @@ try{
   assert.equal(await page.locator('#entry-model-name').innerText(),'star.glb');
   assert.equal((await backgroundHex.inputValue()).toLowerCase(),'#ecf1e7');
   assert.equal(await shadowInput.inputValue(),'strong');
+  assert.equal(await finish.inputValue(),'original');
+  await finish.selectOption('gloss');
   await shadowInput.selectOption('off');
   await thumbnailSource.selectOption('model');
   await backgroundHex.fill('#365143');
@@ -1375,6 +1392,7 @@ try{
   assert.equal(edited.status(),200);
   assert.equal((await edited.json()).work.model.root,'updated.glb');
   assert.equal((await edited.json()).work.modelView.thumbnailSource,'model');
+  assert.equal((await edited.json()).work.modelView.surfaceFinish,'gloss');
   assert.equal((await edited.json()).work.modelView.shadowStrength,'off');
   assert.equal((await edited.json()).work.backgroundColor.toLowerCase(),'#365143');
   await page.locator('#submission').waitFor({state:'hidden'});
@@ -1835,9 +1853,15 @@ try{
     const firstSaved=new Promise(resolve=>saved=resolve);
     holdReactionReply={saved,reply:new Promise(resolve=>release=resolve)};
     try{
+      const geometry=()=>visitor.locator('#detail-reactions button').evaluateAll(buttons=>buttons.map(b=>{
+        const {x,y,width,height}=b.getBoundingClientRect();
+        return [x,y,width,height];
+      }));
+      const idleGeometry=await geometry();
       await like.evaluate(button=>{for(let i=0;i<12;i++)button.click()});
       await firstSaved;
       await visitor.locator('#detail-reactions .reaction-status').filter({hasText:'残り 12 件'}).waitFor();
+      assert.deepEqual(await geometry(),idleGeometry,'Saving must not shift or resize reaction buttons');
       visitor.once('dialog',dialog=>dialog.accept());
       await visitor.reload({waitUntil:'commit'});
     }finally{release();holdReactionReply=null}
