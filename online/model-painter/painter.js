@@ -1,3 +1,5 @@
+import {reshape,sculpt} from './sculpt.js';
+import {collaboration} from './collab.js';
 import {setupUV,putUV} from './uv.js';
 import {palettes,nearest} from './palette.js';
 import {workspace} from './workspace.js';
@@ -314,18 +316,34 @@ function start(renderer) {
     }));
   }
   const wireCopies=new Map();
+  const previewCoats={
+    silk:new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.24,clearcoat:.45,sheen:1,sheenColor:0xffffff,side:THREE.DoubleSide}),
+    metal:new THREE.MeshStandardMaterial({vertexColors:true,roughness:.33,metalness:.55,side:THREE.DoubleSide}),
+    glass:new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.48,roughness:.19,depthWrite:false,side:THREE.DoubleSide}),
+    xray:new THREE.MeshBasicMaterial({color:0x63d3eb,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide}),
+    normals:new THREE.MeshNormalMaterial({side:THREE.DoubleSide}),
+    depth:new THREE.MeshDepthMaterial({side:THREE.DoubleSide})
+  };
+  select('#surface').onchange=requestRender;
+  select('#azimuth').oninput=event=>{
+    const phi=event.target.value*Math.PI/180;
+    key.position.set(5*Math.sin(phi),5,5*Math.cos(phi));requestRender();
+  };
+  select('#lighting').oninput=event=>{key.color.set(event.target.value);requestRender();};
   const flatPaint=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
   function renderView() {
     const restore=[];
     const highlighted=selectionOverlay.visible;
     if(select('#flat').checked) selectionOverlay.visible=false;
     try {
-      if(entries && (select('#flat').checked || select('#wire').checked)) {
+      const surface=select('#surface').value;
+      if(entries && (surface!=='normal'||select('#flat').checked || select('#wire').checked)) {
         for(const entry of entries.values()) {
           const original=entry.mesh.material;
           restore.push([entry.mesh,original]);
           entry.mesh.material=original.map((material,i)=>{
-            const preview=select('#flat').checked && i>=entry.materials.length?flatPaint:material;
+            const painted=i>=entry.materials.length;
+            const preview=select('#flat').checked&&painted?flatPaint:painted||['normals','depth','xray'].includes(surface)?previewCoats[surface]??material:material;
             if(!select('#wire').checked) return preview;
             if(!wireCopies.has(preview)){
               const copy=preview.clone(); copy.wireframe=true; wireCopies.set(preview,copy);
@@ -503,14 +521,39 @@ function start(renderer) {
     } catch {announce('パレットJSONを確認してください。',true);}
   };
   const parts=select('#parts');
+  function editShape(entry,positions){
+    reshape(entry,positions);
+    selectionDirty=true;facePicker.invalidate();requestRender();
+  }
+  select('#strength').oninput=e=>select('#strength-out').textContent=e.target.value;
+  for(const button of all('[data-sculpt]'))button.onclick=()=>{
+    if(!stack||busy||stroke||drag)return;
+    const entry=stack.parts[parts.selectedIndex];
+    if(!entry)return announce('パーツを選択してください。');
+    try{
+      const before=entry.shape;
+      const after=button.dataset.sculpt==='reset'?undefined:sculpt(entry,selected.get(entry),button.dataset.sculpt,Number(select('#strength').value));
+      if(before===after)return;
+      editShape(entry,after);
+      record({label:'形状変更',shape:true,entry,before,after,length:1,weight:entry.count*6});
+      announce('パーツの形状を変更しました。');
+    }catch(e){announce(e.message,true);}
+  };
   const redrawUV=setupUV(select,()=>({entry:stack?.parts[parts.selectedIndex],selected,busy:busy||!!stroke}),change=>{
     putUV(change.entry,change.after);record(change);requestRender();announce('UVを更新しました。');
   },announce);
+  const live=collaboration(select,()=>({stack,busy:busy||!!stroke||!!drag,clean:true}),(layer,changes)=>{
+    for(const {entry,face,value} of changes){
+      stack.write(entry,face,value,layer);modified.add(entry);
+    }
+    redo.length=0;changed();selectionOverlay.visible=false;requestRender();updateButtons();
+    announce(changes.length+' 面の共同編集を反映しました。');
+  },announce);
   workspace(select,()=>stack&&!busy&&!stroke?project(sources,stack):null,async file=>{
     const old=root;await load([file]);return root!==old;
-  },announce);
+  },announce,live,()=>revision);
   refreshStock.invalidate=plan(select,refreshStock.data,()=>root?basename():'',announce);
-  palettes(select,swatch,refreshStock.colors,announce,(colors,rule)=>{
+  palettes(select,swatch,refreshStock.colors,announce,(colors,rule,indices)=>{
     if(!stack||busy||stroke)return announce('モデルを読み込んでください。');
     if(denyPaint())return lockedMessage();
     const changes=[],values=colors.map(hex=>({hex,finish:+finish.value})),refs=colors.map(lab);
@@ -521,7 +564,7 @@ function start(renderer) {
       if(selected.size&&!only)return;
       for(let i=0;i<e.count;i++){
         if(only&&!only.has(i))continue;
-        let index=k%colors.length;
+        let index=indices?.[k]??k%colors.length;
         if(rule==='height')index=Math.min(values.length-1,Math.floor(height(e,i)*values.length));
         if(rule==='original'){
           const m=e.materials[e.base[i]];
@@ -543,6 +586,18 @@ function start(renderer) {
       }
     });
     record(changes);selectionOverlay.visible=false;requestRender();announce(changes.length.toLocaleString()+' 面を自動配色しました。');
+  },()=>{
+    if(!stack||busy||stroke)return;
+    const token=revision,layer=stack.current;
+    const span=new THREE.Vector3(),center=span.clone();
+    const snapshot=[...selected].map(([e,faces])=>[e,Array.from(faces)]);
+    return {
+      parts:stack.parts.map(({mesh,count})=>{
+        const box=new THREE.Box3().setFromObject(mesh);
+        return {name:mesh.name.slice(0,64),count,size:box.getSize(span).toArray().map(x=>+x.toFixed(3)),position:box.getCenter(center).toArray().map(x=>+x.toFixed(3))};
+      }),
+      current:()=>revision===token&&stack.current===layer&&snapshot.length===selected.size&&snapshot.every(([e,faces])=>selected.get(e)?.size===faces.length&&faces.every(i=>selected.get(e).has(i)))
+    };
   });
 
   for(const action of ['choose-part','zoom-part']) select('#'+action).onclick=()=>{
@@ -556,7 +611,24 @@ function start(renderer) {
     try {
       flushFaces();scene.updateMatrixWorld(true);
       const blob=exchange(stack,type,['3mf','bambu'].includes(type)?Number(select('#unit').value):1,wrapper,colors=>{
-        select('#slots').textContent=colors.map((hex,i)=>(i+1)+' '+hex.toUpperCase()).join(' ／ ');
+        const order=select('#slot-order');
+        const prior=new Map([...order.querySelectorAll('select')].map(item=>[item.dataset.hex,Number(item.value)]));
+        const occupied=new Set(colors.map(hex=>prior.get(hex)).filter(Boolean));
+        const numbers=colors.map(hex=>{
+          if(prior.has(hex))return prior.get(hex);
+          let n=1;while(occupied.has(n))n++;occupied.add(n);return n;
+        });
+        order.replaceChildren();
+        colors.forEach((hex,i)=>{
+          const label=document.createElement('label'),input=document.createElement('select');
+          input.dataset.hex=hex;
+          for(let n=1;n<=16;n++)input.add(new Option(String(n),String(n)));
+          input.value=String(numbers[i]);
+          label.textContent=hex.toUpperCase()+'　';label.append(input);order.append(label);
+        });
+        if(new Set(numbers).size!==numbers.length)select('#slots').textContent='番号が重複しています。';
+        else select('#slots').textContent=colors.map((hex,i)=>numbers[i]+' '+hex.toUpperCase()).join(' ／ ');
+        return numbers;
       });
       downloadBlob(blob,basename()+'-painted.'+(type==='obj'?'zip':type==='bambu'?'bambu.3mf':type));
       announce('書き出しました。読み込み先で色と寸法を確認してください。');
@@ -878,6 +950,7 @@ function start(renderer) {
       const painted = prepareFaces(candidate,detail,fix);
       const nextStack=new PaintStack(painted.entries,saved);
       nextStack.detail=detail;nextStack.fix=fix;
+      saved?.shape?.forEach((v,i)=>{if(v)reshape(nextStack.parts[i],v);});
       saved?.uv?.forEach((values,i)=>{if(values)putUV(nextStack.parts[i],values);});
       if(saved) for(const entry of painted.entries.values()) groupFaces(entry);
       const bounds = new THREE.Box3().setFromObject(candidate);
@@ -885,10 +958,11 @@ function start(renderer) {
       const length = Math.max(size.x, size.y, size.z);
       if (!Number.isFinite(length) || length <= 0) throw Error('モデルの寸法を読み取れませんでした。');
       const center = bounds.getCenter(new THREE.Vector3());
-      clearTimeout(timer); revision++; dirty=false; sources=model.sources;
+      live.end();clearTimeout(timer); revision++; dirty=false; sources=model.sources;
       storedSelection=savedPaint=savedView=null;
       for(const id of ['work-title','work-notes','work-tags']) select('#'+id).value='';
       select('#diagnosis').textContent=select('#slots').textContent='';
+      select('#slot-order').replaceChildren();
       select('#repair').value='0';
       if(fix){
         const {duplicates,degenerate,flipped,holes}=painted.fixes;
@@ -993,6 +1067,7 @@ function start(renderer) {
   }
   function record(changes) {
     if (!changes.length) return;
+    live.send(changes);
     undo.push(changes);
     let weight=changes.weight||changes.length;
     for(let i=undo.length-2;i>=0;i--){
@@ -1188,13 +1263,15 @@ function start(renderer) {
   function history(from, to, redoing) {
     if (busy || stroke || !from.length) return;
     const changes = from.pop();
-    if(changes.uv){putUV(changes.entry,redoing?changes.after:changes.before);}
+    if(changes.shape)editShape(changes.entry,redoing?changes.after:changes.before);
+    else if(changes.uv){putUV(changes.entry,redoing?changes.after:changes.before);}
     else if(changes.label){
       stack.restore(redoing?changes.after:changes.before);refreshStack();
     } else for (const {entry,face,before,after,layer} of changes) {
       stack.write(entry,face,redoing?after:before,layer);
       modified.add(entry);
     }
+    live.send(changes);
     to.push(changes);
     changed();
     announce((changes.label||changes.length.toLocaleString()+' 面の変更')+'を'+(redoing?'やり直しました。':'取り消しました。'));

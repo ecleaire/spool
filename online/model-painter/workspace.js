@@ -1,7 +1,12 @@
 // A dedicated directory can be shared using the user's existing sync client.
 // Each revision is immutable, so two editors can publish branches independently.
-export function workspace(select,save,load,notify){
+export function workspace(select,save,load,notify,live,version){
   let dir,base='',stamp='';
+  let origin=null;
+  select('#live-start').onclick=()=>{
+    if(!origin || version()!==origin.version || origin.name!==base)return notify('新規版を保存するか、共有版を開いてください。',true);
+    live.start(dir,base);
+  };
   const menu=select('#revisions'),status=select('#sync-status');
   const valid=/^spool-[0-9]{13}-[0-9a-f-]{36}\.spoolpaint$/;
   async function scan(){
@@ -41,7 +46,8 @@ export function workspace(select,save,load,notify){
   }
   select('#connect').onclick=()=>run(async()=>{
     if(!window.showDirectoryPicker)return notify('このブラウザーではフォルダー連携を使用できません。作業ファイルで受け渡してください。',true);
-    dir=await window.showDirectoryPicker({mode:'readwrite'});
+    const chosen=await window.showDirectoryPicker({mode:'readwrite'});
+    live.end();origin=null;dir=chosen;
     base=stamp='';menu.replaceChildren();
     select('#collab-actions').disabled=false;
     await scan();
@@ -50,15 +56,15 @@ export function workspace(select,save,load,notify){
     const name=menu.value;
     if(!valid.test(name))return;
     const file=await (await dir.getFileHandle(name)).getFile();
-    if(await load(file)){base=name;await scan();}
+    if(await load(file)){base=name;origin={name,version:version()};await scan();}
   });
   select('#sync-save').onclick=()=>run(async()=>{
     const blob=save();
     if(!blob)return notify('先にモデルを開いてください。');
     const name='spool-'+Date.now()+'-'+crypto.randomUUID()+'.spoolpaint';
     const note=select('#sync-comment').value.trim();
-    const parent=base;
-    await write(name,blob);base=name;
+    const parent=base, saved=version();live.end();
+    await write(name,blob);base=name;origin={name,version:saved};
     await write(name+'.txt',new Blob([note+(parent?'\n元の版 '+parent.slice(20,26):'')]));
     select('#sync-comment').value='';
     await scan();menu.value=name;await readNote();
@@ -66,7 +72,7 @@ export function workspace(select,save,load,notify){
   });
   select('#sync-refresh').onclick=()=>run(scan);
   select('#disconnect').onclick=()=>{
-    dir=null;menu.replaceChildren();select('#collab-actions').disabled=true;
+    live.end();origin=null;dir=null;menu.replaceChildren();select('#collab-actions').disabled=true;
     status.textContent=select('#revision-note').textContent='';
   };
   setInterval(()=>{if(dir&&!document.hidden&&select('#collab').open)run(scan);},30000);

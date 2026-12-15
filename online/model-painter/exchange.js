@@ -77,13 +77,15 @@ export function exchange(stack,format,scale,wrapper,onSlots) {
   }
   const bambu=format==='bambu';
   if(bambu && colors.length>16) throw Error('Bambu向けは16色までです。色数を減らしてください。');
-  if(bambu) onSlots?.(colors);
+  const order=bambu?onSlots?.(colors):null;
+  const numbers=Array.isArray(order)?order:colors.map((_,i)=>i+1);
+  if(numbers.length!==colors.length||new Set(numbers).size!==numbers.length||numbers.some(n=>!Number.isInteger(n)||n<1||n>16))throw Error('色ごとに異なる番号を指定してください。');
   function slot(index) {
     return index<2?String((index+1)*4):(index-2).toString(16).toUpperCase()+'C';
   }
   const xml='<?xml version="1.0" encoding="UTF-8"?>';
   const model=[xml,'<model unit="millimeter" xml:lang="ja-JP" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><basematerials id="1">'];
-  if(bambu) model[1]=model[1].replace('<model unit','<model xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" unit').replace('<resources>', '<metadata name="Application">SPOOL-01.03.00.00</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>');
+  if(bambu) model[1]=model[1].replace('<model unit','<model xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" unit').replace('<resources>', '<metadata name="Application">SPOOL-01.07.00.00</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources>');
   for(const hex of colors) model.push('<base name="Paint_'+hex.slice(1)+'" displaycolor="'+hex.toUpperCase()+'"/>');
   model.push('</basematerials>');
   parts.forEach(({vertices,faces},i)=>{
@@ -93,14 +95,14 @@ export function exchange(stack,format,scale,wrapper,onSlots) {
       model.push('<vertex x="'+x+'" y="'+y+'" z="'+z+'"/>');
     }
     model.push('</vertices><triangles>');
-    for(const [a,b,c,id] of faces) model.push('<triangle v1="'+a+'" v2="'+b+'" v3="'+c+'" pid="1" p1="'+id+'"'+(bambu?' paint_color="'+slot(id)+'"':'')+'/>');
+    for(const [a,b,c,id] of faces) model.push('<triangle v1="'+a+'" v2="'+b+'" v3="'+c+'" pid="1" p1="'+id+'"'+(bambu?' paint_color="'+slot(numbers[id]-1)+'"':'')+'/>');
     model.push('</triangles></mesh></object>');
   });
   model.push('</resources><build>');
   parts.forEach((_,i)=>model.push('<item objectid="'+(i+2)+'"/>'));
   model.push('</build></model>');
   return new Blob([zipSync({
-    ...(bambu?{'Metadata/slots.csv':strToU8('Slot,HEX\n'+colors.map((hex,i)=>(i+1)+','+hex).join('\n'))}:{}),
+    ...(bambu?{'Metadata/slots.csv':strToU8('Slot,HEX\n'+colors.map((hex,i)=>numbers[i]+','+hex).join('\n'))}:{}),
     '[Content_Types].xml':strToU8(xml+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'),
     '_rels/.rels':strToU8(xml+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'),
     '3D/3dmodel.model':strToU8(model.join(''))

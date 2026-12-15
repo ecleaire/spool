@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <small class="version">v1.6.0</small></h1><div class="settings"><label><input id="dark" type="checkbox">ダーク</label><button id="fullscreen">全画面</button></div>
+    <h1>モデル着色 <small class="version">v1.7.0</small></h1><div class="settings"><label><input id="dark" type="checkbox">ダーク</label><button id="fullscreen">全画面</button></div>
   </header>
   <main>
     <div class="workspace">
@@ -47,6 +47,10 @@
               <p id="sync-status"></p><select id="revisions" size="4" aria-label="保存された版"></select>
               <p id="revision-note"></p>
               <div class="tools"><button id="sync-open">版を開く</button><button id="sync-refresh">再確認</button></div>
+              <p>同じ版・同じレイヤーを開いて共同着色を開始すると、色・消去・質感を共有フォルダーに自動保存し、他の人の変更も取り込みます。同じ面の変更は編集番号、同番号なら端末ごとの識別子で決まります。</p>
+              <div class="tools"><button id="live-start">共同着色を開始</button><button id="live-stop" disabled>共同着色を終了</button></div>
+              <p id="live-status" role="status"></p>
+              <small>通信の遅延や中断に備え、完成後は新しい版を保存してください。形状・レイヤー構成・UVを変更すると共同着色は終了します。</small>
               <label>変更メモ <textarea id="sync-comment" maxlength="400"></textarea></label>
               <div class="tools"><button id="sync-save">新規版を保存</button><button id="disconnect">接続を終了</button></div>
             </fieldset>
@@ -78,6 +82,9 @@
             <label><input type="checkbox" id="flat"> 塗った色を原色で表示</label>
             <label><input type="checkbox" id="wire"> ワイヤーフレーム</label>
             <label>背景 <input type="color" id="background" value="#f2f2ed"></label>
+            <label>質感プレビュー <select id="surface"><option value="normal">編集時の質感</option><option value="silk">シルク調</option><option value="metal">金属調</option><option value="glass">半透明</option><option value="xray">X線風</option><option value="normals">法線</option><option value="depth">奥行き</option></select></label>
+            <label>光の方向 <input type="range" min="-180" max="180" id="azimuth" value="37"></label>
+            <label>照明色 <input type="color" id="lighting" value="#fff7eb"></label>
             <label>明るさ <input type="range" id="light" min="10" max="200" value="100"></label>
             <div class="tools"><button id="bookmark">視点を記録</button><button id="recall" disabled>視点に戻る</button></div>
           </details>
@@ -114,6 +121,11 @@
             <button type="button" id="erase-selection" disabled>選択面の塗りを消す</button>
             <button type="button" id="clear-selection" disabled>選択を解除</button>
           </div>
+          <details id="sculpt"><summary>選択面の立体編集</summary>
+            <p>パーツ一覧で選んだパーツの選択面に作用します。共有する頂点も動き、陰影を再計算します。大きく変形すると面が交差することがあります。</p>
+            <label>強さ <output id="strength-out">1</output><input id="strength" type="range" min="0.1" max="8" step=".1" value="1"></label>
+            <div class="tools"><button data-sculpt="inflate">膨らませる</button><button data-sculpt="dent">へこませる</button><button data-sculpt="smooth">滑らかにする</button><button data-sculpt="reset">元の形状</button></div>
+          </details>
           <details id="uv-panel"><summary>UV編集・平面投影</summary>
             <p>パーツ一覧で選んだパーツを編集します。面選択中は選択面に限定します。線の頂点をドラッグして調整できます。</p>
             <canvas id="uv-canvas" width="512" height="512" aria-label="UV座標"></canvas>
@@ -213,6 +225,8 @@
           <div class="palettes" id="suggestions"></div>
           <button id="use-stock">候補を所持色に合わせる</button>
           <label>割り当て <select id="auto-rule"><option value="parts">パーツごと</option><option value="height">高さ Y</option><option value="original">元の色に近い色</option><option value="facing">面の向き</option></select></label>
+          <button id="ai-parts">端末AIでパーツに配色</button>
+          <p>テーマ・パーツ名・位置・寸法と候補色を端末内モデルに渡し、選択面または全体に適用します。使えない場合は下の規則で配色できます。</p>
           <button id="autocolor">選択面または全体に自動配色</button>
           </details>
           <details id="stock-panel"><summary>SPOOL 在庫色・近似色</summary>
@@ -272,7 +286,8 @@
             <label>3MFの1座標単位 <select id="unit"><option value="1">1 mm</option><option value="10">1 cm</option><option value="1000">1 m</option><option value="25.4">1 inch</option></select></label>
             <div class="tools"><button data-exchange="3mf">3MF</button><button data-exchange="bambu">Bambu向け</button></div>
             <p>標準3MFはBambu Studioで色が消える場合があります。Bambu向けは面ごとに番号を割り当てます（16色まで）。色やAMSは自動設定されません。書き出し後の対応表を見てフィラメントを設定してください。</p>
-            <p id="slots"></p>
+            <p id="slots"></p><div id="slot-order"></div>
+            <p>番号を変更したら再度「Bambu向け」で出力してください。番号はスライサーのフィラメント順です。実機のAMS割り当ては印刷前に確認してください。</p>
           </details>
         </section>
       </aside>

@@ -26,7 +26,8 @@ try {
     executablePath: process.env.SPOOL_CHROMIUM_PATH || '/usr/bin/google-chrome',
     args: ['--no-sandbox', '--enable-unsafe-swiftshader'],
   });
-  const page = await browser.newPage({viewport: {width: 1200, height: 900}});
+  const context=await browser.newContext({viewport:{width:1200,height:900}});
+  const page=await context.newPage();
   const errors = [];
   const remote = [];
   const site = 'http://127.0.0.1:' + server.address().port;
@@ -443,6 +444,10 @@ try {
   const bambu=await download('Bambu向け');
   assert.match(strFromU8(unzipSync(bambu)['3D/3dmodel.model']),/paint_color="4"/);
   assert.match(await page.locator('#slots').innerText(),/1 #CD3B40/);
+  await page.locator('#slot-order select').first().selectOption('3');
+  const custom=unzipSync(await download('Bambu向け'));
+  assert.match(strFromU8(custom['3D/3dmodel.model']),/paint_color="0C"/);
+  assert.match(strFromU8(custom['Metadata/slots.csv']),/3,#cd3b40/);
   for(const [name,buffer] of [['return.3mf',bambu],['return.ply',ply]]) {
     await input.setInputFiles({name,mimeType:'application/octet-stream',buffer});
     await opened(name);
@@ -641,9 +646,51 @@ try {
   await q('sync-open').click();
   await opened('repair.obj');
   assert.equal(await q('face-count').innerText(),'4 面');
+  const peer=await page.context().newPage();
+  peer.on('pageerror',err=>errors.push(err.message));
+  await peer.goto(page.url());
+  await peer.evaluate(async()=>{
+    const dir=await navigator.storage.getDirectory();
+    window.showDirectoryPicker=async()=>dir;
+  });
+  await peer.locator('#collab summary').click();
+  await peer.locator('#connect').click();
+  await peer.locator('#revisions').selectOption({index:1});
+  await peer.locator('#sync-open').click();
+  await peer.waitForFunction(()=>document.querySelector('#model-name').textContent==='repair.obj');
+  await q('live-start').click();
+  await peer.locator('#live-start').click();
+  await peer.waitForFunction(()=>document.querySelector('#live-status').textContent.includes('同期中'));
+  await peer.locator('#usage summary').click();
+  await page.keyboard.press('Control+a');
+  await page.locator('#palettes button[data-color="#cd3b40"]').click();
+  await peer.waitForFunction(()=>document.querySelector('#used').textContent.includes('#CD3B40'),null,{timeout:12000});
+  await peer.keyboard.press('Control+a');
+  await peer.locator('#palettes button[data-color="#285ac9"]').click();
+  await q('usage').locator('summary').click();
+  await page.waitForFunction(()=>document.querySelector('#used').textContent.includes('#285AC9'),null,{timeout:12000});
+  await peer.locator('#live-stop').click();
+  await peer.close();
+  await q('live-stop').click();
   await q('disconnect').click();
   assert.deepEqual(errors,[]);
   assert.deepEqual(remote,[]);
+  await q('sculpt').locator('summary').click();
+  await page.keyboard.press('Control+a');
+  const extent=async()=>{const data=await gltf(),attribute=data.accessors[data.meshes[0].primitives[0].attributes.POSITION];return attribute.max[0]-attribute.min[0];};
+  const initial=await extent();
+  await page.locator('[data-sculpt=inflate]').click();
+  const inflated=await extent();
+  assert.ok(inflated>initial);
+  await q('undo').click();
+  assert.equal(await extent(),initial);
+  await q('redo').click();
+  const shaped=await download('作業を保存');
+  await input.setInputFiles(objects[0]);await opened('left.obj');
+  await input.setInputFiles({name:'edited.spoolpaint',mimeType:'application/octet-stream',buffer:shaped});
+  await opened('repair.obj');
+  assert.equal(await extent(),inflated);
+  assert.deepEqual(errors,[]);
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();
