@@ -63,7 +63,7 @@ const setup={...config,version:3,total:6,hourly:5,slots:[slot,{...slot,start:slo
 await api('admin','admin/lottery',{...setup,slots:[slot,slot]},'PUT',400);
 const saved=await api('admin','admin/lottery',setup,'PUT');
 const roll=name=>api(name,'lottery',{venue:saved.venue,action:'draw'});
-for(const name of ['aa','bb'])for(let i=0;i<10;i++)await tap(name,'a');
+for(const name of ['aa','bb'])for(let i=0;i<10;i++)await tap(name,i?'a':'b');
 assert.equal((await roll('aa')).next,slot.start);
 now=slot.start;
 assert.equal((await roll('aa')).entry.win,true);
@@ -126,6 +126,10 @@ await api('admin','admin/operations',{...op,reactionLimited:true,limit:13,second
 for(let i=0;i<4;i++)await tap('switch','a');
 const status=()=>api('switch','lottery',{venue:saved.venue,action:'status'});
 assert.equal((await status()).count,10);
+assert.equal((await play('switch',1)).reason,'more');
+assert.equal((await status()).works,1);
+await tap('switch','b');
+assert.equal((await status()).works,2);
 const snapshot=await stats();
 await api('admin','admin/lottery',{...newConfig,version:snapshot.version,open:false},'PUT');
 await api('admin','admin/lottery',{...newConfig,version:snapshot.version},'PUT',409);

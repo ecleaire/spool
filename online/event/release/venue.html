@@ -175,7 +175,7 @@ details p{font-size:14px;text-align:left;font-weight:400}
 <div class="actions"><div class="meter"><span>リアクション</span><progress id="progress" max="10" value="0" aria-label="リアクション回数"></progress><b id="count">0 / 10 回</b></div>
 <div id="event-loading" role="status"><span>本日のリアクションを確認中…</span> <button id="refresh">更新</button></div>
 <a id="gallery" hidden href="./?venue=1#works">クリスマスの作品にリアクションする →</a>
-<button id="spin" disabled>ルーレットを回す</button><details><summary>抽選ルール・1人1日2回まで</summary><p>作品へのリアクション10回で1回引けます。初回がはずれたら、さらに10回でもう1回。当たりが出たらその日は終了です。毎日0時（日本時間）にリセットされます。抽選結果はサーバーで決まり、盤面は演出です。</p></details></div>
+<button id="spin" disabled>ルーレットを回す</button><details><summary>抽選ルール・1人1日2回まで</summary><p>2作品以上に合計10回リアクションすると抽選できます。初回がはずれたら、もう一度2作品以上に合計10回で再挑戦。当たりが出たらその日は終了です。毎日0時（日本時間）にリセットされます。抽選結果はサーバーで決まり、盤面は演出です。</p></details></div>
 </article></main>
 <dialog aria-labelledby="result" aria-describedby="message retry teacher">
 <svg id="gift" viewBox="0 0 140 120" aria-hidden="true">
@@ -190,7 +190,7 @@ details p{font-size:14px;text-align:left;font-weight:400}
 </svg>
 <small>SPOOL. EVENT</small><h2 id="result"></h2>
 <p id="message"></p>
-<p id="retry" hidden>作品にもう10回リアクションしてくれたら、<br>あと1回だけチャンスがあるかも！</p>
+<p id="retry" hidden>2作品以上にもう10回リアクションしてくれたら、<br>あと1回だけチャンスがあるかも！</p>
 <p id="teacher">近くの先生にこの画面を見せてね</p>
 <button id="close">閉じる</button>
 </dialog>

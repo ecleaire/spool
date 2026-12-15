@@ -61,10 +61,11 @@ export async function lottery(req,store,user,{read,update,list,body,fail}){
    const {next}=availability(s,at);
    const entry=s.entries[id];
    // Only reactions after the first loss can qualify for a second draw.
-   const count=finished(entry)?10:Math.min(10,actors.reduce((n,a)=>n+
-     (entry?(a.recent||[]).filter(t=>t>entry.at).length:a.taps||0),0));
-   const reason=finished(entry)?'done':!s.open?'closed':s.won>=s.total?'sold':next===null?'ended':next>at?'wait':count<10?'more':'ready';
-   return {day,serverTime:at,count,reason,entry,next,attempts:attempts(entry)};
+   const taps=actors.map(a=>entry?(a.recent||[]).filter(t=>t>entry.at).length:a.taps||0);
+   const works=taps.filter(n=>n>0).length;
+   const count=finished(entry)?10:Math.min(10,taps.reduce((sum,n)=>sum+n,0));
+   const reason=finished(entry)?'done':!s.open?'closed':s.won>=s.total?'sold':next===null?'ended':next>at?'wait':count<10||works<2?'more':'ready';
+   return {day,serverTime:at,count,works,reason,entry,next,attempts:attempts(entry)};
  }
  let result;
  // A single revision check covers the daily ticket, both caps and settings.

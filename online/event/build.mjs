@@ -59,7 +59,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const boot=await build({entryPoints:[fileURLToPath(new URL('./bootstrap.mjs',import.meta.url))],external:[galleryURL,'./auth-client.js','./install.js'],bundle:true,format:'esm',minify:true,write:false,define:{__EVENT_CONFIG__:JSON.stringify(config),__EVENT_GALLERY_URL__:JSON.stringify(galleryURL)}});
   const bootVersion=createHash('sha256').update(boot.outputFiles[0].contents).digest('hex').slice(0,16);
   const worker=readFileSync(new URL('./event-worker.js',import.meta.url),'utf8').replace('__EVENT_CONFIG__',JSON.stringify(config));
-  const policy="default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' "+config.url+" blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'";
+  const policy="default-src 'none'; frame-src 'self'; manifest-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' "+config.url+" blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'";
   const html=readFileSync(new URL('index.html',source),'utf8')
     .replace('<link rel="stylesheet" href="assets/style.css"><link rel="stylesheet" href="assets/studio.css">','')
     .replace('href="prototype.css"','href="prototype.css?v='+styleVersion+'"')

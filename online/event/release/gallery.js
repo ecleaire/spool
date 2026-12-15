@@ -342,7 +342,7 @@ const reactionIssues=new Map();
 const reactionQueue=createReactionQueue({
  limit:()=>reactionInvite?Infinity:Xv,state:work=>reactionInvite||Xv===Infinity?{}:eu(work),
  send:(work,type)=>Ge("/works/"+work+"/reactions",{method:"POST",keepalive:true,signal:AbortSignal.timeout(20000),body:JSON.stringify(reactionInvite?{type,invite:reactionInvite}:{type})}),
- acknowledge:(work,result)=>{reactionIssues.delete(work);Jc[work]=result.counts;gi[work]={until:result.until,batch:result.batch}},
+ acknowledge:(work,result)=>{window.dispatchEvent(new Event("spool-reaction-saved"));reactionIssues.delete(work);Jc[work]=result.counts;gi[work]={until:result.until,batch:result.batch}},
  changed:Zc,
  failed:async(work,error,unsent)=>{
   if(error.status===429)gi[work]={until:Date.now()+$h};

@@ -1,3 +1,5 @@
+const overlay=window.parent!==window&&new URLSearchParams(location.search).get('overlay')==='1';
+function returnToWorks(){parent.postMessage('venue-return',location.origin)}
 const get=id=>document.getElementById(id);
 const wheel=get('disc'), spin=get('spin'), dialog=document.querySelector('dialog');
 wheel.style.transform='rotate(60deg)';
@@ -37,10 +39,14 @@ function render(s){
  get('progress').value=s.count;
  get('count').textContent=(s.attempts===1&&!s.entry?.win?'再挑戦　':'')+s.count+' / 10 回';
  get('gallery').hidden=s.reason!=='more';
+ if(overlay){
+   get('gallery').textContent='作品に戻る';
+   get('gallery').onclick=e=>{e.preventDefault();returnToWorks()};
+ }
  spin.disabled=s.reason!=='ready'&&!(s.entry?.win&&!s.entry.claimed);
  spin.textContent=s.reason==='done'?'本日は抽選済み':s.attempts===1?'もう一度回す':'ルーレットを回す';
  if(s.entry?.win&&!s.entry.claimed)spin.textContent='当たり画面を表示';
- info.textContent=({more:'あと'+(10-s.count)+'回、作品にリアクションしよう！',ready:'準備完了！ ルーレットを回そう。',closed:'現在、抽選の受付を停止しています。',sold:'景品がなくなったため抽選は終了しました。',ended:'予定している抽選枠は終了しました。',wait:'次の受付は'+new Date(s.next+32400000).toISOString().slice(5,16).replace('T',' ').replace('-','/')+'（日本時間）です。',done:s.entry?.claimed?'景品は受け取り済みです。':s.entry?.win?'当たり！ 先生に画面を見せてね。':'今日の抽選は終了です。参加してくれてありがとう！'})[s.reason];
+ info.textContent=({more:s.count===10?'別の作品にもリアクションしよう！':'2作品以上に合計10回。あと'+(10-s.count)+'回！',ready:'準備完了！ ルーレットを回そう。',closed:'現在、抽選の受付を停止しています。',sold:'景品がなくなったため抽選は終了しました。',ended:'予定している抽選枠は終了しました。',wait:'次の受付は'+new Date(s.next+32400000).toISOString().slice(5,16).replace('T',' ').replace('-','/')+'（日本時間）です。',done:s.entry?.claimed?'景品は受け取り済みです。':s.entry?.win?'当たり！ 先生に画面を見せてね。':'今日の抽選は終了です。参加してくれてありがとう！'})[s.reason];
 }
 function show(s){
  const {win,number}=s.entry;
@@ -104,13 +110,13 @@ async function finishReceipt(){
  if(busy)return;
  get('proceed').disabled=get('back').disabled=true;
  get('proceed').textContent='確認中…';
- try{await run('claim')}finally{
+ try{await run('claim');if(overlay&&last?.entry?.claimed)returnToWorks()}finally{
    get('proceed').disabled=get('back').disabled=false;
    get('proceed').textContent='受け取りを確定する';
  }
 }
 receipt.oncancel=e=>{if(busy)e.preventDefault()};
-get('close').onclick=()=>last.entry.win?confirmReceipt(false):dialog.close();
+get('close').onclick=()=>last.entry.win?confirmReceipt(false):overlay?returnToWorks():dialog.close();
 dialog.oncancel=e=>e.preventDefault();
 function refreshVisit(){
  if(busy||document.hidden)return;

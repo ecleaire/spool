@@ -1203,3 +1203,9 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 
 #lottery-entry{display:block;margin:12px 0 0 auto;max-width:100%}
 @media(max-width:620px){#lottery-entry{width:100%}}
+
+#venue-wheel{box-sizing:border-box;width:min(580px,96vw);height:min(890px,96dvh);max-width:96vw;max-height:96dvh;background:#fffaf0;border:0;border-radius:18px;padding:0;overflow:hidden;margin:auto}
+#venue-wheel[open]{display:flex;flex-direction:column}
+#venue-wheel::backdrop{background:rgba(7,29,23,.67)}
+#venue-wheel>button{align-self:flex-end;margin:5px 10px;min-height:40px}
+#venue-wheel>iframe{width:100%;flex:1;min-height:0;border:0}
