@@ -52,6 +52,14 @@ try {
   ]);
   await opened('sample.obj');
   assert.equal(await page.locator('#face-count').innerText(), '2 面');
+  const inspector = page.locator('.inspector');
+  await page.locator('[data-jump=export-tools]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-jump=export-tools]').hasAttribute('data-current'));
+  await page.locator('#select-all').click();
+  assert.equal(await inspector.evaluate(el=>el.scrollTop),0);
+  assert.equal(await page.locator('#selection-count').innerText(),'2 面を選択中');
+  await page.locator('#selection-count').click();
+  await page.locator('[data-mode=paint]').click();
   assert.equal(await page.locator('#recent-colors-empty').isVisible(), true);
   await page.getByRole('button', {name:'赤', exact:true}).click();
   assert.equal(await page.locator('#recent-colors button').count(), 0);
@@ -497,7 +505,7 @@ try {
   await page.locator('#limit').fill('1');
   await page.locator('#simplify').click();
   assert.match(await page.locator('#used').textContent(),/^1 色/);
-  await page.locator('#back-step').click();
+  await page.locator('#undo').click();
   assert.equal(await page.locator('#used').textContent(),paintedCount);
   await page.locator('#dark').check();
   await page.keyboard.press('Control+a');

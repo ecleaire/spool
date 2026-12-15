@@ -14,31 +14,194 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <small class="version">v1.7.0</small></h1><div class="settings"><label><input id="dark" type="checkbox">ダーク</label><button id="fullscreen">全画面</button></div>
+    <h1>モデル着色 <small class="version">v1.8.0</small></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
+      <div class="preview">
+        <div class="bar">
+        <div class="quick" hidden><button data-open>開く</button><div class="history">
+              <button type="button" id="undo" disabled title="元に戻す (Ctrl+Z)">↶ 戻す</button>
+              <button type="button" id="redo" disabled title="やり直す (Ctrl+Shift+Z)">↷ やり直す</button>
+            </div><button type="button" id="select-all" title="Ctrl+A / ⌘A">全選択</button></div>
+        <div class="view-actions" id="view-actions" hidden>
+          <button id="selection-count" title="クリックで選択解除" hidden></button>
+          <button id="fit" type="button">全体を表示</button>
+        </div>
+        </div>
       <section class="stage" aria-label="モデルのプレビュー">
         <p id="status" role="status" aria-live="polite"></p>
         <button id="stop-video" hidden>録画を中止</button><div id="viewport"></div><canvas id="trace" hidden></canvas><canvas id="stamp-preview" hidden></canvas><div id="marquee" hidden></div>
         <div id="empty">
           <h2>モデルを読み込む</h2>
-          <p>ここにファイルをドロップ</p>
+          <p>ここにドロップ、または端末から選択</p>
           <button class="primary" type="button" data-open>ファイルを選択</button>
-          <p class="formats">STL · OBJ · GLB · glTF · PLY · 3MF</p>
-        </div>
-        <nav class="quick" hidden aria-label="編集パネルへ移動"><button data-jump="edit-tools">ツール</button><button data-jump="paint-colors">色</button><button data-jump="layers">レイヤー</button><button data-jump="export-tools">出力</button><button id="back-step" aria-label="変更を取り消す">↶</button><button id="next-step" aria-label="変更をやり直す">↷</button></nav>
-        <div class="view-actions" id="view-actions" hidden>
-          <button id="selection-count" title="クリックで選択解除" hidden></button>
-          <button id="fit" type="button">全体を表示</button>
+          <p class="formats">STL · OBJ · GLB · glTF · PLY · 3MF · .spoolpaint</p>
         </div>
       </section>
+      </div>
       <aside aria-label="編集と書き出し">
+        <nav class="sections" aria-label="操作一覧"><button data-jump="edit-tools">着色</button><button data-jump="layers">レイヤー</button><button data-jump="fine">範囲・形状</button><button data-jump="model-tools">モデル</button><button data-jump="export-tools">出力</button></nav>
+        <div class="inspector">
         <section class="panel">
-          <h2>モデル</h2>
+          <div class="panel-heading">
+            <h2 id="edit-tools">ツール</h2><div class="select-options" hidden><label>範囲 <select id="region"><option value="one">1面</option><option value="rect">矩形ドラッグ</option><option value="lasso">投げ縄</option><option value="plane">つながる面</option><option value="part">パーツ全体</option><option value="same">同じ塗色</option></select></label><button type="button" id="extend-selection" aria-pressed="false">追加選択</button></div><button id="jump-selection">詳細 →</button>
+                      </div>
+          <div class="mode" role="group" aria-label="編集ツール">
+            <button type="button" data-mode="rotate" aria-pressed="true">回転</button>
+            <button type="button" data-mode="paint" aria-pressed="false">筆</button>
+            <button type="button" data-mode="select" aria-pressed="false">面選択</button>
+            <button type="button" data-mode="bucket" aria-pressed="false">バケツ</button>
+            <button type="button" data-mode="pick" aria-pressed="false">スポイト</button>
+            <button type="button" data-mode="erase" aria-pressed="false">消しゴム</button>
+          </div>
+          <p id="mode-hint">ドラッグで回転。ホイールやピンチで拡大・縮小。</p>
+          <button class="primary" id="paint-selected" type="button" hidden>選択した面を塗る</button>
+
+          <button class="color-picker" id="open-color-picker" type="button" popovertarget="color-picker">
+            <span>カラーピッカー</span><span class="current-swatch" aria-hidden="true"></span><span id="hex">#1C795D</span><span aria-hidden="true">▾</span>
+          </button>
+          <div id="color-picker" popover aria-labelledby="picker-heading">
+            <h3 id="picker-heading">カラーピッカー</h3>
+            <label class="picker-input">カスタム色 <input type="color" id="color" value="#1c795d"></label>
+            <button type="button" id="picker-eyedropper">スポイト</button>
+          </div>
+          <div id="palettes" class="palettes" aria-label="色見本"></div>
+          <section class="recent-colors" aria-labelledby="recent-colors-heading">
+            <h3 id="recent-colors-heading">最近使った色</h3>
+            <p id="recent-colors-empty">塗った色がここに並びます。</p>
+            <div id="recent-colors" class="palettes" hidden></div>
+          </section>
+          <div class="brush-settings">
+            <label for="diameter">筆のサイズ <output for="diameter" id="diameter-value">1 面</output></label>
+            <input type="range" id="diameter" min="1" max="360" value="1">
+            <label for="finish">質感</label>
+            <select id="finish">
+              <option value="0">標準</option>
+              <option value="1">マット</option>
+              <option value="2">光沢</option>
+            </select>
+          </div>
+          <details id="stamps"><summary>文字・画像・スタンプ</summary>
+          <label>形 <select id="stamp-kind"><option value="star">星</option><option value="ring">円環</option><option value="square">四角</option><option value="text">文字</option><option value="image">画像</option></select></label>
+          <label>文字 <input id="stamp-text" maxlength="40" value="SPOOL"></label>
+          <label>画像 <input id="picture" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <label><input id="stencil" type="checkbox"> 画像を現在色で型抜き</label>
+          <label>大きさ <input id="stamp-size" type="range" min="10" max="600" value="120"></label>
+          <button data-mode="stamp" aria-pressed="false">スタンプで配置</button>
+          <p>見えている三角形ごとに色を付けます。粗いモデルは読み込み前に細分化してください。</p>
+          </details>
+          <details id="colors"><summary>色コード・お気に入り</summary>
+            <div class="tools"><input id="hex-input" aria-label="HEX" maxlength="7" value="#1c795d"><button id="apply-hex">HEXを適用</button></div>
+            <div class="tools"><button id="star">★ 登録・解除</button><button id="reset-recent">最近の色を消去</button></div>
+            <div id="favorites" class="palettes"></div>
+            <div class="rgb"><input id="rgb-r" type="number" min="0" max="255" aria-label="赤 R"><input id="rgb-g" type="number" min="0" max="255" aria-label="緑 G"><input id="rgb-b" type="number" min="0" max="255" aria-label="青 B"></div>
+            <button id="rgb-apply">RGBを適用</button>
+            <button id="palette-save">★ パレット保存</button>
+            <label>パレット読込（最大48色）<input type="file" id="palette-load" accept=".json"></label>
+          </details>
+          <details id="assistant-colors"><summary>自動配色・画像から抽出</summary>
+          <label>最大色数 <select id="ai-count"><option>4</option><option>2</option><option>3</option><option>6</option><option>8</option><option>16</option></select></label>
+          <label>参考画像 <input id="reference" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <label>テーマ <input id="theme-text" value="海" maxlength="160"></label>
+          <div class="tools"><button id="theme">色名・季節から</button><button id="local-ai">端末AIで提案</button></div>
+          <small>端末AIはブラウザーの言語モデル導入済み環境で動作します。画像は端末内で処理します。</small>
+          <div class="palettes" id="suggestions"></div>
+          <button id="use-stock">候補を所持色に合わせる</button>
+          <label>割り当て <select id="auto-rule"><option value="parts">パーツごと</option><option value="height">高さ Y</option><option value="original">元の色に近い色</option><option value="facing">面の向き</option></select></label>
+          <button id="ai-parts">端末AIでパーツに配色</button>
+          <p>テーマ・パーツ名・位置・寸法と候補色を端末内モデルに渡し、選択面または全体に適用します。使えない場合は下の規則で配色できます。</p>
+          <button id="autocolor">選択面または全体に自動配色</button>
+          </details>
+          <details id="stock-panel"><summary>SPOOL 在庫色・近似色</summary>
+            <p>在庫JSONから残量のある所持品をこの画面に読み込みます。ΔE76 は参考HEX同士の色差で、実測値ではありません。</p>
+            <label>在庫 JSON <input type="file" accept=".json" id="stock-file"></label>
+            <label>メーカー・素材・名前 <input type="search" id="stock-filter"></label>
+            <div id="stock"></div><button id="forget-stock">読み込んだ一覧を閉じる</button>
+          </details>
+          <details id="usage"><summary>使用色・一括置換</summary><p>塗色を選択してから、新しい色を選ぶと一括で置き換えられます。</p><div id="used"></div>
+            <label>編集レイヤーの上限色数 <output id="limit-value">4</output><input type="range" min="1" max="16" value="4" id="limit"></label>
+            <p>編集レイヤー全体を、使用面数の多い色または★の先頭から指定色数までの近似色に置き換えます。</p>
+            <div class="tools"><button id="simplify">色数を削減</button><button id="map-palette">★に置換</button></div></details>
+        </section>
+        <section class="panel">
+          <details id="layers"><summary>レイヤー</summary>
+            <small>上のレイヤーを優先します。書き出しは表示中の配色のみ。レイヤーを残すには「作業を保存」を使います。</small>
+            <select id="layer-list" size="4" aria-label="編集レイヤー"></select>
+            <div class="tools"><input id="layer-name" maxlength="40" aria-label="レイヤー名"><button data-layer="rename">名前変更</button>
+            <button data-layer="add">追加</button><button data-layer="copy">複製</button>
+            <button data-layer="visible">非表示</button><button data-layer="locked">ロック</button>
+            <button data-layer="up">上へ</button><button data-layer="down">下へ</button>
+            <button data-layer="merge">下と統合</button><button data-layer="delete">削除</button></div>
+          </details>
+        </section>
+        <section class="panel">
+          <h2 id="fine">範囲と形状</h2>
+          <div class="selection-tools" id="selection-tools" hidden>
+
+
+            <button type="button" id="invert-selection">選択を反転</button>
+            <button type="button" id="unpainted" title="読み込み後にまだ塗っていない面を選択">未着色を選択</button>
+            <button type="button" id="erase-selection" disabled>選択面の塗りを消す</button>
+            <button type="button" id="clear-selection" disabled>選択を解除</button>
+          </div>
+          <details id="sculpt"><summary>選択面の立体編集</summary>
+            <p>パーツ一覧で選んだパーツの選択面に作用します。共有する頂点も動き、陰影を再計算します。大きく変形すると面が交差することがあります。</p>
+            <label>強さ <output id="strength-out">1</output><input id="strength" type="range" min="0.1" max="8" step=".1" value="1"></label>
+            <div class="tools"><button data-sculpt="inflate">膨らませる</button><button data-sculpt="dent">へこませる</button><button data-sculpt="smooth">滑らかにする</button><button data-sculpt="reset">元の形状</button></div>
+          </details>
+          <details id="uv-panel"><summary>UV編集・平面投影</summary>
+            <p>パーツ一覧で選んだパーツを編集します。面選択中は選択面に限定します。線の頂点をドラッグして調整できます。</p>
+            <canvas id="uv-canvas" width="512" height="512" aria-label="UV座標"></canvas>
+            <div class="tools"><select id="uv-axis" aria-label="投影方向"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select><button id="uv-project">平面投影</button></div>
+            <div class="tools"><label>U移動<input id="uv-u" type="number" value="0" step=".05"></label><label>V移動<input id="uv-v" type="number" value="0" step=".05"></label>
+            <label>倍率<input id="uv-scale" type="number" value="1" step=".1"></label><label>角度 °<input id="uv-angle" type="number" value="0" step="15"></label></div>
+            <button id="uv-transform">UVを変換</button>
+            <small>UV0の変更は作業ファイルとGLB・glTFに反映されます。塗色がある面では下地テクスチャは隠れます。</small>
+          </details>
+          <details id="advanced"><summary>範囲指定・塗り分け</summary>
+            <label><input type="checkbox" id="lock"> 筆・消しゴムを選択内に限定</label>
+            <label><input type="checkbox" id="blank"> 未着色面だけに塗る</label>
+
+            <label><input id="through" type="checkbox"> 矩形・投げ縄で裏側まで選択（面の中心）</label>
+            <div class="tools"><button id="grow">選択を拡大</button><button id="shrink">選択を縮小</button></div>
+            <button id="focus">選択にズーム</button>
+            <label>ドラッグの選択方法 <select id="combine"><option value="replace">置き換え</option><option value="union">追加</option><option value="remove">除外</option><option value="intersect">共通部分</option></select></label>
+            <label>バケツ・つながる面の許容角 <output id="degrees">0°</output><input id="angle" type="range" min="0" max="180" value="0"></label>
+            <label>高さの軸（表示上の上方向はY） <select id="axis"><option>Z</option><option>Y</option><option>X</option></select></label>
+            <div class="tools"><label>下限 % <input id="low" type="number" min="0" max="100" value="0"></label><label>上限 % <input id="high" type="number" min="0" max="100" value="50"></label></div>
+            <button id="range-select">高さで選択</button>
+            <details><summary>選択面に高さで模様を付ける</summary><p>現在色から第2色まで、モデル全体の高さを基準に面単位で塗ります。</p>
+            <label>第2色 <input type="color" id="second" value="#ffffff"></label>
+            <label>段数 <output id="band-count">6</output><input type="range" id="bands" min="2" max="32" value="6"></label>
+            <div class="tools"><button id="gradient">段階グラデーション</button><button id="stripes">しま模様</button></div></details>
+            <div class="tools"><button id="store-selection">選択を記録</button><button id="recall-selection" disabled>選択を復元</button></div>
+          </details>
+          <details><summary>ペン・タッチ操作</summary>
+            <label><input id="pen-only" type="checkbox"> 指で回転・ペンで編集</label>
+            <label><input id="mirror" type="checkbox"> 筆・消しゴムを画面中央で左右対称にする</label>
+            <label><input id="pressure" type="checkbox"> 筆圧で筆の大きさを変更</label></details>
+          <details class="shortcuts">
+            <summary>キーボードショートカット</summary>
+            <dl>
+              <dt>作業を保存</dt><dd>Ctrl / ⌘ + S</dd>
+              <dt>一時回転</dt><dd>Space 長押し</dd><dt>筆を縮小・拡大</dt><dd>[ / ]</dd>
+              <dt>全選択</dt><dd><kbd>Ctrl / ⌘</kbd> + <kbd>A</kbd></dd>
+              <dt>選択を解除</dt><dd><kbd>Esc</kbd></dd>
+              <dt>選択を追加</dt><dd><kbd>Shift</kbd> + クリック</dd>
+              <dt>戻る</dt><dd><kbd>Ctrl / ⌘</kbd> + <kbd>Z</kbd></dd>
+              <dt>進む</dt><dd><kbd>Ctrl / ⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> または <kbd>Ctrl</kbd> + <kbd>Y</kbd></dd>
+              <dt>回転 / 全体を表示</dt><dd><kbd>H</kbd> / <kbd>F</kbd></dd>
+              <dt>面選択 / バケツ</dt><dd><kbd>V</kbd> / <kbd>G</kbd></dd>
+              <dt>筆 / スポイト / 消しゴム</dt><dd><kbd>B</kbd> / <kbd>I</kbd> / <kbd>E</kbd></dd>
+            </dl>
+          </details>
+        </section>
+        <section class="panel">
+          <div class="panel-heading"><h2 id="model-tools">モデル管理</h2><button id="fullscreen">全画面</button></div>
           <div class="model-row"><p id="model-name">未読み込み</p><button type="button" data-open>ファイルを選択</button></div>
           <p id="face-count" hidden></p>
-          <div class="tools"><button id="save-project" disabled>作業を保存</button><button id="restore" disabled>下書き復元</button></div>
+          <div class="tools"><button id="restore" disabled>下書き復元</button></div>
           <small id="draft-status">端末内に最新の作業を自動保存</small>
           <details id="collab"><summary>共有フォルダー・版管理</summary>
             <p>同期済みの専用フォルダーを選択してください。新しい版には元のモデルと関連ファイルも入ります。保存すると共有相手が閲覧できます。</p>
@@ -97,161 +260,6 @@
           <details><summary>対応ファイル</summary><p>外部のテクスチャや .bin がある glTF、.mtl がある OBJ は、関連ファイルも一緒に選択してください。3MFは静的な形状と基本色のみ。細分化された塗りや印刷設定は保持されません。複数モデルはX軸に並べます（最大24個、単位変換なし）。上限は50万面、合計200 MBです。ファイルは端末内で処理します。</p></details>
         </section>
         <section class="panel">
-          <div class="panel-heading">
-            <h2 id="edit-tools">編集ツール</h2>
-            <div class="history">
-              <button type="button" id="undo" disabled title="元に戻す (Ctrl+Z)">↶ 戻る</button>
-              <button type="button" id="redo" disabled title="やり直す (Ctrl+Shift+Z)">↷ 進む</button>
-            </div>
-          </div>
-          <div class="mode" role="group" aria-label="編集ツール">
-            <button type="button" data-mode="rotate" aria-pressed="true">回転</button>
-            <button type="button" data-mode="paint" aria-pressed="false">筆</button>
-            <button type="button" data-mode="select" aria-pressed="false">面選択</button>
-            <button type="button" data-mode="bucket" aria-pressed="false">バケツ</button>
-            <button type="button" data-mode="pick" aria-pressed="false">スポイト</button>
-            <button type="button" data-mode="erase" aria-pressed="false">消しゴム</button>
-          </div>
-          <p id="mode-hint">ドラッグで回転。ホイールやピンチで拡大・縮小。</p>
-          <div class="selection-tools" id="selection-tools" hidden>
-            <button type="button" id="extend-selection" aria-pressed="false">追加選択</button>
-            <button type="button" id="select-all" title="Ctrl+A / ⌘A">全選択</button>
-            <button type="button" id="invert-selection">選択を反転</button>
-            <button type="button" id="unpainted" title="読み込み後にまだ塗っていない面を選択">未着色を選択</button>
-            <button type="button" id="erase-selection" disabled>選択面の塗りを消す</button>
-            <button type="button" id="clear-selection" disabled>選択を解除</button>
-          </div>
-          <details id="sculpt"><summary>選択面の立体編集</summary>
-            <p>パーツ一覧で選んだパーツの選択面に作用します。共有する頂点も動き、陰影を再計算します。大きく変形すると面が交差することがあります。</p>
-            <label>強さ <output id="strength-out">1</output><input id="strength" type="range" min="0.1" max="8" step=".1" value="1"></label>
-            <div class="tools"><button data-sculpt="inflate">膨らませる</button><button data-sculpt="dent">へこませる</button><button data-sculpt="smooth">滑らかにする</button><button data-sculpt="reset">元の形状</button></div>
-          </details>
-          <details id="uv-panel"><summary>UV編集・平面投影</summary>
-            <p>パーツ一覧で選んだパーツを編集します。面選択中は選択面に限定します。線の頂点をドラッグして調整できます。</p>
-            <canvas id="uv-canvas" width="512" height="512" aria-label="UV座標"></canvas>
-            <div class="tools"><select id="uv-axis" aria-label="投影方向"><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select><button id="uv-project">平面投影</button></div>
-            <div class="tools"><label>U移動<input id="uv-u" type="number" value="0" step=".05"></label><label>V移動<input id="uv-v" type="number" value="0" step=".05"></label>
-            <label>倍率<input id="uv-scale" type="number" value="1" step=".1"></label><label>角度 °<input id="uv-angle" type="number" value="0" step="15"></label></div>
-            <button id="uv-transform">UVを変換</button>
-            <small>UV0の変更は作業ファイルとGLB・glTFに反映されます。塗色がある面では下地テクスチャは隠れます。</small>
-          </details>
-          <details id="layers"><summary>レイヤー</summary>
-            <small>上のレイヤーを優先します。書き出しは表示中の配色のみ。レイヤーを残すには「作業を保存」を使います。</small>
-            <select id="layer-list" size="4" aria-label="編集レイヤー"></select>
-            <div class="tools"><input id="layer-name" maxlength="40" aria-label="レイヤー名"><button data-layer="rename">名前変更</button>
-            <button data-layer="add">追加</button><button data-layer="copy">複製</button>
-            <button data-layer="visible">非表示</button><button data-layer="locked">ロック</button>
-            <button data-layer="up">上へ</button><button data-layer="down">下へ</button>
-            <button data-layer="merge">下と統合</button><button data-layer="delete">削除</button></div>
-          </details>
-          <details id="advanced"><summary>範囲指定・塗り分け</summary>
-            <label><input type="checkbox" id="lock"> 筆・消しゴムを選択内に限定</label>
-            <label><input type="checkbox" id="blank"> 未着色面だけに塗る</label>
-            <label>面選択の方法 <select id="region"><option value="one">1面</option><option value="rect">矩形ドラッグ</option><option value="lasso">投げ縄</option><option value="plane">つながる面</option><option value="part">パーツ全体</option><option value="same">同じ塗色</option></select></label>
-            <label><input id="through" type="checkbox"> 矩形・投げ縄で裏側まで選択（面の中心）</label>
-            <div class="tools"><button id="grow">選択を拡大</button><button id="shrink">選択を縮小</button></div>
-            <button id="focus">選択にズーム</button>
-            <label>ドラッグの選択方法 <select id="combine"><option value="replace">置き換え</option><option value="union">追加</option><option value="remove">除外</option><option value="intersect">共通部分</option></select></label>
-            <label>バケツ・つながる面の許容角 <output id="degrees">0°</output><input id="angle" type="range" min="0" max="180" value="0"></label>
-            <label>高さの軸（表示上の上方向はY） <select id="axis"><option>Z</option><option>Y</option><option>X</option></select></label>
-            <div class="tools"><label>下限 % <input id="low" type="number" min="0" max="100" value="0"></label><label>上限 % <input id="high" type="number" min="0" max="100" value="50"></label></div>
-            <button id="range-select">高さで選択</button>
-            <details><summary>選択面に高さで模様を付ける</summary><p>現在色から第2色まで、モデル全体の高さを基準に面単位で塗ります。</p>
-            <label>第2色 <input type="color" id="second" value="#ffffff"></label>
-            <label>段数 <output id="band-count">6</output><input type="range" id="bands" min="2" max="32" value="6"></label>
-            <div class="tools"><button id="gradient">段階グラデーション</button><button id="stripes">しま模様</button></div></details>
-            <div class="tools"><button id="store-selection">選択を記録</button><button id="recall-selection" disabled>選択を復元</button></div>
-          </details>
-          <details><summary>ペン・タッチ操作</summary>
-            <label><input id="pen-only" type="checkbox"> 指で回転・ペンで編集</label>
-            <label><input id="mirror" type="checkbox"> 筆・消しゴムを画面中央で左右対称にする</label>
-            <label><input id="pressure" type="checkbox"> 筆圧で筆の大きさを変更</label></details>
-          <details class="shortcuts">
-            <summary>キーボードショートカット</summary>
-            <dl>
-              <dt>作業を保存</dt><dd>Ctrl / ⌘ + S</dd>
-              <dt>一時回転</dt><dd>Space 長押し</dd><dt>筆を縮小・拡大</dt><dd>[ / ]</dd>
-              <dt>全選択</dt><dd><kbd>Ctrl / ⌘</kbd> + <kbd>A</kbd></dd>
-              <dt>選択を解除</dt><dd><kbd>Esc</kbd></dd>
-              <dt>選択を追加</dt><dd><kbd>Shift</kbd> + クリック</dd>
-              <dt>戻る</dt><dd><kbd>Ctrl / ⌘</kbd> + <kbd>Z</kbd></dd>
-              <dt>進む</dt><dd><kbd>Ctrl / ⌘</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> または <kbd>Ctrl</kbd> + <kbd>Y</kbd></dd>
-              <dt>回転 / 全体を表示</dt><dd><kbd>H</kbd> / <kbd>F</kbd></dd>
-              <dt>面選択 / バケツ</dt><dd><kbd>V</kbd> / <kbd>G</kbd></dd>
-              <dt>筆 / スポイト / 消しゴム</dt><dd><kbd>B</kbd> / <kbd>I</kbd> / <kbd>E</kbd></dd>
-            </dl>
-          </details>
-        </section>
-        <section class="panel">
-          <h2 id="paint-colors">色と筆</h2>
-          <button class="color-picker" id="open-color-picker" type="button" popovertarget="color-picker">
-            <span>カラーピッカー</span><span class="current-swatch" aria-hidden="true"></span><span id="hex">#1C795D</span><span aria-hidden="true">▾</span>
-          </button>
-          <div id="color-picker" popover aria-labelledby="picker-heading">
-            <h3 id="picker-heading">カラーピッカー</h3>
-            <label class="picker-input">カスタム色 <input type="color" id="color" value="#1c795d"></label>
-            <button type="button" id="picker-eyedropper">スポイト</button>
-          </div>
-          <section class="recent-colors" aria-labelledby="recent-colors-heading">
-            <h3 id="recent-colors-heading">最近使った色</h3>
-            <p id="recent-colors-empty">モデルを塗ると、ここに色が表示されます。</p>
-            <div id="recent-colors" class="palettes" hidden></div>
-          </section>
-          <div id="palettes" class="palettes" aria-label="色見本"></div>
-          <details id="stamps"><summary>文字・画像・スタンプ</summary>
-          <label>形 <select id="stamp-kind"><option value="star">星</option><option value="ring">円環</option><option value="square">四角</option><option value="text">文字</option><option value="image">画像</option></select></label>
-          <label>文字 <input id="stamp-text" maxlength="40" value="SPOOL"></label>
-          <label>画像 <input id="picture" type="file" accept="image/png,image/jpeg,image/webp"></label>
-          <label><input id="stencil" type="checkbox"> 画像を現在色で型抜き</label>
-          <label>大きさ <input id="stamp-size" type="range" min="10" max="600" value="120"></label>
-          <button data-mode="stamp" aria-pressed="false">スタンプで配置</button>
-          <p>見えている三角形ごとに色を付けます。粗いモデルは読み込み前に細分化してください。</p>
-          </details>
-          <details id="colors"><summary>色コード・お気に入り</summary>
-            <div class="tools"><input id="hex-input" aria-label="HEX" maxlength="7" value="#1c795d"><button id="apply-hex">HEXを適用</button></div>
-            <div class="tools"><button id="star">★ 登録・解除</button><button id="reset-recent">最近の色を消去</button></div>
-            <div id="favorites" class="palettes"></div>
-            <div class="rgb"><input id="rgb-r" type="number" min="0" max="255" aria-label="赤 R"><input id="rgb-g" type="number" min="0" max="255" aria-label="緑 G"><input id="rgb-b" type="number" min="0" max="255" aria-label="青 B"></div>
-            <button id="rgb-apply">RGBを適用</button>
-            <button id="palette-save">★ パレット保存</button>
-            <label>パレット読込（最大48色）<input type="file" id="palette-load" accept=".json"></label>
-          </details>
-          <details id="assistant-colors"><summary>自動配色・画像から抽出</summary>
-          <label>最大色数 <select id="ai-count"><option>4</option><option>2</option><option>3</option><option>6</option><option>8</option><option>16</option></select></label>
-          <label>参考画像 <input id="reference" type="file" accept="image/png,image/jpeg,image/webp"></label>
-          <label>テーマ <input id="theme-text" value="海" maxlength="160"></label>
-          <div class="tools"><button id="theme">色名・季節から</button><button id="local-ai">端末AIで提案</button></div>
-          <small>端末AIはブラウザーの言語モデル導入済み環境で動作します。画像は端末内で処理します。</small>
-          <div class="palettes" id="suggestions"></div>
-          <button id="use-stock">候補を所持色に合わせる</button>
-          <label>割り当て <select id="auto-rule"><option value="parts">パーツごと</option><option value="height">高さ Y</option><option value="original">元の色に近い色</option><option value="facing">面の向き</option></select></label>
-          <button id="ai-parts">端末AIでパーツに配色</button>
-          <p>テーマ・パーツ名・位置・寸法と候補色を端末内モデルに渡し、選択面または全体に適用します。使えない場合は下の規則で配色できます。</p>
-          <button id="autocolor">選択面または全体に自動配色</button>
-          </details>
-          <details id="stock-panel"><summary>SPOOL 在庫色・近似色</summary>
-            <p>在庫JSONから残量のある所持品をこの画面に読み込みます。ΔE76 は参考HEX同士の色差で、実測値ではありません。</p>
-            <label>在庫 JSON <input type="file" accept=".json" id="stock-file"></label>
-            <label>メーカー・素材・名前 <input type="search" id="stock-filter"></label>
-            <div id="stock"></div><button id="forget-stock">読み込んだ一覧を閉じる</button>
-          </details>
-          <details id="usage"><summary>使用色・一括置換</summary><p>塗色を選択してから、新しい色を選ぶと一括で置き換えられます。</p><div id="used"></div>
-            <label>編集レイヤーの上限色数 <output id="limit-value">4</output><input type="range" min="1" max="16" value="4" id="limit"></label>
-            <p>編集レイヤー全体を、使用面数の多い色または★の先頭から指定色数までの近似色に置き換えます。</p>
-            <div class="tools"><button id="simplify">色数を削減</button><button id="map-palette">★に置換</button></div></details>
-          <button class="primary" id="paint-selected" type="button" hidden>選択した面を塗る</button>
-          <div class="brush-settings">
-            <label for="diameter">筆のサイズ <output for="diameter" id="diameter-value">1 面</output></label>
-            <input type="range" id="diameter" min="1" max="360" value="1">
-            <label for="finish">質感</label>
-            <select id="finish">
-              <option value="0">標準</option>
-              <option value="1">マット</option>
-              <option value="2">光沢</option>
-            </select>
-          </div>
-        </section>
-        <section class="panel">
           <h2 id="export-tools">書き出し</h2>
           <div class="tools"><button id="png" title="背景透過・選択表示なし">画像 PNG</button><button id="recipe">配色 CSV</button></div>
           <details><summary>作業中の比較・履歴</summary><p>編集レイヤーの配色を1件記録し、現在選んでいるレイヤーに復元します。モデルを閉じるまで有効です。</p>
@@ -290,6 +298,7 @@
             <p>番号を変更したら再度「Bambu向け」で出力してください。番号はスライサーのフィラメント順です。実機のAMS割り当ては印刷前に確認してください。</p>
           </details>
         </section>
+        </div>
       </aside>
     </div>
   </main>

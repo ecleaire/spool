@@ -677,12 +677,22 @@ function start(renderer) {
     const n=Number(diameter.value);
     return event.pointerType==='pen' && event.pressure && select('#pressure').checked ? Math.max(1,Math.round(n*event.pressure)):n;
   }
-  for(const button of all('[data-jump]')) button.onclick=()=>{
-    const target=select('#'+button.dataset.jump);
+  const inspector=select('.inspector');
+  function navigate(id){
+    const target=select('#'+id);
     if(target.tagName==='DETAILS') target.open=true;
-    const top=target.getBoundingClientRect().top;
-    window.scrollBy({top:top-(matchMedia('(max-width:740px)').matches?stage.offsetHeight+10:16),behavior:'smooth'});
-  };
+    const anchor=target.closest('details') || target.closest('.panel');
+    inspector.scrollTop+=anchor.getBoundingClientRect().top-inspector.getBoundingClientRect().top;
+  }
+  for(const button of all('[data-jump]')) button.onclick=()=>navigate(button.dataset.jump);
+  select('#jump-selection').onclick=()=>navigate('advanced');
+  const links=all('[data-jump]');
+  function markSection(){
+    const y=inspector.getBoundingClientRect().top+24;
+    const current=[...links].reverse().find(link=>select('#'+link.dataset.jump).closest('.panel').getBoundingClientRect().top<=y) || links[0];
+    for(const link of links) link.toggleAttribute('data-current',link===current);
+  }
+  inspector.addEventListener('scroll',markSection,{passive:true});
   const theme=select('#dark');
   try {theme.checked=localStorage.getItem('spool-dark')==='1';} catch {}
   document.body.classList.toggle('dark',theme.checked);
@@ -749,8 +759,6 @@ function start(renderer) {
     refreshHistory(); usage(); showLayers(); redrawUV();
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
-    select('#back-step').disabled=select('#undo').disabled;
-    select('#next-step').disabled=select('#redo').disabled;
     for (const id of ['select-all','invert-selection','unpainted']) select('#' + id).disabled = busy || !root;
     select('#erase-selection').disabled = busy || !selected.size;
     const count = [...selected.values()].reduce((sum, faces) => sum + faces.size, 0);
@@ -760,6 +768,7 @@ function start(renderer) {
     paintSelected.textContent = '選択した ' + count.toLocaleString('ja-JP') + ' 面を塗る';
     selectionCount.hidden = !count;
     selectionCount.textContent = count.toLocaleString('ja-JP') + ' 面を選択中';
+    selectionCount.setAttribute('aria-label',selectionCount.textContent+'、選択を解除');
   }
   function rebuildSelection() {
     selectionDirty = false;
@@ -824,6 +833,15 @@ function start(renderer) {
     bucket: '選択した面を一括で着色します。未選択なら、クリックした面とつながる平面を塗ります。',
     pick: '面をクリックして、その面の色を取得します。',
   };
+  function refreshHint(){
+    let hint=hints[mode];
+    if(mode==='select'){
+      const gesture=region.value==='rect'?'四角で囲み':region.value==='lasso'?'なぞって囲み':'面を選び';
+      hint=gesture+'、色見本を押すとその色で塗れます。';
+    }
+    select('#mode-hint').textContent=hint;
+  }
+  region.addEventListener('change',refreshHint);
   function setMode(value) {
     stamps.hide();
     mode = value;
@@ -832,10 +850,10 @@ function start(renderer) {
     controls.mouseButtons.RIGHT = value === 'rotate' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     controls.touches.ONE = value === 'rotate' || penOnly.checked ? THREE.TOUCH.ROTATE : null;
     for (const button of all('button[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === value));
-    select('#mode-hint').textContent = hints[value];
+    refreshHint();
     select('#selection-tools').hidden = value !== 'select' && value !== 'bucket';
-    extend.hidden = value !== 'select';
-    for (const id of ['select-all','invert-selection','unpainted','erase-selection']) select('#' + id).hidden = value !== 'select';
+    select('.select-options').hidden = value !== 'select';
+    for (const id of ['invert-selection','unpainted','erase-selection']) select('#' + id).hidden = value !== 'select';
     selectionOverlay.visible = selected.size > 0 && (value === 'select' || value === 'bucket');
     brushOutline.hidden = true;
     requestRender();
@@ -911,7 +929,7 @@ function start(renderer) {
   for (const button of all('button[data-mode]')) button.addEventListener('click', () => activateTool(button.dataset.mode));
   extend.addEventListener('click', () => extend.setAttribute('aria-pressed', String(extend.getAttribute('aria-pressed') !== 'true')));
   select('#clear-selection').addEventListener('click', () => changeSelection(null, null, false));
-  select('#select-all').addEventListener('click', () => selectFaces());
+  select('#select-all').addEventListener('click', () => {selectFaces();navigate('edit-tools');});
   select('#invert-selection').addEventListener('click', () => selectFaces('invert'));
   select('#unpainted').addEventListener('click', () => selectFaces('unpainted'));
   select('#erase-selection').addEventListener('click', () => {
@@ -997,6 +1015,7 @@ function start(renderer) {
       wrapper.add(root);
       select('#empty').hidden = true;
       select('.quick').hidden=false;
+      inspector.scrollTop=0;markSection();
       select('#view-actions').hidden = false;
       select('#model-name').textContent = fileName;
       select('#face-count').textContent = painted.total.toLocaleString('ja-JP') + ' 面';
@@ -1278,8 +1297,6 @@ function start(renderer) {
     requestRender();
     updateButtons();
   }
-  select('#back-step').onclick=()=>history(undo,redo,false);
-  select('#next-step').onclick=()=>history(redo,undo,true);
   select('#undo').addEventListener('click', () => history(undo, redo, false));
   select('#redo').addEventListener('click', () => history(redo, undo, true));
   let previousMode;
