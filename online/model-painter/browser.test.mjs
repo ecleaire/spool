@@ -856,6 +856,48 @@ try {
   assert.equal(await q('color').inputValue(),'#ff88cc');
   assert.deepEqual(errors,[]);
   console.log('PASS mixed materials and direct color picker');
+  await input.setInputFiles({name:'uv-square.obj',mimeType:'text/plain',buffer:Buffer.from(
+    'v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nf 1 2 3\nf 1 3 4\n'
+  )});
+  await opened('uv-square.obj');
+  await page.locator('[data-jump="uv-panel"]').click();
+  await q('unwrap').click();
+  assert.match(await q('uv-message').innerText(),/^1 区画/);
+  const hitUV=async()=>{
+    const uv=q('uv-canvas');
+    await uv.scrollIntoViewIfNeeded();
+    const r=await uv.boundingBox();
+    await uv.click({position:{x:r.width*.3,y:r.height*.3}});
+  };
+  await q('uv-color').click();
+  await q('picker-hex').fill('#8DC');
+  await q('picker-apply').click();
+  await hitUV();
+  assert.match((await download('配色 CSV')).toString(),/#88ddcc,1,/i);
+  await q('versions').click();
+  assert.match(await q('history').innerText(),/UV着色/);
+  await q('log-undo').click();
+  assert.match(await q('history').innerText(),/やり直し可/);
+  await q('log-redo').click();
+  await page.locator('#change-log form button').click();
+  await q('uv-tool').selectOption('fill');
+  await page.locator('#uv-swatches [data-color="#cd3b40"]').click();
+  await hitUV();
+  assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
+  await q('uv-tool').selectOption('island');
+  await hitUV();
+  assert.match(await q('selection-count').innerText(),/^2 面/);
+  await q('uv-clear').click();
+  const sheet=await download('展開図 PNG');
+  assert.equal(sheet.readUInt32BE(16),2048);
+  const unfolded=await download('作業を保存');
+  await input.setInputFiles(objects[0]);await opened('left.obj');
+  await input.setInputFiles({name:'unfolded.spoolpaint',mimeType:'application/octet-stream',buffer:unfolded});
+  await opened('uv-square.obj');
+  assert.ok((await coords())>0);
+  assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
+  assert.deepEqual(errors,[]);
+  console.log('PASS UV unfolding, brush, island fill, history, PNG and project');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
   await browser?.close();

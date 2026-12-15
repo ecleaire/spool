@@ -250,3 +250,18 @@ body:has(#empty:not([hidden])) .model-row{display:none}
   .mix-row .presets{grid-column:1/-1}
   .mix-row+.mix-row{margin-top:6px;padding-top:6px}
 }
+
+header .version{padding:3px;border:0;background:transparent;min-height:30px;text-decoration:underline;text-underline-offset:3px}
+#change-log{width:min(94vw,510px);max-height:86dvh;background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:14px;padding:18px;font-size:.9rem}
+#change-log::backdrop{background:#10271eb0}
+#change-log form{float:right}
+#change-log h2{margin-top:0}
+#history{max-height:28dvh;line-height:1.9}
+#history .future{opacity:.6}
+#uv-part{max-width:75%}
+#uv-panel .tools{margin:6px 0}
+#uv-canvas{margin:6px 0;cursor:crosshair}
+#uv-swatches{margin:5px 0;grid-template-columns:repeat(6,1fr)}
+#uv-color{border-left:18px solid var(--uv-color)}
+.panel-heading .open-log{font-size:.8rem;min-height:32px;padding:3px 9px}
+@media(max-width:380px){.sections button{font-size:.74rem;padding:0 2px}}

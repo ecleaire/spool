@@ -1,3 +1,5 @@
+import {unwrap,islands} from './unwrap.js';
+import {downloadBlob} from './project.js';
 import * as THREE from 'three';
 export function putUV(entry,values){
   const mesh=entry.mesh;
@@ -5,7 +7,7 @@ export function putUV(entry,values){
   else mesh.geometry.deleteAttribute('uv');
   entry.uvEdited=!!values;
 }
-export function setupUV(select,state,save,notify){
+export function setupUV(select,state,save,notify,apply){
   const area=select('#uv-canvas'),ctx=area.getContext('2d'),panel=select('#uv-panel');
   let drag;
   const size=area.width;
@@ -17,38 +19,127 @@ export function setupUV(select,state,save,notify){
     }else for(let i=0;i<entry.count*3;i++)indices.push(i);
     return indices;
   }
+  const tool=select('#uv-tool'),part=select('#uv-part'),message=select('#uv-message');
+  let current,stroke,cache;
+  function draw(canvas,entry,values,highlight){
+    const c=canvas.getContext('2d'),w=canvas.width;
+    const chosen=state().selected.get(entry);
+    c.fillStyle='#15332c';c.fillRect(0,0,w,w);
+    c.lineWidth=w/900;
+    for(let f=0;f<entry.count;f++){
+      c.beginPath();
+      for(let j=0;j<3;j++){
+        const k=f*6+2*j;
+        c[j?'lineTo':'moveTo'](values[k]*w,(1-values[k+1])*w);
+      }
+      c.closePath();
+      const marked=highlight&&chosen?.has(f);
+      c.fillStyle=entry.paint.get(f)?.hex??'#395b50';c.fill();
+      c.strokeStyle=marked?'#ffda46':'#b5facd';c.lineWidth=w/(marked?220:950);c.stroke();
+    }
+  }
   function render(){
     if(!panel.open)return;
-    const entry=state().entry;
+    const {entry}=state();
+    const parts=select('#parts');
+    if(current!==entry){
+      current=entry;cache=stroke=drag=null;
+      part.replaceChildren(...[...parts.options].map(o=>new Option(o.text,o.value)));
+      part.selectedIndex=parts.selectedIndex;
+      message.textContent='筆でなぞると面ごとに、バケツはつながる区画全体に塗れます。';
+    }
     ctx.fillStyle='#15332c';ctx.fillRect(0,0,size,size);
     if(!entry)return;
-    const uv=drag?.values??entry.mesh.geometry.attributes.uv?.array;
+    const uv=entry.mesh.geometry.attributes.uv;
     if(!uv){
-      ctx.fillStyle='white';ctx.font='22px sans-serif';ctx.fillText('平面投影でUVを作成',28,52);return;
+      ctx.fillStyle='white';ctx.font='22px sans-serif';ctx.fillText('「UV展開」で展開図を作成',28,52);return;
     }
-    ctx.lineWidth=1;ctx.strokeStyle='#477263';ctx.beginPath();
-    for(let n=1;n<8;n++){
-      const x=n*size/8;
-      ctx.moveTo(x,0);ctx.lineTo(x,size);ctx.moveTo(0,x);ctx.lineTo(size,x);
-    }
-    ctx.stroke();
-    const indices=drag?.indices??vertices(entry);
-    ctx.strokeStyle='#b5facd';ctx.beginPath();
-    for(let j=0;j<indices.length;j+=3){
-      for(let k=0;k<3;k++){
-        const i=indices[j+k]*2;
-        ctx[k?'lineTo':'moveTo'](uv[i]*size,(1-uv[i+1])*size);
-      }
-      ctx.closePath();
-    }
-    ctx.stroke();
+    if(cache?.uv!==uv)cache=null;
+    draw(area,entry,drag?.values??uv.array,true);
   }
-  function commit(entry,after){
+  part.onchange=()=>{
+    select('#parts').selectedIndex=part.selectedIndex;
+    select('#parts').dispatchEvent(new Event('change'));
+  };
+  select('#unwrap').onclick=()=>{
+    const {entry,busy}=state();
+    if(!entry||busy||stroke||drag)return;
+    try{
+      const result=unwrap(entry,select('#unwrap-mode').value==='tri');
+      commit(entry,result.values,'UV展開');
+      tool.value='brush';
+      message.textContent=result.count.toLocaleString()+' 区画に展開しました。色を選んで展開図をなぞってください。';
+    }catch(error){notify(error.message,true);}
+  };
+  select('#uv-png').onclick=()=>{
+    const {entry}=state();
+    const uv=entry?.mesh.geometry.attributes.uv;
+    if(!uv)return notify('先にUV展開してください。',true);
+    const out=document.createElement('canvas');out.width=out.height=2048;
+    draw(out,entry,uv.array,false);
+    out.toBlob(blob=>blob?downloadBlob(blob,'UV-layout.png'):notify('PNGを作成できませんでした。',true));
+  };
+  // Spatial bins keep repeated pen samples independent of the full face count.
+  function locate(entry,u,v){
+    if(u<0||v<0||u>1||v>1)return -1;
+    const uv=entry.mesh.geometry.attributes.uv;
+    const bin=x=>Math.min(23,Math.max(0,Math.floor(24*x)));
+    if(cache?.uv!==uv){
+      cache={uv,bins:Array.from({length:576},()=>[]),wide:[]};
+      for(let f=0;f<entry.count;f++){
+        const i=f*3;
+        const a=uv.getX(i),b=uv.getX(i+1),c=uv.getX(i+2),d=uv.getY(i),e=uv.getY(i+1),h=uv.getY(i+2);
+        const x=bin(Math.min(a,b,c)),y=bin(Math.min(d,e,h)),r=bin(Math.max(a,b,c)),t=bin(Math.max(d,e,h));
+        if((r-x+1)*(t-y+1)>32){cache.wide.push(f);continue;}
+        for(let j=y;j<=t;j++)for(let k=x;k<=r;k++)cache.bins[j*24+k].push(f);
+      }
+    }
+    for(const faces of [cache.bins[bin(v)*24+bin(u)],cache.wide])for(const f of faces){
+      const i=f*3,x=uv.getX(i),y=uv.getY(i),a=uv.getX(i+1)-x,b=uv.getY(i+1)-y,c=uv.getX(i+2)-x,d=uv.getY(i+2)-y;
+      const det=a*d-b*c;
+      if(Math.abs(det)<1e-15)continue;
+      const s=((u-x)*d-(v-y)*c)/det,t=((v-y)*a-(u-x)*b)/det;
+      if(s>=-1e-7&&t>=-1e-7&&s+t<=1.0000001)return f;
+    }
+    return -1;
+  }
+  function sample(e){
+    const [u,v]=at(e),{entry,last,faces}=stroke;
+    const [x,y]=last??[u,v];
+    const steps=Math.min(512,Math.max(1,Math.ceil(Math.hypot(u-x,v-y)*size)));
+    for(let n=1;n<=steps;n++){
+      const f=locate(entry,x+(u-x)*n/steps,y+(v-y)*n/steps);
+      if(f<0||faces.has(f))continue;
+      faces.add(f);
+      const uv=cache.uv;
+      ctx.beginPath();
+      for(let i=f*3;i<f*3+3;i++)ctx[i===f*3?'moveTo':'lineTo'](uv.getX(i)*size,(1-uv.getY(i))*size);
+      ctx.fillStyle=stroke.mode==='erase'?'#395b50':select('#color').value;ctx.fill();
+    }
+    stroke.last=[u,v];
+  }
+  function startPainting(e,entry,uv){
+    const mode=tool.value;
+    if(mode==='brush'||mode==='erase'){
+      stroke={entry,id:e.pointerId,mode,faces:new Set(),uv};
+      area.setPointerCapture(e.pointerId);sample(e);return;
+    }
+    const hit=locate(entry,...at(e));
+    if(hit<0)return;
+    const faces=new Set([hit]);
+    if(mode!=='select'){
+      if(entry.count>150000)return notify('区画操作は1パーツ15万面までです。',true);
+      cache.groups??=islands(entry,null,uv);
+      cache.groups.forEach((g,f)=>{if(g===cache.groups[hit])faces.add(f);});
+    }
+    apply(entry,faces,mode,e.shiftKey);
+  }
+  function commit(entry,after,label='UV編集'){
     if(!after.every(Number.isFinite))return notify('座標が範囲外です。',true);
     const src=entry.mesh.geometry.attributes.uv;
     let before;
     if(src){before=new Float32Array(src.count*2);for(let i=0;i<src.count;i++){before[i*2]=src.getX(i);before[i*2+1]=src.getY(i);}}
-    save({label:'UV編集',uv:true,entry,before,after,length:1,weight:entry.count*4});
+    save({label,uv:true,entry,before,after,length:1,weight:entry.count*4});
     render();
   }
   function edit(action){
@@ -93,7 +184,9 @@ export function setupUV(select,state,save,notify){
   area.onpointerdown=e=>{
     const {entry,busy}=state();
     const uv=entry?.mesh.geometry.attributes.uv;
-    if(!uv||busy||drag)return;
+    if(busy||drag||stroke||!e.isPrimary||e.button!==0)return;
+    if(!uv)return notify('先にUV展開してください。',true);
+    if(tool.value!=='move')return startPainting(e,entry,uv);
     const indices=vertices(entry),[u,v]=at(e);
     let best=.055,hit;
     for(const i of indices){
@@ -106,16 +199,25 @@ export function setupUV(select,state,save,notify){
     area.setPointerCapture(e.pointerId);
   };
   area.onpointermove=e=>{
+    if(stroke?.id===e.pointerId)return sample(e);
     if(drag?.id!==e.pointerId)return;
     const [u,v]=at(e);
     for(const i of drag.targets){drag.values[i*2]=u;drag.values[i*2+1]=v;}
     render();
   };
   area.onpointerup=e=>{
+    if(stroke?.id===e.pointerId){
+      sample(e);
+      const {entry,faces,mode,uv}=stroke;stroke=null;
+      if(entry===state().entry&&uv===entry.mesh.geometry.attributes.uv&&!state().busy&&faces.size)apply(entry,faces,mode);
+      render();return;
+    }
     if(drag?.id!==e.pointerId)return;
     const {entry,values}=drag;drag=null;
     if(entry===state().entry && !state().busy)commit(entry,values);
   };
-  area.onpointercancel=()=>{drag=null;render();};
+  area.onpointercancel=area.onlostpointercapture=e=>{
+    if(e.pointerId===drag?.id||e.pointerId===stroke?.id){drag=stroke=null;render();}
+  };
   return render;
 }

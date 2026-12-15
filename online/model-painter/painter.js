@@ -383,11 +383,18 @@ function start(renderer) {
   };
   function refreshHistory(){
     const list=select('#history');
-    list.replaceChildren(...undo.slice(-15).reverse().map(changes=>{
+    const items=[...undo,...redo.slice().reverse()];
+    list.replaceChildren(...items.map((changes,i)=>{
       const li=document.createElement('li');
-      li.textContent=changes.label || changes.length.toLocaleString()+' 面・'+(changes[0].after?.hex||'消去');
+      const pending=i>=undo.length;
+      li.classList.toggle('future',pending);
+      const label=changes.label||[(changes.operation||'着色'),changes.length.toLocaleString()+' 面',changes[0].after?.hex||'消去'].join('・');
+      li.textContent=(pending?'やり直し可　':i===undo.length-1?'現在　':'')+changes.time+'　'+label;
       return li;
-    }));
+    }).reverse());
+    if(!items.length)list.textContent='まだ変更はありません。';
+    select('#log-undo').disabled=busy||!undo.length;
+    select('#log-redo').disabled=busy||!redo.length;
   }
   const wireCopies=new Map();
   const previewCoats={
@@ -616,7 +623,22 @@ function start(renderer) {
   };
   const redrawUV=setupUV(select,()=>({entry:stack?.parts[parts.selectedIndex],selected,busy:busy||!!stroke}),change=>{
     putUV(change.entry,change.after);record(change);requestRender();announce('UVを更新しました。');
-  },announce);
+  },announce,(entry,faces,tool,shift)=>{
+    if(tool==='island'||tool==='select'){
+      const prior=new Map(selected),add=shift||extend.getAttribute('aria-pressed')==='true';
+      choose((e,i)=>(e===entry&&faces.has(i))||(add&&prior.get(e)?.has(i)));
+      return;
+    }
+    if(denyPaint())return lockedMessage();
+    const changes=[],value=tool==='erase'?undefined:paintValue();
+    for(const f of faces)if(!selectionOnly.checked||selected.get(entry)?.has(f))applyColor(changes,entry,f,value);
+    changes.operation=tool==='erase'?'UV消去':tool==='fill'?'UVバケツ':'UV着色';
+    record(changes);
+    if(selectionDirty)rebuildSelection();
+    selectionOverlay.visible=false;requestRender();
+    announce(changes.length?changes.operation+'　'+changes.length+' 面':'変更なし。色と選択範囲の設定を確認してください。');
+  });
+  select('#uv-clear').onclick=()=>changeSelection(null,null,false);
   const live=collaboration(select,()=>({stack,busy:busy||!!stroke||!!drag,clean:true}),(layer,changes)=>{
     for(const {entry,face,value} of changes){
       stack.write(entry,face,value,layer);modified.add(entry);
@@ -965,6 +987,7 @@ function start(renderer) {
   }
   function showColor() {
     refreshStock();
+    select('#uv-color').style.setProperty('--uv-color',color.value);
     select('#hex-input').value=color.value.toUpperCase();
     ['r','g','b'].forEach((id,i)=>select('#rgb-'+id).value=parseInt(color.value.slice(1+i*2,3+i*2),16));
     select('#hex').textContent = color.value.toUpperCase();
@@ -996,6 +1019,14 @@ function start(renderer) {
     return button;
   }
   select('#palettes').append(...palette.map(([name, value]) => swatch(name, value)));
+  select('#uv-swatches').append(...palette.map(([name,value])=>{
+    const b=document.createElement('button');b.dataset.color=value;b.style.setProperty('--swatch',value);
+    b.setAttribute('aria-label','UV用 '+name);
+    b.onclick=()=>{color.value=value;showColor();};return b;
+  }));
+  let pickerAnchor=openPicker;
+  openPicker.addEventListener('click',()=>{pickerAnchor=openPicker;});
+  select('#uv-color').onclick=e=>{pickerAnchor=e.currentTarget;colorPicker.showPopover();};
   function renderRecentColors() {
     recentPalette.replaceChildren(...recentColors.map(value => swatch(value.toUpperCase(), value)));
     recentPalette.hidden = !recentColors.length;
@@ -1071,7 +1102,7 @@ function start(renderer) {
     color.value=hex;
     showColor();
     if(mode!=='select'&&mode!=='bucket')setMode('paint');
-    applyChosenColor();
+    if(pickerAnchor===openPicker)applyChosenColor();
   }
   select('#picker-apply').onclick=commitPicker;
   hexField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitPicker();}};
@@ -1080,7 +1111,7 @@ function start(renderer) {
   });
   function positionColorPicker() {
     if (!colorPicker.matches(':popover-open')) return;
-    const anchor = openPicker.getBoundingClientRect();
+    const anchor = pickerAnchor.getBoundingClientRect();
     const {offsetWidth: width, offsetHeight: height} = colorPicker;
     const below = anchor.bottom + height + 16 <= innerHeight;
     colorPicker.style.left = Math.max(8, Math.min(anchor.left, innerWidth - width - 8)) + 'px';
@@ -1263,6 +1294,7 @@ function start(renderer) {
   function record(changes) {
     if (!changes.length) return;
     live.send(changes);
+    changes.time=new Date().toLocaleTimeString('ja-JP');
     undo.push(changes);
     let weight=changes.weight||changes.length;
     for(let i=undo.length-2;i>=0;i--){
@@ -1297,6 +1329,7 @@ function start(renderer) {
         stack.write(entry,face,after,layer);modified.add(entry);
       }
     }
+    changes.operation=whole?'全体の質感':'選択面の質感';
     if(changes.length)record(changes);
     if(selectionDirty)rebuildSelection();
     selectionOverlay.visible=false;
@@ -1512,6 +1545,11 @@ function start(renderer) {
   }
   select('#undo').addEventListener('click', () => history(undo, redo, false));
   select('#redo').addEventListener('click', () => history(redo, undo, true));
+  for(const button of all('#versions,.open-log'))button.onclick=()=>{
+    refreshHistory();select('#change-log').showModal();
+  };
+  select('#log-undo').onclick=()=>history(undo,redo,false);
+  select('#log-redo').onclick=()=>history(redo,undo,true);
   let previousMode;
   function endRotate(){
     if(previousMode){setMode(previousMode);previousMode=null;}
