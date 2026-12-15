@@ -643,6 +643,18 @@ function start(renderer) {
     selectionOverlay.visible=false;requestRender();
     announce(changes.length?changes.operation+'　'+changes.length+' 面':'変更なし。色と選択範囲の設定を確認してください。');
   });
+  const findButton=select('#uv-find');
+  function findOnModel(active){
+    findButton.setAttribute('aria-pressed',String(active));
+    canvas.toggleAttribute('data-find',active);
+    findButton.textContent=active?'中止':'3Dから探す';
+    if(active)announce('3Dモデルで塗りたい面を押してください。');
+  }
+  document.addEventListener('pointerdown',event=>{
+    if(canvas.hasAttribute('data-find')&&event.target!==canvas&&!findButton.contains(event.target))findOnModel(false);
+  },true);
+  findButton.onclick=()=>findOnModel(!canvas.hasAttribute('data-find'));
+  select('#uv-panel').addEventListener('toggle',e=>{if(!e.target.open)findOnModel(false);});
   select('#uv-clear').onclick=()=>changeSelection(null,null,false);
   const live=collaboration(select,()=>({stack,busy:busy||!!stroke||!!drag,clean:true}),(layer,changes)=>{
     for(const {entry,face,value} of changes){
@@ -800,6 +812,7 @@ function start(renderer) {
   function markSection(){
     const y=inspector.getBoundingClientRect().top+24;
     const current=[...links].reverse().find(link=>select('#'+link.dataset.jump).closest('.panel').getBoundingClientRect().top<=y) || links[0];
+    if(current?.dataset.jump!=='uv-panel')findOnModel(false);
     for(const link of links) link.toggleAttribute('data-current',link===current);
   }
   inspector.addEventListener('scroll',markSection,{passive:true});
@@ -1420,6 +1433,16 @@ function start(renderer) {
     paintWithRays(active, previousX, previousY, x, y);
   }
   canvas.addEventListener('pointerdown', event => {
+    if(canvas.hasAttribute('data-find')&&root&&!graphicsLost&&!busy&&event.isPrimary&&event.button===0){
+      event.preventDefault();event.stopImmediatePropagation();
+      const point=faceAt(event.clientX,event.clientY);
+      if(!point)return announce('モデルの面を押してください。');
+      findOnModel(false);
+      parts.selectedIndex=stack.parts.indexOf(point.entry);
+      parts.dispatchEvent(new Event('change'));
+      redrawUV.focusFace(point.entry,point.face);
+      return;
+    }
     if(graphicsLost || (event.pointerType==='touch' && penOnly.checked)) return;
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
@@ -1571,6 +1594,7 @@ function start(renderer) {
   window.addEventListener('keyup',event=>{if(event.code==='Space')endRotate();});
   const toolKeys = {h:'rotate', b:'paint', v:'select', g:'bucket', i:'pick', e:'erase'};
   window.addEventListener('keydown', event => {
+    if(event.key==='Escape'&&canvas.hasAttribute('data-find')){findOnModel(false);return;}
     if (!root || busy || stroke || event.defaultPrevented || event.isComposing || event.altKey ||
         event.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable]') ||
         colorPicker.matches(':popover-open')) return;

@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.12.0</button></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
+    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.13.0</button></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
@@ -180,8 +180,16 @@
             <label id="uv-part-row">パーツ <select id="uv-part" aria-label="展開するパーツ"></select></label>
             <div class="uv-tools"><button data-uv-mode="brush">筆</button><button data-uv-mode="fill">バケツ</button><button data-uv-mode="erase">消しゴム</button><button id="uv-color">色を選ぶ</button></div>
             <div id="uv-swatches" class="palettes" aria-label="UVの色見本"></div>
-            <small id="uv-message" role="status"></small>
+            <div class="uv-nav" role="group" aria-label="展開図の表示">
+              <button id="uv-find" aria-pressed="false">3Dから探す</button>
+              <button id="uv-minus" aria-label="展開図を縮小">−</button>
+              <button id="uv-reset" title="展開図全体を表示">100%</button>
+              <button id="uv-plus" aria-label="展開図を拡大">＋</button>
+              <button id="uv-pan" aria-pressed="false">移動</button>
+            </div>
             <canvas id="uv-canvas" width="512" height="512" aria-label="UV座標"></canvas>
+            <small id="uv-message" role="status"></small>
+            <small>2本指またはホイールで拡大・縮小。倍率を押すと全体表示に戻ります。</small>
             <div class="tools"><button id="uv-png">展開図 PNG</button><button id="uv-clear">選択解除</button></div>
             <details id="uv-advanced"><summary>展開し直す・面選択・位置調整</summary>
             <div class="uv-tools"><button data-uv-mode="select">面選択</button><button data-uv-mode="island">区画選択</button><button data-uv-mode="move">頂点移動</button></div>
@@ -363,6 +371,7 @@
   <ol id="history"></ol>
   <div class="tools"><button id="log-undo">1つ戻す</button><button id="log-redo">やり直す</button></div>
   <h3>バージョン別の更新内容</h3>
+  <p><b>v1.13.0</b>　3Dで押した面をUV上で拡大。ピンチ、ホイール、移動と全体表示に対応。</p>
   <p><b>v1.12.0</b>　UVがないパーツを自動展開。筆・バケツ・消しゴムをすぐ使えるように変更。</p>
   <p><b>v1.11.0</b>　自動UV展開、展開図での着色・選択、PNG出力、変更履歴。</p>
   <p><b>v1.10.0</b>　透明度・メタリック度・光沢度の同時指定。カラーピッカーにHEX入力とスポイトを追加。</p>

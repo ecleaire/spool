@@ -289,3 +289,18 @@ header .version{padding:3px;border:0;background:transparent;min-height:30px;text
   #uv-canvas{width:min(100%,max(145px,calc(72dvh - 257px)))}
   #uv-message{font-size:.74rem}
 }
+
+.uv-nav{display:flex;gap:4px;margin-top:5px}
+.uv-nav button{padding:3px;flex:1;font-size:.83rem;min-height:36px;white-space:nowrap}
+.uv-nav #uv-find{flex:2.5}
+.uv-nav #uv-reset,.uv-nav #uv-pan{flex:1.6}
+#uv-canvas[data-pan]{cursor:grab}
+#uv-canvas[data-pan]:active{cursor:grabbing}
+#viewport canvas[data-find]{cursor:crosshair}
+@media(max-width:740px) and (orientation:portrait){
+  #uv-canvas{width:min(100%,max(155px,calc(69dvh - 335px)))}
+}
+@media(max-width:740px) and (orientation:portrait) and (max-height:715px){
+  #uv-canvas{width:min(100%,max(132px,calc(72dvh - 278px)))}
+  .uv-nav button{min-height:32px;font-size:.76rem}
+}

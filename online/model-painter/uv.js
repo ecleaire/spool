@@ -23,13 +23,56 @@ export function setupUV(select,state,save,notify,apply){
   let current,stroke,cache,mode='brush',preview;
   const buttons=panel.querySelectorAll('[data-uv-mode]');
   const tips={brush:'なぞって着色',fill:'区画を押して一括着色',erase:'なぞって消去',select:'押して面を選択',island:'押して区画を選択',move:'頂点をドラッグして移動'};
+  const panButton=select('#uv-pan'),reset=select('#uv-reset');
+  let zoom=1,left=0,top=0,panning=false,gesture,pendingTap,focus=-1,frame;
+  const touches=new Map();
+  function setPan(on){
+    panning=on;
+    panButton.setAttribute('aria-pressed',String(on));
+    area.toggleAttribute('data-pan',on);
+  }
+  function view(scale,x,y){
+    zoom=Math.max(1,Math.min(16,scale));
+    left=Math.min(0,Math.max(1-zoom,x));
+    top=Math.min(0,Math.max(1-zoom,y));
+    reset.textContent=Math.round(zoom*100)+'%';
+    select('#uv-minus').disabled=zoom<=1;
+    select('#uv-plus').disabled=zoom>=16;
+    panButton.disabled=zoom<=1;
+    if(zoom===1)setPan(false);
+  }
+  function schedule(){
+    frame??=requestAnimationFrame(()=>{frame=null;if(!stroke)render();});
+  }
+  function magnify(scale,x=.5,y=.5){
+    if(stroke||drag||gesture)return;
+    const ratio=Math.min(16,Math.max(1,scale))/zoom;
+    view(zoom*ratio,x-(x-left)*ratio,y-(y-top)*ratio);
+    render();
+  }
+  select('#uv-minus').onclick=()=>magnify(zoom/2);
+  select('#uv-plus').onclick=()=>magnify(zoom*2);
+  reset.onclick=()=>{focus=-1;magnify(1);};
+  panButton.onclick=()=>setPan(!panning);
+  area.addEventListener('wheel',e=>{
+    e.preventDefault();
+    magnify(zoom*(e.deltaY<0?1.25:.8),...local(e));
+  },{passive:false});
+  function local(e){
+    const r=area.getBoundingClientRect();
+    return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];
+  }
+  function pinch(){
+    const [[x,y],[u,v]]=[...touches.values()];
+    return {x:(x+u)/2,y:(y+v)/2,d:Math.max(.01,Math.hypot(x-u,y-v))};
+  }
   function setTool(value){
     mode=value;
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.uvMode===mode));
     const info=current?.mesh.geometry.attributes.uv?'UVあり':preview?.info;
     message.textContent=preview?.error&&!current?.mesh.geometry.attributes.uv?preview.error:(info?info+'　':'')+tips[mode];
   }
-  for(const b of buttons)b.onclick=()=>setTool(b.dataset.uvMode);
+  for(const b of buttons)b.onclick=()=>{setPan(false);setTool(b.dataset.uvMode);};
   select('#uv-advanced').ontoggle=e=>{
     if(!e.target.open&&['select','island','move'].includes(mode))setTool('brush');
   };
@@ -52,6 +95,8 @@ export function setupUV(select,state,save,notify,apply){
     const c=canvas.getContext('2d'),w=canvas.width;
     const chosen=state().selected.get(entry);
     c.fillStyle='#15332c';c.fillRect(0,0,w,w);
+    const scale=highlight?zoom:1;
+    if(highlight)c.setTransform(zoom,0,0,zoom,left*w,top*w);
     c.lineWidth=w/900;
     for(let f=0;f<entry.count;f++){
       c.beginPath();
@@ -60,9 +105,22 @@ export function setupUV(select,state,save,notify,apply){
         c[j?'lineTo':'moveTo'](values[k]*w,(1-values[k+1])*w);
       }
       c.closePath();
-      const marked=highlight&&chosen?.has(f);
+      const marked=highlight&&(chosen?.has(f)||focus===f);
       c.fillStyle=entry.paint.get(f)?.hex??'#395b50';c.fill();
-      c.strokeStyle=marked?'#ffda46':'#b5facd';c.lineWidth=w/(marked?220:950);c.stroke();
+      c.strokeStyle=marked?'#ffda46':'#b5facd';c.lineWidth=w/(marked?220:950)/scale;c.stroke();
+    }
+    if(highlight&&focus>=0){
+      c.beginPath();
+      for(let j=0;j<3;j++){
+        const i=focus*6+j*2;
+        c[j?'lineTo':'moveTo'](values[i]*w,(1-values[i+1])*w);
+      }
+      c.closePath();
+      c.save();
+      c.lineJoin='round';
+      c.lineWidth=9/zoom;c.strokeStyle='#112b24';c.stroke();
+      c.lineWidth=5/zoom;c.strokeStyle='#ffe436';c.stroke();
+      c.restore();
     }
   }
   function render(){
@@ -70,12 +128,13 @@ export function setupUV(select,state,save,notify,apply){
     const {entry}=state();
     const parts=select('#parts');
     if(current!==entry){
-      current=entry;preview=cache=stroke=drag=null;mode="brush";
+      current=entry;preview=cache=stroke=drag=gesture=pendingTap=null;mode="brush";
+      touches.clear();focus=-1;view(1,0,0);
       part.replaceChildren(...[...parts.options].map(o=>new Option(o.text,o.value)));
       part.selectedIndex=parts.selectedIndex;
       select('#uv-part-row').hidden=parts.options.length<2;
     }
-    ctx.fillStyle='#15332c';ctx.fillRect(0,0,size,size);
+    ctx.resetTransform();ctx.fillStyle='#15332c';ctx.fillRect(0,0,size,size);
     if(!entry)return;
     const uv=coordinates(entry);
     setTool(mode);
@@ -94,7 +153,7 @@ export function setupUV(select,state,save,notify,apply){
     if(!entry||busy||stroke||drag)return;
     try{
       const result=unwrap(entry,select('#unwrap-mode').value==='tri');
-      commit(entry,result.values,'UV展開');
+      focus=-1;view(1,0,0);commit(entry,result.values,'UV展開');
       setTool('brush');
       message.textContent=result.count.toLocaleString()+' 区画に展開しました。色を選んで展開図をなぞってください。';
     }catch(error){notify(error.message,true);}
@@ -206,17 +265,36 @@ export function setupUV(select,state,save,notify,apply){
   panel.ontoggle=render;
   select('#parts').addEventListener('change',render);
   function at(e){
-    const r=area.getBoundingClientRect();
-    return [(e.clientX-r.left)/r.width,1-(e.clientY-r.top)/r.height];
+    const [x,y]=local(e);
+    return [(x-left)/zoom,1-(y-top)/zoom];
   }
   area.onpointerdown=e=>{
     const {entry,busy}=state();
     const uv=coordinates(entry);
-    if(busy||drag||stroke||!e.isPrimary||e.button!==0)return;
-    if(!uv)return notify('先にUV展開してください。',true);
+    if(busy||!uv)return;
+    if(e.pointerType==='touch'){
+      touches.set(e.pointerId,local(e));
+      area.setPointerCapture(e.pointerId);
+      if(touches.size>1){
+        stroke=drag=pendingTap=null;
+        gesture={...pinch(),zoom,left,top,pinch:true};
+        render();return;
+      }
+    }
+    if(drag||stroke||gesture||!e.isPrimary)return;
+    if(panning||e.button===1){
+      const [x,y]=local(e);
+      gesture={x,y,left,top,id:e.pointerId};
+      area.setPointerCapture(e.pointerId);return;
+    }
+    if(e.button!==0)return;
+    focus=-1;
+    if(e.pointerType==='touch'&&['fill','select','island'].includes(mode)){
+      pendingTap=e.pointerId;return;
+    }
     if(mode!=='move')return startPainting(e,entry,uv);
     const indices=vertices(entry),[u,v]=at(e);
-    let best=.055,hit;
+    let best=.055/zoom,hit;
     for(const i of indices){
       const d=Math.hypot(uv.getX(i)-u,uv.getY(i)-v);
       if(d<best){best=d;hit=i;}
@@ -227,13 +305,39 @@ export function setupUV(select,state,save,notify,apply){
     area.setPointerCapture(e.pointerId);
   };
   area.onpointermove=e=>{
+    if(touches.has(e.pointerId))touches.set(e.pointerId,local(e));
+    if(gesture?.pinch){
+      if(touches.size<2)return;
+      const p=pinch(),g=gesture;
+      const scale=Math.max(1,Math.min(16,g.zoom*p.d/g.d));
+      view(scale,p.x-(g.x-g.left)*scale/g.zoom,p.y-(g.y-g.top)*scale/g.zoom);
+      schedule();return;
+    }
+    if(gesture?.id===e.pointerId){
+      const [x,y]=local(e);
+      view(zoom,gesture.left+x-gesture.x,gesture.top+y-gesture.y);
+      schedule();return;
+    }
     if(stroke?.id===e.pointerId)return sample(e);
     if(drag?.id!==e.pointerId)return;
     const [u,v]=at(e);
     for(const i of drag.targets){drag.values[i*2]=u;drag.values[i*2+1]=v;}
     render();
   };
+  function endGesture(e){
+    touches.delete(e.pointerId);
+    if(!gesture)return false;
+    if(!touches.size||gesture.id===e.pointerId)gesture=null;
+    render();return true;
+  }
   area.onpointerup=e=>{
+    if(endGesture(e))return;
+    if(pendingTap===e.pointerId){
+      pendingTap=null;
+      const {entry,busy}=state();
+      if(!busy&&entry===current&&['fill','select','island'].includes(mode))startPainting(e,entry,coordinates(entry));
+      return;
+    }
     if(stroke?.id===e.pointerId){
       sample(e);
       const {entry,faces,mode,uv}=stroke;stroke=null;
@@ -245,7 +349,22 @@ export function setupUV(select,state,save,notify,apply){
     if(entry===state().entry && !state().busy)commit(entry,values);
   };
   area.onpointercancel=area.onlostpointercapture=e=>{
+    if(pendingTap===e.pointerId)pendingTap=null;
+    if(endGesture(e))return;
     if(e.pointerId===drag?.id||e.pointerId===stroke?.id){drag=stroke=null;render();}
+  };
+  render.focusFace=(entry,face)=>{
+    render();
+    const uv=coordinates(entry);
+    if(!uv||entry!==current)return;
+    const i=face*3;
+    const x=[0,1,2].map(k=>uv.getX(i+k)),y=[0,1,2].map(k=>uv.getY(i+k));
+    const span=Math.max(Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y),.001);
+    const scale=Math.max(1,Math.min(16,.65/span));
+    const u=(x[0]+x[1]+x[2])/3,v=(y[0]+y[1]+y[2])/3;
+    if(u<0||u>1||v<0||v>1)return notify('この面はUVの表示範囲外です。展開し直すと表示できます。',true);
+    focus=face;setPan(false);view(scale,.5-u*scale,.5-(1-v)*scale);render();
+    notify('黄色の枠が選んだ面です。');
   };
   return render;
 }

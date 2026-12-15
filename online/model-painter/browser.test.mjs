@@ -865,6 +865,20 @@ try {
   await page.waitForFunction(()=>document.querySelector('#uv-message').textContent.startsWith('1 区画を自動展開'));
   assert.ok(await q('undo').isDisabled());
   assert.equal(await q('uv-part-row').isVisible(),false);
+  await q('uv-find').click();
+  await page.locator('#viewport canvas').click();
+  assert.equal(await q('uv-find').getAttribute('aria-pressed'),'false');
+  assert.ok(await q('undo').isDisabled());
+  await q('uv-plus').click();
+  assert.equal(await q('uv-reset').innerText(),'200%');
+  await q('uv-pan').click();
+  const uvBox=await q('uv-canvas').boundingBox();
+  await page.mouse.move(uvBox.x+uvBox.width*.4,uvBox.y+uvBox.height*.4);
+  await page.mouse.down();await page.mouse.move(uvBox.x+uvBox.width*.5,uvBox.y+uvBox.height*.5);await page.mouse.up();
+  assert.ok(await q('undo').isDisabled());
+  await q('uv-reset').click();
+  assert.equal(await q('uv-reset').innerText(),'100%');
+  await q('uv-plus').click();
   const hitUV=async()=>{
     const uv=q('uv-canvas');
     await uv.scrollIntoViewIfNeeded();
