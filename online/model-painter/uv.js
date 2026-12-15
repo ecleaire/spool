@@ -353,6 +353,11 @@ export function setupUV(select,state,save,notify,apply){
     if(endGesture(e))return;
     if(e.pointerId===drag?.id||e.pointerId===stroke?.id){drag=stroke=null;render();}
   };
+  render.chooseColor=()=>{
+    setPan(false);
+    if(mode==='erase')setTool('brush');
+    return mode==='select'||mode==='island';
+  };
   render.focusFace=(entry,face)=>{
     render();
     const uv=coordinates(entry);

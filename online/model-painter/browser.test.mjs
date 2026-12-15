@@ -321,6 +321,10 @@ try {
     await page.locator('#finish').selectOption(finish);
     await page.getByRole('button', {name:'赤', exact:true}).click();
     await expectRed('STL finish ' + finish);
+    if(finish==='0'){
+      await page.keyboard.press('Space');
+      assert.deepEqual(await centerRGB(),[205,59,64]);
+    }
     const saved = await download('GLB');
     await input.setInputFiles({name:'check'+finish+'.glb', mimeType:'model/gltf-binary', buffer:saved});
     await opened('check'+finish+'.glb');
@@ -906,6 +910,12 @@ try {
   await page.locator('[data-uv-mode="island"]').click();
   await hitUV();
   assert.match(await q('selection-count').innerText(),/^2 面/);
+  await page.locator('#uv-swatches [data-color="#285ac9"]').click();
+  assert.match((await download('配色 CSV')).toString(),/#285ac9,2,100/i);
+  await q('uv-color').click();
+  await q('picker-hex').fill('CD3B40');
+  await q('picker-apply').click();
+  assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
   await q('uv-clear').click();
   const sheet=await download('展開図 PNG');
   assert.equal(sheet.readUInt32BE(16),2048);

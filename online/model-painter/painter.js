@@ -70,7 +70,7 @@ function start(renderer) {
 
   let root, fileName, entries, mode, pendingFrame, stroke;
   let paintMeshes = [];
-  let selectionDirty = false;
+  let selectionDirty = false, highlightSelection = false;
   let busy = false, graphicsLost=false;
   const undo = [], redo = [], modified = new Set();
   const selected = new Map();
@@ -286,7 +286,7 @@ function start(renderer) {
       for(let i=0;i<entry.count;i++) if(predicate(entry,i)) faces.add(i);
       if(faces.size) selected.set(entry,faces);
     }
-    selectionDirty=true; setMode('select'); updateButtons();
+    highlightSelection=true; selectionDirty=true; setMode('select'); updateButtons();
     announce(selected.size?selectionCount.textContent:'条件に合う面がありません。');
   }
   select('#store-selection').onclick=()=>{
@@ -941,7 +941,7 @@ function start(renderer) {
     }
     geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
     selectionOverlay.geometry = geometry;
-    selectionOverlay.visible = points.length > 0 && (mode === 'select' || mode === 'bucket');
+    selectionOverlay.visible = highlightSelection && points.length > 0 && (mode === 'select' || mode === 'bucket');
   }
   function changeSelection(entry, face, additive) {
     if (!additive) selected.clear();
@@ -952,7 +952,7 @@ function start(renderer) {
       if (faces.size) selected.set(entry, faces);
       else selected.delete(entry);
     }
-    selectionDirty = true;
+    highlightSelection = true; selectionDirty = true;
     updateButtons();
     announce(selected.size ? selectionCount.textContent : '選択を解除しました。');
     requestRender();
@@ -970,7 +970,7 @@ function start(renderer) {
       }
       if (faces.size) selected.set(entry, faces);
     }
-    selectionDirty = true;
+    highlightSelection = true; selectionDirty = true;
     setMode('select');
     updateButtons();
     announce(selected.size ? selectionCount.textContent + '。色を選ぶと塗れます。' :
@@ -1006,7 +1006,7 @@ function start(renderer) {
     select('#selection-tools').hidden = value !== 'select' && value !== 'bucket';
     select('.select-options').hidden = value !== 'select';
     for (const id of ['invert-selection','unpainted','erase-selection']) select('#' + id).hidden = value !== 'select';
-    selectionOverlay.visible = selected.size > 0 && (value === 'select' || value === 'bucket');
+    selectionOverlay.visible = highlightSelection && selected.size > 0 && (value === 'select' || value === 'bucket');
     brushOutline.hidden = true;
     requestRender();
   }
@@ -1047,7 +1047,7 @@ function start(renderer) {
   select('#uv-swatches').append(...palette.map(([name,value])=>{
     const b=document.createElement('button');b.dataset.color=value;b.style.setProperty('--swatch',value);
     b.setAttribute('aria-label','UV用 '+name);
-    b.onclick=()=>{color.value=value;showColor();};return b;
+    b.onclick=()=>{color.value=value;showColor();if(redrawUV.chooseColor())applyChosenColor();};return b;
   }));
   let pickerAnchor=openPicker;
   openPicker.addEventListener('click',()=>{pickerAnchor=openPicker;});
@@ -1127,7 +1127,7 @@ function start(renderer) {
     color.value=hex;
     showColor();
     if(mode!=='select'&&mode!=='bucket')setMode('paint');
-    if(pickerAnchor===openPicker)applyChosenColor();
+    if(pickerAnchor===openPicker||redrawUV.chooseColor())applyChosenColor();
   }
   select('#picker-apply').onclick=commitPicker;
   hexField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitPicker();}};
@@ -1239,7 +1239,7 @@ function start(renderer) {
       modified.clear();
       extend.setAttribute('aria-pressed', 'false');
       selected.clear();
-      selectionDirty = true;
+      highlightSelection = true; selectionDirty = true;
       const scale = 2 / length;
       wrapper.scale.setScalar(scale);
       wrapper.position.copy(center.multiplyScalar(-scale));
@@ -1318,6 +1318,7 @@ function start(renderer) {
   }
   function record(changes) {
     if (!changes.length) return;
+    if(Array.isArray(changes)){highlightSelection=false;selectionOverlay.visible=false;}
     live.send(changes);
     changes.time=new Date().toLocaleTimeString('ja-JP');
     undo.push(changes);
@@ -1373,7 +1374,7 @@ function start(renderer) {
     }
     record(changes);
     if (selectionDirty) rebuildSelection();
-    selectionOverlay.visible = false;
+    highlightSelection = false; selectionOverlay.visible = false;
     requestRender();
     if (erase) announce(changes.length ? changes.length.toLocaleString('ja-JP') + ' 面を読み込み時の状態に戻しました。' : '選択した面に塗りはありません。');
     else if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');

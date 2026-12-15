@@ -191,7 +191,9 @@ function coatingSlot(entry,face,id){
     Object.assign(opt,{name:'SPOOL mixed paint',transparent:t>0,opacity:1-t,depthWrite:t===0,
       metalness:metal/100,roughness:.66-.6*shine,clearcoat:shine,clearcoatRoughness:.45-.42*shine});
   }
-  const material=(type===2||type===5)?new THREE.MeshPhysicalMaterial(opt):new THREE.MeshStandardMaterial(opt);
+  const material=type===0&&!source
+    ? new THREE.MeshBasicMaterial({name:opt.name,vertexColors:true,side:opt.side})
+    : (type===2||type===5)?new THREE.MeshPhysicalMaterial(opt):new THREE.MeshStandardMaterial(opt);
   setupFinish(material);
   const slot=entry.mesh.material.push(material)-1;
   entry.coats.set(key,slot);
