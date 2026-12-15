@@ -1,5 +1,5 @@
 const modelIdleTimeout = 30000;
-async function downloadGalleryFile(file, url, compressed, callerSignal, progress) {
+export async function downloadGalleryFile(file, url, compressed, callerSignal, progress) {
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal,callerSignal]);
   let timer;

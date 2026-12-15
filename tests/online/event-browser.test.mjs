@@ -605,6 +605,28 @@ try{
   },firstPreviewUrl);
   const thumbnailColors = await visibleSwatches(captured);
   assert.ok(thumbnailColors.every(count => count > 100),'Preview RGB pixel counts: '+thumbnailColors);
+  const changedShot=async action=>{
+    const previous=await captured.getAttribute('src');
+    await action();
+    await page.waitForFunction(old=>{
+      const image=document.querySelector('.file-drop:has(#model-photo) img');
+      return image?.src.startsWith('blob:')&&image.src!==old&&image.complete;
+    },previous,{timeout:8000});
+  };
+  await settingsToggle.click();
+  await changedShot(()=>backgroundHex.fill('#365143'));
+  const corner=await captured.evaluate(async img=>{
+    await img.decode();
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.drawImage(img,0,0);
+    return [...ctx.getImageData(0,0,1,1).data].slice(0,3);
+  });
+  assert.deepEqual(corner,[54,81,67]);
+  await changedShot(()=>backgroundHex.fill('#ecf1e7'));
+  await changedShot(()=>finish.selectOption('metal'));
+  await changedShot(()=>finish.selectOption('original'));
+  await settingsToggle.click();
+  console.log('PASS automatic image refreshed after background and material changes');
   const finishes=new Set();
   for(const value of ['original','metal','gloss','clear']){
     await finish.selectOption(value,{force:true});
@@ -1340,6 +1362,35 @@ try{
   const retryAssets=page.locator('#edit-assets-loading button');
   await retryAssets.waitFor();
   assert.ok(await page.locator('#post-button').isDisabled());
+  // A known photo must not silently turn into an automatically generated replacement.
+  await page.evaluate(id=>{
+    const original=window.fetch;
+    window.fetch=async(url,options)=>{
+      if(new URL(url,location.href).pathname==='/api/files/'+id+'/image'){
+        window.fetch=original;
+        return new Response(null,{status:404});
+      }
+      return original(url,options);
+    };
+  },workId);
+  await retryAssets.click();
+  await retryAssets.waitFor({timeout:5000});
+  assert.ok(await page.locator('#post-button').isDisabled());
+  await page.evaluate(id=>{
+    const original=window.fetch, nativeTimer=window.setTimeout;
+    window.setTimeout=(fn,delay,...args)=>nativeTimer(fn,delay===30000?250:delay,...args);
+    window.fetch=async(url,options)=>{
+      if(new URL(url,location.href).pathname==='/api/files/'+id+'/real'){
+        window.fetch=original;
+        window.setTimeout=nativeTimer;
+        return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+      }
+      return original(url,options);
+    };
+  },workId);
+  await retryAssets.click();
+  await page.locator('#edit-assets-loading').filter({hasText:'受信が止まりました'}).waitFor({timeout:5000});
+  assert.equal(await page.locator('#work-comment').inputValue(),'読み込み中に入力');
   await retryAssets.click();
   await page.locator('#edit-assets-loading').waitFor({state:'hidden'});
   assert.equal(await page.locator('#work-comment').inputValue(),'読み込み中に入力');
@@ -1832,6 +1883,22 @@ try{
     const onResponse=response=>{
       if(response.url().endsWith('/'+workId+'/reactions')&&response.request().method()==='POST')writes.push(response);
     };
+    // Begin a refresh before tapping, but deliver its old totals after the last save.
+    await visitor.evaluate(async()=>{
+      const original=window.fetch;
+      const captured=new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>reject(Error('No refresh read')),8000);
+        window.fetch=async(url,options)=>{
+          if(String(url)!=='/api/reactions')return original(url,options);
+          window.fetch=original;
+          const response=await original(url,options);
+          await new Promise(release=>{window.releaseTotals=release;clearTimeout(timeout);resolve()});
+          return response;
+        };
+      });
+      document.querySelector('#gallery-refresh').click();
+      await captured;
+    });
     visitor.on('response',onResponse);
     await like.evaluate(button=>{for(let i=0;i<20;i++)button.click()});
     assert.ok(await like.isEnabled());
@@ -1840,6 +1907,10 @@ try{
     visitor.off('response',onResponse);
     assert.equal(writes.length,20);
     assert.equal((await writes[19].json()).counts.like,expected);
+    await visitor.waitForFunction(()=>!document.querySelector('#detail-reactions .reaction-status').textContent);
+    await visitor.evaluate(()=>window.releaseTotals());
+    await visitor.waitForFunction(()=>!document.querySelector('#gallery-refresh').disabled);
+    assert.equal(Number(await like.locator('.reaction-count').innerText()),expected,'Late refresh must preserve saved taps');
     assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,expected);
     const loaded=visitor.waitForResponse(r=>r.url().endsWith('/api/reactions')&&r.ok());
     await visitor.reload();
@@ -1863,8 +1934,15 @@ try{
       await visitor.locator('#detail-reactions .reaction-status').filter({hasText:'残り 12 件'}).waitFor();
       assert.deepEqual(await geometry(),idleGeometry,'Saving must not shift or resize reaction buttons');
       visitor.once('dialog',dialog=>dialog.accept());
+      unavailableRoute='/api/works';
       await visitor.reload({waitUntil:'commit'});
     }finally{release();holdReactionReply=null}
+    try{
+      await visitor.locator('#gallery-error').waitFor();
+      await visitor.waitForFunction(()=>!document.querySelector('#gallery-refresh').disabled);
+      assert.equal(await visitor.evaluate(()=>JSON.parse(sessionStorage.getItem('spool-reaction-reload-v1'))?.rows[0][1].length),11);
+    }finally{unavailableRoute=undefined}
+    await visitor.locator('#gallery-retry').click();
     await guestCard.click();
     await like.waitFor();
     for(let i=0;i<150;i++){

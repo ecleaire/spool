@@ -8,7 +8,7 @@ let editingPassword=null;
 import {eventRequest as Ge, eventSession, startGalleryReads} from './gallery-requests.js';
 import {createReactionQueue} from './reaction-queue.js';
 import {confirmStl} from './stl-confirm.js';
-import {defaultBackground as ru, normalizeBackground as ps, checkModelSelection, packageModelFiles, loadGalleryFile, readModelBytes} from './model-package.js';
+import {defaultBackground as ru, normalizeBackground as ps, checkModelSelection, packageModelFiles, downloadGalleryFile, loadGalleryFile, readModelBytes} from './model-package.js';
 var Ie={mode:"local",canManage:!1,reactions:null};async function nd(){
   if (!location.pathname.endsWith("/preview.html"))
     Ie = await eventSession(document.body.dataset.environment === "production") || Ie;
@@ -73,7 +73,22 @@ function galleryModel(work,signal) {
   entry.read.catch(()=>{if(lastGalleryModel===entry)lastGalleryModel=null});
   return entry.read;
 }
-async function pl(i,signal){if(i.model.files?.length)return i.model;let e=await (lastGalleryModel?.work===i&&lastGalleryModel.manifest?lastGalleryModel.read:Ge("/works/"+i.id+"/model",{signal})),t=await Promise.all(e.files.map(async n=>{let s=await fetch(n.url,{credentials:"same-origin",signal});if(!s.ok)throw Error("\u30E2\u30C7\u30EB\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3002");return{name:n.name,blob:await s.blob()}}));return{root:e.root,files:t,total:t.reduce((n,s)=>n+s.blob.size,0)}}var Va=null;function sd(){Va?.abort()}function Sm(i,e,t,n){return new Promise((s,r)=>{let a=new XMLHttpRequest;a.open(e,"/api"+i),a.withCredentials=!0,a.upload.onprogress=l=>{l.lengthComputable&&(window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(l.loaded/l.total*100)})),l.loaded===l.total&&window.dispatchEvent(new Event("uploadcommitting")))};let o=()=>a.abort();n.addEventListener("abort",o,{once:!0});let c=()=>n.removeEventListener("abort",o);if(a.onload=()=>{c();let l;try{l=JSON.parse(a.responseText)}catch{r(Object.assign(Error("\u30B5\u30FC\u30D0\u30FC\u306E\u5FDC\u7B54\u3092\u78BA\u8A8D\u3067\u304D\u307E\u305B\u3093\u3002"),{status:a.status}));return}if(a.status>=200&&a.status<300)s(l);else{let h=Error(l.error||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002");h.status=a.status,r(h)}},a.onerror=()=>{c(),r(Error("\u901A\u4FE1\u304C\u9014\u5207\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u518D\u8A66\u884C\u3067\u304D\u307E\u3059\u3002"))},a.onabort=()=>{c(),r(new DOMException("\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002","AbortError"))},n.aborted){c(),r(new DOMException("\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002","AbortError"));return}a.send(t)})}async function saveGalleryWork(work,editing){
+async function editBlob(url,signal){
+  const blob=await downloadGalleryFile({},url,false,signal,()=>{});
+  if(!blob.size)throw Error("空のファイルを受信しました。もう一度お試しください。");
+  return blob;
+}
+async function pl(work,signal=new AbortController().signal){
+  if(work.model.files?.length)return work.model;
+  const manifest=lastGalleryModel?.work===work&&lastGalleryModel.manifest
+    ? await lastGalleryModel.read
+    : await Ge("/works/"+work.id+"/model",{signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
+  const files=await Promise.all(manifest.files.map(async file=>({
+    name:file.name,blob:await editBlob(file.url,signal)
+  })));
+  return {root:manifest.root,files,total:files.reduce((sum,file)=>sum+file.blob.size,0)};
+}
+var Va=null;function sd(){Va?.abort()}function Sm(i,e,t,n){return new Promise((s,r)=>{let a=new XMLHttpRequest;a.open(e,"/api"+i),a.withCredentials=!0,a.upload.onprogress=l=>{l.lengthComputable&&(window.dispatchEvent(new CustomEvent("uploadprogress",{detail:Math.round(l.loaded/l.total*100)})),l.loaded===l.total&&window.dispatchEvent(new Event("uploadcommitting")))};let o=()=>a.abort();n.addEventListener("abort",o,{once:!0});let c=()=>n.removeEventListener("abort",o);if(a.onload=()=>{c();let l;try{l=JSON.parse(a.responseText)}catch{r(Object.assign(Error("\u30B5\u30FC\u30D0\u30FC\u306E\u5FDC\u7B54\u3092\u78BA\u8A8D\u3067\u304D\u307E\u305B\u3093\u3002"),{status:a.status}));return}if(a.status>=200&&a.status<300)s(l);else{let h=Error(l.error||"\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002");h.status=a.status,r(h)}},a.onerror=()=>{c(),r(Error("\u901A\u4FE1\u304C\u9014\u5207\u308C\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002\u518D\u8A66\u884C\u3067\u304D\u307E\u3059\u3002"))},a.onabort=()=>{c(),r(new DOMException("\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002\u5165\u529B\u3092\u4FDD\u6301\u3057\u3066\u3044\u307E\u3059\u3002","AbortError"))},n.aborted){c(),r(new DOMException("\u4E2D\u65AD\u3057\u307E\u3057\u305F\u3002","AbortError"));return}a.send(t)})}async function saveGalleryWork(work,editing){
   if(editing && !Ie.canManage && !editingPassword){
     editingPassword=await (await loadEditAccess()).unlockEditing(work.id);
     if(!editingPassword)throw Error("編集用パスワードを入力してから保存してください。");
@@ -390,7 +405,21 @@ function resumeReactions(){
   },1500);
 }
 function reactionDisabled(work){return Ie.mode==="shared"?reactionQueue.full(work):Kc(work)>0}
-function Ia(){if(Ie.mode!=="shared")try{let i=localStorage.getItem(Qh);if(i!==null){let e=JSON.parse(i);gi=e&&typeof e=="object"&&!Array.isArray(e)?e:{}}else{let e=JSON.parse(localStorage.getItem(Wv)||"{}");gi={};for(let[t,n]of Object.entries(e||{}))Array.isArray(n)&&(gi[t]={counts:Object.fromEntries(fs.map(s=>[s.id,n.includes(s.id)?1:0])),batch:0,until:0})}}catch{gi={}}}function eu(i){let e=gi[i];return e&&typeof e=="object"&&!Array.isArray(e)?e:{counts:{},batch:0,until:0}}function fr(i,e){let t=Ie.mode==="shared"?Jc[i]?.[e]:eu(i).counts?.[e];return (Number.isSafeInteger(t)&&t>=0?t:0)+(Ie.mode==="shared"?reactionQueue.pending(i,e):0)}function tu(i){return fs.filter(e=>e.enabled).reduce((e,t)=>e+fr(i,t.id),0)}function Kc(i){return reactionInvite?0:Math.max(0,Math.min($h,(eu(i).until||0)-Date.now()))}function pr(){document.querySelectorAll("[data-reaction-work]").forEach(i=>{let e=i.dataset.reactionWork,t=i.dataset.reaction,n=fs.find(r=>r.id===t);if(!n)return;let s=fr(e,t);i.setAttribute("aria-label",n.label+" "+s),i.querySelector(".reaction-count").textContent=String(s),i.tagName==="BUTTON"&&(i.disabled=reactionDisabled(e),i.dataset.reacted=String(s>0))}),document.querySelectorAll("[data-reaction-status]").forEach(i=>{let e=i.dataset.reactionStatus,t=Kc(e);const remaining=reactionQueue.remaining(e);const issue=remaining?"保存中 ・ 残り "+remaining+" 件":reactionIssues.get(e)||"";if(i.textContent!==issue)i.textContent=issue;t>0&&!jh.has(e)&&jh.set(e,setTimeout(()=>{jh.delete(e),Ia(),pr()},t+10))})}function Zc(){pr(),window.dispatchEvent(new Event("reactionschange"))}async function nu(reactions){Ie.mode==="shared"?(fs=Ie.reactions.types,Jc=(await initialData(reactions,"/reactions")).counts):Ia()}async function iu(){if(Ie.mode==="shared"){let[i,e]=await Promise.all([Ge("/session"),Ge("/reactions")]),t=JSON.stringify(fs)!==JSON.stringify(i.reactions.types);syncEventAdmin(i),Ie.reactions=i.reactions,Jc=e.counts,t&&su(i.reactions.types),Zc()}}function su(i){fs=i,window.dispatchEvent(new Event("reactiontypeschange"))}Ia();function jc(i,e,t=!1){let n=document.createElement(t?"span":"div");n.className=t?"work-reactions reaction-summary":"work-reactions",n.setAttribute("role","group"),n.setAttribute("aria-label","\u4F5C\u54C1\u3078\u306E\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3");for(let s of fs.filter(r=>r.enabled)){let r=document.createElement(t?"span":"button");t||(r.type="button"),r.className=t?"reaction-total":"reaction-button",r.dataset.reactionWork=i,r.dataset.reaction=s.id,r.setAttribute("aria-label",s.label+" "+fr(i,s.id)),t||(r.disabled=reactionDisabled(i),r.dataset.reacted=String(fr(i,s.id)>0));let a=document.createElement("span");a.textContent=s.icon,a.setAttribute("aria-hidden","true");let o=document.createElement("span");o.textContent=s.label;let c=document.createElement("span");c.className="reaction-count",c.textContent=String(fr(i,s.id)),t?r.append(a,c):r.append(a,o,c),t||r.addEventListener("click",async()=>{if(Ia(),reactionDisabled(i)){pr();return}if(Ie.mode==="shared"){reactionQueue.tap(i,s.id);return}let l=eu(i),h=l.until?0:l.batch||0,u={...l.counts||{},[s.id]:fr(i,s.id)+1},d={...gi,[i]:{counts:u,batch:h+1,until:h+1===Xv?Date.now()+$h:0}};try{localStorage.setItem(Qh,JSON.stringify(d)),gi=d,Zc()}catch{e("\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002")}}),n.append(r)}if(!t){let s=document.createElement("p");s.className="reaction-status",s.setAttribute("role","status"),s.dataset.reactionStatus=i;const group=document.createDocumentFragment();group.append(n,s);queueMicrotask(pr);return group}return n}window.addEventListener("storage",i=>{(i.key===Qh||i.key===null)&&(Ia(),Zc())});function zp(i){let e=i.querySelector("#background-picker"),t=i.querySelector("#background-hex"),n=["r","g","b"].map(c=>i.querySelector("#background-"+c)),s=i.querySelector("#background-swatch"),r=ru,a=0;function o(c,l){a++,r=ps(c),e.value=r,l!==t&&(t.value=r);let h=[1,3,5].map(u=>parseInt(r.slice(u,u+2),16));n.forEach((u,d)=>{l!==u&&(u.value=h[d]),u.setCustomValidity("")}),t.setCustomValidity(""),i.dispatchEvent(new CustomEvent("backgroundchange",{detail:r})),s.style.backgroundColor=r,s.textContent=r.toUpperCase(),s.style.color=h[0]*.299+h[1]*.587+h[2]*.114>150?"#173f32":"#ffffff"}return e.addEventListener("input",()=>o(e.value)),t.addEventListener("input",()=>{let c=t.value.trim().replace(/^#?/,"#");/^#[0-9a-f]{6}$/i.test(c)?o(c,t):t.setCustomValidity("16\u9032\u6570\u306F6\u6841\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1A#123ABC\uFF09\u3002")}),t.addEventListener("change",()=>{t.validity.valid&&o(r)}),n.forEach(c=>c.addEventListener("input",()=>{n.every(l=>l.value!==""&&l.validity.valid)&&o("#"+n.map(l=>Number(l.value).toString(16).padStart(2,"0")).join(""))})),i.addEventListener("reset",()=>{let c=a;queueMicrotask(()=>{a===c&&o(ru)})}),o(r),()=>r}var C=i=>document.querySelector(i),dn=i=>[...document.querySelectorAll(i)],Ut=C("#entry-form"),_r=C("#submission"),Fn=C("#work-detail"),rl=!1,Na=null,al=crypto.randomUUID(),Un=[],xs=!1,Vu,ku,$n=null,On=0,wt=null,Ua=null,Da=new Map,zu=[],ol=[],em,gr=!1,bt=null,xi=0,Wt=null,Ye=null,nm=zp(Ut),hl=qc(Xc(Ut,{key:()=>Ye?.id||"new",extra:()=>({pendingId:al,kept:Ye?.model.files.map(i=>i.name),view:bt?.getView()||Wt}),restoreExtra:i=>{!Ye&&i?.pendingId&&(al=i.pendingId),Ye&&i?.kept&&(Ye.model={...Ye.model,files:Ye.model.files.filter(e=>i.kept.includes(e.name))},ul()),Wt=i?.view||Wt}}));function Xt(i){C("#toast").textContent=i,C("#toast").hidden=!1,clearTimeout(em),em=setTimeout(()=>C("#toast").hidden=!0,4500)}let localDatabase;
+function Ia(){if(Ie.mode!=="shared")try{let i=localStorage.getItem(Qh);if(i!==null){let e=JSON.parse(i);gi=e&&typeof e=="object"&&!Array.isArray(e)?e:{}}else{let e=JSON.parse(localStorage.getItem(Wv)||"{}");gi={};for(let[t,n]of Object.entries(e||{}))Array.isArray(n)&&(gi[t]={counts:Object.fromEntries(fs.map(s=>[s.id,n.includes(s.id)?1:0])),batch:0,until:0})}}catch{gi={}}}function eu(i){let e=gi[i];return e&&typeof e=="object"&&!Array.isArray(e)?e:{counts:{},batch:0,until:0}}function fr(i,e){let t=Ie.mode==="shared"?Jc[i]?.[e]:eu(i).counts?.[e];return (Number.isSafeInteger(t)&&t>=0?t:0)+(Ie.mode==="shared"?reactionQueue.pending(i,e):0)}function tu(i){return fs.filter(e=>e.enabled).reduce((e,t)=>e+fr(i,t.id),0)}function Kc(i){return reactionInvite?0:Math.max(0,Math.min($h,(eu(i).until||0)-Date.now()))}function pr(){document.querySelectorAll("[data-reaction-work]").forEach(i=>{let e=i.dataset.reactionWork,t=i.dataset.reaction,n=fs.find(r=>r.id===t);if(!n)return;let s=fr(e,t);i.setAttribute("aria-label",n.label+" "+s),i.querySelector(".reaction-count").textContent=String(s),i.tagName==="BUTTON"&&(i.disabled=reactionDisabled(e),i.dataset.reacted=String(s>0))}),document.querySelectorAll("[data-reaction-status]").forEach(i=>{let e=i.dataset.reactionStatus,t=Kc(e);const remaining=reactionQueue.remaining(e);const issue=remaining?"保存中 ・ 残り "+remaining+" 件":reactionIssues.get(e)||"";if(i.textContent!==issue)i.textContent=issue;t>0&&!jh.has(e)&&jh.set(e,setTimeout(()=>{jh.delete(e),Ia(),pr()},t+10))})}function Zc(){pr(),window.dispatchEvent(new Event("reactionschange"))}
+function applyReactionCounts(counts,before){
+  // A tap may have been confirmed after this read started. Never roll it back.
+  const next={...counts};
+  for(const [id,current] of Object.entries(Jc)){
+    if(current!==before[id]||reactionQueue.remaining(id))next[id]=current;
+  }
+  Jc=next;
+}
+async function nu(reactions,before={...Jc}){
+  if(Ie.mode!=="shared")return Ia();
+  fs=Ie.reactions.types;
+  applyReactionCounts((await initialData(reactions,"/reactions")).counts,before);
+}
+async function iu(){if(Ie.mode==="shared"){const before={...Jc};let[i,e]=await Promise.all([Ge("/session"),Ge("/reactions")]),t=JSON.stringify(fs)!==JSON.stringify(i.reactions.types);syncEventAdmin(i),Ie.reactions=i.reactions,applyReactionCounts(e.counts,before),t&&su(i.reactions.types),Zc()}}function su(i){fs=i,window.dispatchEvent(new Event("reactiontypeschange"))}Ia();function jc(i,e,t=!1){let n=document.createElement(t?"span":"div");n.className=t?"work-reactions reaction-summary":"work-reactions",n.setAttribute("role","group"),n.setAttribute("aria-label","\u4F5C\u54C1\u3078\u306E\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3");for(let s of fs.filter(r=>r.enabled)){let r=document.createElement(t?"span":"button");t||(r.type="button"),r.className=t?"reaction-total":"reaction-button",r.dataset.reactionWork=i,r.dataset.reaction=s.id,r.setAttribute("aria-label",s.label+" "+fr(i,s.id)),t||(r.disabled=reactionDisabled(i),r.dataset.reacted=String(fr(i,s.id)>0));let a=document.createElement("span");a.textContent=s.icon,a.setAttribute("aria-hidden","true");let o=document.createElement("span");o.textContent=s.label;let c=document.createElement("span");c.className="reaction-count",c.textContent=String(fr(i,s.id)),t?r.append(a,c):r.append(a,o,c),t||r.addEventListener("click",async()=>{if(Ia(),reactionDisabled(i)){pr();return}if(Ie.mode==="shared"){reactionQueue.tap(i,s.id);return}let l=eu(i),h=l.until?0:l.batch||0,u={...l.counts||{},[s.id]:fr(i,s.id)+1},d={...gi,[i]:{counts:u,batch:h+1,until:h+1===Xv?Date.now()+$h:0}};try{localStorage.setItem(Qh,JSON.stringify(d)),gi=d,Zc()}catch{e("\u30EA\u30A2\u30AF\u30B7\u30E7\u30F3\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002")}}),n.append(r)}if(!t){let s=document.createElement("p");s.className="reaction-status",s.setAttribute("role","status"),s.dataset.reactionStatus=i;const group=document.createDocumentFragment();group.append(n,s);queueMicrotask(pr);return group}return n}window.addEventListener("storage",i=>{(i.key===Qh||i.key===null)&&(Ia(),Zc())});function zp(i){let e=i.querySelector("#background-picker"),t=i.querySelector("#background-hex"),n=["r","g","b"].map(c=>i.querySelector("#background-"+c)),s=i.querySelector("#background-swatch"),r=ru,a=0;function o(c,l){a++,r=ps(c),e.value=r,l!==t&&(t.value=r);let h=[1,3,5].map(u=>parseInt(r.slice(u,u+2),16));n.forEach((u,d)=>{l!==u&&(u.value=h[d]),u.setCustomValidity("")}),t.setCustomValidity(""),i.dispatchEvent(new CustomEvent("backgroundchange",{detail:r})),s.style.backgroundColor=r,s.textContent=r.toUpperCase(),s.style.color=h[0]*.299+h[1]*.587+h[2]*.114>150?"#173f32":"#ffffff"}return e.addEventListener("input",()=>o(e.value)),t.addEventListener("input",()=>{let c=t.value.trim().replace(/^#?/,"#");/^#[0-9a-f]{6}$/i.test(c)?o(c,t):t.setCustomValidity("16\u9032\u6570\u306F6\u6841\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1A#123ABC\uFF09\u3002")}),t.addEventListener("change",()=>{t.validity.valid&&o(r)}),n.forEach(c=>c.addEventListener("input",()=>{n.every(l=>l.value!==""&&l.validity.valid)&&o("#"+n.map(l=>Number(l.value).toString(16).padStart(2,"0")).join(""))})),i.addEventListener("reset",()=>{let c=a;queueMicrotask(()=>{a===c&&o(ru)})}),o(r),()=>r}var C=i=>document.querySelector(i),dn=i=>[...document.querySelectorAll(i)],Ut=C("#entry-form"),_r=C("#submission"),Fn=C("#work-detail"),rl=!1,Na=null,al=crypto.randomUUID(),Un=[],xs=!1,Vu,ku,$n=null,On=0,wt=null,Ua=null,Da=new Map,zu=[],ol=[],em,gr=!1,bt=null,xi=0,Wt=null,Ye=null,nm=zp(Ut),hl=qc(Xc(Ut,{key:()=>Ye?.id||"new",extra:()=>({pendingId:al,kept:Ye?.model.files.map(i=>i.name),view:bt?.getView()||Wt}),restoreExtra:i=>{!Ye&&i?.pendingId&&(al=i.pendingId),Ye&&i?.kept&&(Ye.model={...Ye.model,files:Ye.model.files.filter(e=>i.kept.includes(e.name))},ul()),Wt=i?.view||Wt}}));function Xt(i){C("#toast").textContent=i,C("#toast").hidden=!1,clearTimeout(em),em=setTimeout(()=>C("#toast").hidden=!0,4500)}let localDatabase;
 function openLocalDatabase(){return localDatabase??=new Promise((i,e)=>{try{let t=indexedDB.open("spool-event-prototype-v1",1);t.onupgradeneeded=()=>t.result.createObjectStore("works",{keyPath:"id"}),t.onsuccess=()=>{let n=t.result;n.onversionchange=()=>n.close(),i(n)},t.onerror=()=>e(Error("\u30C6\u30B9\u30C8\u6295\u7A3F\u306E\u4FDD\u5B58\u5148\u3092\u958B\u3051\u307E\u305B\u3093\u3002\u30D6\u30E9\u30A6\u30B6\u30FC\u306E\u4FDD\u5B58\u8A2D\u5B9A\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002")),t.onblocked=()=>e(Error("\u5225\u306E\u30BF\u30D6\u3092\u9589\u3058\u3066\u304B\u3089\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002"))}catch{e(Error("\u3053\u306E\u30D6\u30E9\u30A6\u30B6\u30FC\u3067\u306F\u6295\u7A3F\u3092\u4FDD\u5B58\u3067\u304D\u307E\u305B\u3093\u3002\u4FDD\u5B58\u8A2D\u5B9A\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"))}});}
 async function Gu(i,e){let t=await openLocalDatabase();return new Promise((n,s)=>{let r=t.transaction("works",i),a=e(r.objectStore("works")),o;a.onsuccess=()=>o=a.result,r.oncomplete=()=>n(o),r.onerror=r.onabort=()=>s(Error("\u6295\u7A3F\u306E\u4FDD\u5B58\u30FB\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002\u7AEF\u672B\u306E\u7A7A\u304D\u5BB9\u91CF\u3084\u30D6\u30E9\u30A6\u30B6\u30FC\u306E\u4FDD\u5B58\u8A2D\u5B9A\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002\u5165\u529B\u5185\u5BB9\u306F\u4FDD\u6301\u3055\u308C\u3066\u3044\u307E\u3059\u3002"))})}function xr(i){i.splice(0).forEach(e=>URL.revokeObjectURL(e))}function Wu(i,e){let t=URL.createObjectURL(i);return e.push(t),t}function Xu(){
  const now=Date.now(),velocity=w=>tu(w.id)/Math.max(1,(now-new Date(w.createdAt).getTime())/3600000);
@@ -621,14 +650,14 @@ function Bn({retryThumbnails = false} = {}){
   const remaining=works.length-visibleWorks.length;
   moreWorks.hidden=remaining===0;
   if(remaining>0)moreWorks.textContent="さらに表示（残り"+remaining+"件）";
-  C("#empty-gallery").hidden=Un.length>0,C("#search-empty").hidden=cards.length>0||!Un.length,C("#work-count").textContent=works.length+"\u4EF6",am()}async function Oa(works){try{let i=[];try{if(Ie.environment!=="production")i=await Gu("readonly",n=>n.getAll())}catch(n){if(Ie.mode!=="shared")throw n}let e=Ie.mode==="shared"?await id(works):[],t=Ie.demoEnabled===!1||new URLSearchParams(location.search).has("qa-empty")?[]:await Ta(n=>!Ie.removedDemos?.includes(n.id)&&!e.some(s=>s.id===n.id));t.forEach(n=>{n.visibility=Ie.hiddenDemos?.includes(n.id)?"hidden":"public",n.version=Ie.demoVersions?.[n.id]||1}),Un=[...i,...e,...t],renderWinners(),C("#work-count").hidden=false,C("#gallery-error").hidden=!0,C("#gallery-error-message").textContent="",Bn({retryThumbnails:true}),C("#admin-panel").open&&!C("#admin-works").hidden&&await _i()}catch(i){C("#gallery-error-message").textContent=i.message,C("#gallery-error").hidden=!1,C("#empty-gallery").hidden=!0}}function setSubmissionVisibility(guest) {
+  C("#empty-gallery").hidden=Un.length>0,C("#search-empty").hidden=cards.length>0||!Un.length,C("#work-count").textContent=works.length+"\u4EF6",am()}async function Oa(works){try{let i=[];try{if(Ie.environment!=="production")i=await Gu("readonly",n=>n.getAll())}catch(n){if(Ie.mode!=="shared")throw n}let e=Ie.mode==="shared"?await id(works):[],t=Ie.demoEnabled===!1||new URLSearchParams(location.search).has("qa-empty")?[]:await Ta(n=>!Ie.removedDemos?.includes(n.id)&&!e.some(s=>s.id===n.id));t.forEach(n=>{n.visibility=Ie.hiddenDemos?.includes(n.id)?"hidden":"public",n.version=Ie.demoVersions?.[n.id]||1}),Un=[...i,...e,...t],renderWinners(),C("#work-count").hidden=false,C("#gallery-error").hidden=!0,C("#gallery-error-message").textContent="",Bn({retryThumbnails:true}),C("#admin-panel").open&&!C("#admin-works").hidden&&await _i();return true}catch(i){C("#gallery-error-message").textContent=i.message,C("#gallery-error").hidden=!1,C("#empty-gallery").hidden=!0}}function setSubmissionVisibility(guest) {
   dn("[data-open-submission]").forEach(button=>{button.hidden=button.disabled=guest||Ie.canSubmit===false});
   if(guest){
     C("#empty-gallery h3").textContent="公開中の作品はまだありません";
     C("#empty-gallery p").textContent="作品が公開されると、ここで写真や3Dモデルを見られます。";
   }
 }
-let hasReactionSnapshot = false;
+let hasReactionSnapshot = false, recoveryReady=false;
 let galleryAnchorWatch;
 function revealGallery({settingsPending=false}={}) {
   document.body.removeAttribute("data-gallery-loading");
@@ -641,6 +670,8 @@ function revealGallery({settingsPending=false}={}) {
 }
 
 async function gb(reads,initialLoad=false){try{
+  const countsBefore={...Jc};
+  let worksReady=false;
   const live=document.body.dataset.environment==="production" && !location.pathname.endsWith("/preview.html");
   if(live){
     reads ??= startGalleryReads();
@@ -676,17 +707,17 @@ async function gb(reads,initialLoad=false){try{
       updateDetailManagement(wt,Ie.canManage);
       C("#detail-reactions").replaceChildren(jc(wt.id,Xt));
     }
-    await Oa(await reads.works);
+    worksReady=await Oa(await reads.works);
     revealGallery();
   }
   try {
-    await nu(await reads?.reactions);
+    await nu(await reads?.reactions,countsBefore);
     if (live) {
-      const firstSnapshot=!hasReactionSnapshot;
+        recoveryReady=!!worksReady;
       hasReactionSnapshot = true;
       Zc();
       document.body.removeAttribute("data-reactions-loading");
-      if(firstSnapshot&&!initialLoad&&Ie.mode==="shared")resumeReactions();
+      if(recoveryReady&&!initialLoad&&Ie.mode==="shared")resumeReactions();
     }
   } catch(error) {
     if (!live) throw error;
@@ -728,7 +759,7 @@ C("#sort-by").addEventListener("change",()=>{visibleWorkLimit=workPageSize;Bn()}
 });C("#show-hidden").addEventListener("change",Bn);window.addEventListener("reactionschange",()=>{C("#sort-by").value!=="date"&&Bn()});window.addEventListener("reactiontypeschange",()=>{Bn(),wt&&C("#detail-reactions").replaceChildren(jc(wt.id,Xt))});function xb(i){if(Ie.canSubmit===false && Ie.user?.role!=="guest"){Xt("現在は投稿できません。");return}if(Ie.user?.role==="guest"){location.assign("../");return}if(!rl){Xt("\u30ED\u30B0\u30A4\u30F3\u72B6\u614B\u3084\u901A\u4FE1\u74B0\u5883\u3092\u78BA\u8A8D\u3057\u3001\u30DA\u30FC\u30B8\u3092\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304F\u3060\u3055\u3044\u3002");return}Ye&&(Ut.reset(),Ye=null,Wt=null,Object.keys(Fa).forEach(e=>gs(document.getElementById(e)))),Ku(),hl.reset(),Vu=i,C("#submission-error").hidden=!0,_r.showModal(),C("#work-title").focus();
   if(C("#model-files").files.length && !bt)void Yu();
 }function qu(){if(!(xs||!hl.confirmClose())){if(editAssetLoad?.abort(),setEditAssetLoad(null),Wt=bt?.getView()||Wt,invalidateEntryPreview(),bt?.dispose(),bt=null,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0,C("#preview-model").disabled=!1,_r.close(),Na){let i=Na;return Na=null,C("#admin-panel").showModal(),_i().then(()=>{C(".admin-main").scrollTop=i.scroll,[...dn("#admin-work-list .admin-work-row")].find(t=>t.dataset.id===i.id)?.querySelector(".admin-edit")?.focus({preventScroll:!0})}),!0}return Vu?.focus(),!1}}dn("[data-open-submission]").forEach(i=>{i.hidden=true;i.disabled=true});dn("[data-open-submission]").forEach(i=>i.addEventListener("click",()=>xb(i)));dn("[data-close-submission]").forEach(i=>i.addEventListener("click",qu));_r.addEventListener("cancel",i=>{i.preventDefault(),qu()});dn("[data-event-jump]").forEach(i=>i.addEventListener("click",()=>{let e=document.getElementById(i.dataset.eventJump);if(e){for(let t=e;t;t=t.parentElement)t.tagName==="DETAILS"&&(t.open=!0);e.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth",block:"start"}),e.focus({preventScroll:!0})}}));var Fa={"real-photo":{feedback:"real-feedback"},"model-photo":{feedback:"model-feedback"},"model-files":{feedback:"model-files-feedback"}};let capturedModelPhoto;
-function forgetModelSnapshot(){const input=C("#model-photo");if(capturedModelPhoto && input.files[0]===capturedModelPhoto){input.value="";gs(input)}capturedModelPhoto=null}
+function forgetModelSnapshot(){clearTimeout(shotTimer);autoShot=null;const input=C("#model-photo");if(capturedModelPhoto && input.files[0]===capturedModelPhoto){input.value="";gs(input)}capturedModelPhoto=null}
 function gs(i){if(i.id==="model-files")forgetModelSnapshot();i.id==="model-files"&&(Wt=null,C("#preview-model-select").replaceChildren(),C("#preview-model-select-label").hidden=!0,invalidateEntryPreview(),bt?.dispose(),bt=null,C("#preview-model").disabled=!1,C("#submission-viewer").hidden=!0,C("#preview-tools").hidden=!0,C("#preview-status").textContent="");let e=i.id==="model-files",t=[...i.files],n=i.closest(".file-drop"),s=document.getElementById(Fa[i.id].feedback);Da.has(i.id)&&(URL.revokeObjectURL(Da.get(i.id)),Da.delete(i.id));let r=n.querySelector("img");if(r){r.hidden=!0,r.removeAttribute("src"),n.classList.remove("has-preview");let a=i.id==="real-photo"?entryPhoto(t[0],Ye?.realPhoto,Ye?.modelView?.hasRealImage):entryPhoto(t[0],Ye?.modelPhoto,Ye?.modelView?.hasModelImage);if(a&&validEntryPhotoFile(a)){let o=URL.createObjectURL(a);Da.set(i.id,o),r.src=o,r.hidden=!1,n.classList.add("has-preview")}}s.textContent=t.length?(e?t.length+`\u30D5\u30A1\u30A4\u30EB\u9078\u629E\uFF1A
 `:"\u9078\u629E\u6E08\u307F\uFF1A")+t.map(a=>a.name).join(`
 `):"",document.querySelector('[data-clear="'+i.id+'"]').hidden=!t.length,i.setCustomValidity(""),e&&Ye&&ul();if(e)updateEntryMetadata();
@@ -811,8 +842,8 @@ Bu(!0);try{(Ie.mode!=="shared"||Ye&&!Ye.shared&&!Ye.isDemo)&&await openLocalData
 const surfaceFinish=C("#entry-finish").value;
 const finishChanged=surfaceFinish!==(Ye?.modelView?.surfaceFinish||"original");
 const automatic=!!modelFile&&modelFile===autoShot;
-const refreshImage=!r || (automatic&&autoFinish!==surfaceFinish) || (Ye && !C("#model-photo").files.length &&
-  ((finishChanged&&Ye.modelView?.generatedImage) || C("#model-files").files.length || a.files.length!==originalModelFileCount || a.root!==Ye.model.root));
+const refreshImage=!r || (automatic&&(autoFinish!==surfaceFinish||autoBackground!==nm())) || (Ye && !C("#model-photo").files.length &&
+  (((finishChanged||nm()!==Ye.backgroundColor)&&Ye.modelView?.generatedImage) || C("#model-files").files.length || a.files.length!==originalModelFileCount || a.root!==Ye.model.root));
 for(const root of ll(a)){
   if(!(refreshImage && root===a.root) && bt && renderedEntry?.viewer===bt &&
      renderedEntry.files===a.files && renderedEntry.root===root)continue;
@@ -1339,7 +1370,26 @@ for(const [id,direction] of [["#previous-work",-1],["#next-work",1]]){
     if(warmingModel?.target===button)cancelModelWarmup();
   });
 }
-let autoShot=null,autoFinish;
+let autoShot=null,autoFinish,autoBackground,shotTimer;
+function scheduleModelShot(){
+  clearTimeout(shotTimer);
+  const input=C("#model-photo"),previous=autoShot,viewer=bt,revision=xi;
+  if(!viewer||!previous||input.files[0]!==previous)return;
+  shotTimer=setTimeout(async()=>{
+    const finish=entryFinish.value,background=nm();
+    const current=()=>viewer===bt&&revision===xi&&_r.open&&!xs&&input.files[0]===previous;
+    if(!current()||(autoFinish===finish&&autoBackground===background))return;
+    try{
+      const blob=await viewer.snapshot({photo:true});
+      if(!current()||finish!==entryFinish.value||background!==nm())return;
+      setCapturedPhoto(blob,true);
+      autoFinish=finish;
+      autoBackground=background;
+    }catch{
+      if(current())C("#model-feedback").textContent="モデル画像を更新できませんでした。保存時に再撮影します。";
+    }
+  },300);
+}
 function setCapturedPhoto(blob,automatic=false){
   const input=C("#model-photo"),transfer=new DataTransfer();
   transfer.items.add(new File([blob],"model-view.png",{type:"image/png"}));
@@ -1352,11 +1402,13 @@ async function showModelPhotoPreview(viewer,revision){
   const input=C("#model-photo");
   if(!C("#model-files").files.length || input.files.length)return;
   try{
-    const finish=entryFinish.value;
+    const finish=entryFinish.value,background=nm();
     const blob=await viewer.snapshot({photo:true});
     if(revision!==xi || input.files.length || !_r.open)return;
     autoFinish=finish;
+    autoBackground=background;
     setCapturedPhoto(blob,true);
+    if(finish!==entryFinish.value||background!==nm())scheduleModelShot();
     C("#model-feedback").textContent="モデル画像を自動撮影しました。";
   }catch{
     if(revision===xi)C("#model-feedback").textContent="自動撮影できませんでした。モデル画像を選ぶか、撮影をお試しください。";
@@ -1426,7 +1478,7 @@ async function Yu(){
     pm.update();
   }
 }
-C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>bt?.setBackground(i.detail));C("#model-files").addEventListener("change", () => {
+C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>{bt?.setBackground(i.detail);scheduleModelShot()});C("#model-files").addEventListener("change", () => {
   if (C("#model-files").files.length) void Yu();
 });
 C("#work-visibility").addEventListener("click",async event=>{
@@ -1489,15 +1541,17 @@ async function loadEditAssets(work){
   notice.querySelector("span").textContent="登録済みの写真とモデルを読み込み中…";
   retry.hidden=true;
   async function photo(url,optional=false){
-    const response=await fetch(url,{credentials:"same-origin",signal});
-    if(optional && response.status===404)return null;
-    if(!response.ok)throw Error("編集用の画像を読み込めませんでした。");
-    return response.blob();
+    try{return await editBlob(url,signal)}
+    catch(error){
+      if(optional&&error.status===404)return null;
+      if(signal.aborted||error.code==="model-idle-timeout")throw error;
+      throw Error("登録済みの画像を読み込めませんでした。再試行してください。");
+    }
   }
   try{
     const [realPhoto,modelPhoto,model]=await Promise.all([
       work.modelView?.hasRealImage===false?null:work.realPhotoURL?photo(work.realPhotoURL):work.realPhoto,
-      work.modelView?.hasModelImage===false?null:work.modelPhotoURL?photo(work.modelPhotoURL,true):work.modelPhoto,
+      work.modelView?.hasModelImage===false?null:work.modelPhotoURL?photo(work.modelPhotoURL,work.modelView?.hasModelImage!==true):work.modelPhoto,
       work.shared?pl(work,signal):localModel(work)
     ]);
     if(!active())return;
@@ -1513,7 +1567,8 @@ async function loadEditAssets(work){
   }catch(error){
     if(!active())return;
     controller.abort();
-    notice.querySelector("span").textContent=error.message;
+    notice.querySelector("span").textContent=error.code==="model-idle-timeout"||error.name==="TimeoutError"
+      ?"写真・モデルの受信が止まりました。通信状態を確認して再試行してください。":error.message;
     retry.hidden=false;
     retry.onclick=()=>loadEditAssets(work);
   }
@@ -1689,7 +1744,7 @@ async function fm(preferred){
   return {...model,root};
 }function ul(){if(C("#existing-assets").hidden=!Ye,!Ye)return;let i=new Map([...C("#model-files").files].map(t=>[t.webkitRelativePath||t.name,t])),e=new Map(Ye.model.files.map(t=>[t.name,{blob:t.blob,added:!1}]));for(let[t,n]of i)e.set(t,{blob:n,added:!0});C("#existing-model-files").replaceChildren(...[...e].map(([t,n])=>{let s=document.createElement("li"),r=document.createElement("span");r.textContent=t+" \xB7 "+(n.blob.size/1024/1024).toFixed(2)+"MB"+(n.added?"\uFF08\u8FFD\u52A0\u30FB\u5DEE\u3057\u66FF\u3048\uFF09":"");let a=document.createElement("button");return a.type="button",a.className="text-button",a.textContent="\u524A\u9664",a.setAttribute("aria-label",t+"\u3092\u524A\u9664"),a.addEventListener("click",()=>{Ye.model={...Ye.model,files:Ye.model.files.filter(c=>c.name!==t)};let o=new DataTransfer;for(let c of C("#model-files").files)(c.webkitRelativePath||c.name)!==t&&o.items.add(c);C("#model-files").files=o.files,gs(C("#model-files")),Ut.dispatchEvent(new Event("draftchange"))}),s.append(r,a),s}))}C("#upload-cancel").addEventListener("click",()=>{sd(),C("#upload-cancel").disabled=!0,C("#upload-cancel").textContent="\u4E2D\u65AD\u4E2D\u2026"});window.addEventListener("uploadcommitting",()=>{C("#upload-cancel").disabled=!0,C("#save-progress").textContent="\u4FDD\u5B58\u3092\u78BA\u5B9A\u3057\u3066\u3044\u307E\u3059\u2026"});window.addEventListener("uploadretry",i=>{C("#save-progress").textContent="\u901A\u4FE1\u3092\u518D\u8A66\u884C\u3057\u3066\u3044\u307E\u3059\u2026 "+i.detail+"/2"});C("#admin-search").addEventListener("input",_i);C("#admin-sort").addEventListener("change",_i);C("#admin-work-kind").addEventListener("change",_i);Ip(sl);window.addEventListener("uploadstart",()=>{C("#upload-cancel").hidden=!1});Ut.addEventListener("draftrestored",()=>{C("#background-hex").dispatchEvent(new Event("input",{bubbles:!0})),Ye&&ul()});const entrySettings = C("#entry-settings");
 const entryFinish=C("#entry-finish");
-const updateFinish=()=>bt?.setFinish(entryFinish.value);
+const updateFinish=()=>{bt?.setFinish(entryFinish.value);scheduleModelShot()};
 entryFinish.addEventListener("change",updateFinish);
 Ut.addEventListener("draftrestored",updateFinish);
 const entryShadow=C("#entry-shadow");
@@ -1756,5 +1811,5 @@ export async function startGallery(reads,invite=null,mediaReady) {
     }
     revealGallery();
   }
-  if(Ie.mode==='shared'&&hasReactionSnapshot)resumeReactions();
+  if(Ie.mode==='shared'&&recoveryReady)resumeReactions();
 }
