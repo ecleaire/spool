@@ -623,7 +623,7 @@ function start(renderer) {
   };
   const redrawUV=setupUV(select,()=>({entry:stack?.parts[parts.selectedIndex],selected,busy:busy||!!stroke}),change=>{
     putUV(change.entry,change.after);record(change);requestRender();announce('UVを更新しました。');
-  },announce,(entry,faces,tool,shift)=>{
+  },announce,(entry,faces,tool,shift,uv)=>{
     if(tool==='island'||tool==='select'){
       const prior=new Map(selected),add=shift||extend.getAttribute('aria-pressed')==='true';
       choose((e,i)=>(e===entry&&faces.has(i))||(add&&prior.get(e)?.has(i)));
@@ -632,6 +632,11 @@ function start(renderer) {
     if(denyPaint())return lockedMessage();
     const changes=[],value=tool==='erase'?undefined:paintValue();
     for(const f of faces)if(!selectionOnly.checked||selected.get(entry)?.has(f))applyColor(changes,entry,f,value);
+    if(changes.length&&!entry.mesh.geometry.attributes.uv){
+      changes.autoUV={entry,values:uv.array};
+      changes.weight=changes.length+entry.count*2;
+      putUV(entry,uv.array);
+    }
     changes.operation=tool==='erase'?'UV消去':tool==='fill'?'UVバケツ':'UV着色';
     record(changes);
     if(selectionDirty)rebuildSelection();
@@ -777,6 +782,13 @@ function start(renderer) {
   }
   const inspector=select('.inspector');
   function navigate(id){
+    if(id==='uv-panel'&&selected.size===1){
+      const index=stack.parts.indexOf(selected.keys().next().value);
+      if(index>=0&&index!==parts.selectedIndex){
+        parts.selectedIndex=index;
+        parts.dispatchEvent(new Event('change'));
+      }
+    }
     const target=select('#'+id);
     if(target.tagName==='DETAILS') target.open=true;
     const anchor=target.closest('details') || target.closest('.panel');
@@ -1528,6 +1540,7 @@ function start(renderer) {
   function history(from, to, redoing) {
     if (busy || stroke || !from.length) return;
     const changes = from.pop();
+    if(changes.autoUV)putUV(changes.autoUV.entry,redoing?changes.autoUV.values:undefined);
     if(changes.shape)editShape(changes.entry,redoing?changes.after:changes.before);
     else if(changes.uv){putUV(changes.entry,redoing?changes.after:changes.before);}
     else if(changes.label){

@@ -19,8 +19,35 @@ export function setupUV(select,state,save,notify,apply){
     }else for(let i=0;i<entry.count*3;i++)indices.push(i);
     return indices;
   }
-  const tool=select('#uv-tool'),part=select('#uv-part'),message=select('#uv-message');
-  let current,stroke,cache;
+  const part=select('#uv-part'),message=select('#uv-message');
+  let current,stroke,cache,mode='brush',preview;
+  const buttons=panel.querySelectorAll('[data-uv-mode]');
+  const tips={brush:'なぞって着色',fill:'区画を押して一括着色',erase:'なぞって消去',select:'押して面を選択',island:'押して区画を選択',move:'頂点をドラッグして移動'};
+  function setTool(value){
+    mode=value;
+    for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.uvMode===mode));
+    const info=current?.mesh.geometry.attributes.uv?'UVあり':preview?.info;
+    message.textContent=preview?.error&&!current?.mesh.geometry.attributes.uv?preview.error:(info?info+'　':'')+tips[mode];
+  }
+  for(const b of buttons)b.onclick=()=>setTool(b.dataset.uvMode);
+  select('#uv-advanced').ontoggle=e=>{
+    if(!e.target.open&&['select','island','move'].includes(mode))setTool('brush');
+  };
+  // Keep the generated chart separate until a paint or UV edit is made.
+  function coordinates(entry){
+    if(!entry)return;
+    const geometry=entry.mesh.geometry;
+    if(geometry.attributes.uv)return geometry.attributes.uv;
+    if(preview?.position!==geometry.attributes.position){
+      preview={position:geometry.attributes.position};
+      try{
+        const result=unwrap(entry,false);
+        preview.uv=new THREE.BufferAttribute(result.values,2);
+        preview.info=result.count.toLocaleString()+' 区画を自動展開';
+      }catch(error){preview.error=error.message;}
+    }
+    return preview.uv;
+  }
   function draw(canvas,entry,values,highlight){
     const c=canvas.getContext('2d'),w=canvas.width;
     const chosen=state().selected.get(entry);
@@ -39,20 +66,21 @@ export function setupUV(select,state,save,notify,apply){
     }
   }
   function render(){
-    if(!panel.open)return;
+    if(!panel.open){current=preview=cache=drag=stroke=null;return;}
     const {entry}=state();
     const parts=select('#parts');
     if(current!==entry){
-      current=entry;cache=stroke=drag=null;
+      current=entry;preview=cache=stroke=drag=null;mode="brush";
       part.replaceChildren(...[...parts.options].map(o=>new Option(o.text,o.value)));
       part.selectedIndex=parts.selectedIndex;
-      message.textContent='筆でなぞると面ごとに、バケツはつながる区画全体に塗れます。';
+      select('#uv-part-row').hidden=parts.options.length<2;
     }
     ctx.fillStyle='#15332c';ctx.fillRect(0,0,size,size);
     if(!entry)return;
-    const uv=entry.mesh.geometry.attributes.uv;
+    const uv=coordinates(entry);
+    setTool(mode);
     if(!uv){
-      ctx.fillStyle='white';ctx.font='22px sans-serif';ctx.fillText('「UV展開」で展開図を作成',28,52);return;
+      ctx.fillStyle='white';ctx.font='22px sans-serif';ctx.fillText('詳細から平面投影をお試しください',28,52);return;
     }
     if(cache?.uv!==uv)cache=null;
     draw(area,entry,drag?.values??uv.array,true);
@@ -67,13 +95,13 @@ export function setupUV(select,state,save,notify,apply){
     try{
       const result=unwrap(entry,select('#unwrap-mode').value==='tri');
       commit(entry,result.values,'UV展開');
-      tool.value='brush';
+      setTool('brush');
       message.textContent=result.count.toLocaleString()+' 区画に展開しました。色を選んで展開図をなぞってください。';
     }catch(error){notify(error.message,true);}
   };
   select('#uv-png').onclick=()=>{
     const {entry}=state();
-    const uv=entry?.mesh.geometry.attributes.uv;
+    const uv=coordinates(entry);
     if(!uv)return notify('先にUV展開してください。',true);
     const out=document.createElement('canvas');out.width=out.height=2048;
     draw(out,entry,uv.array,false);
@@ -82,7 +110,7 @@ export function setupUV(select,state,save,notify,apply){
   // Spatial bins keep repeated pen samples independent of the full face count.
   function locate(entry,u,v){
     if(u<0||v<0||u>1||v>1)return -1;
-    const uv=entry.mesh.geometry.attributes.uv;
+    const uv=coordinates(entry);
     const bin=x=>Math.min(23,Math.max(0,Math.floor(24*x)));
     if(cache?.uv!==uv){
       cache={uv,bins:Array.from({length:576},()=>[]),wide:[]};
@@ -119,7 +147,7 @@ export function setupUV(select,state,save,notify,apply){
     stroke.last=[u,v];
   }
   function startPainting(e,entry,uv){
-    const mode=tool.value;
+
     if(mode==='brush'||mode==='erase'){
       stroke={entry,id:e.pointerId,mode,faces:new Set(),uv};
       area.setPointerCapture(e.pointerId);sample(e);return;
@@ -132,7 +160,7 @@ export function setupUV(select,state,save,notify,apply){
       cache.groups??=islands(entry,null,uv);
       cache.groups.forEach((g,f)=>{if(g===cache.groups[hit])faces.add(f);});
     }
-    apply(entry,faces,mode,e.shiftKey);
+    apply(entry,faces,mode,e.shiftKey,uv);
   }
   function commit(entry,after,label='UV編集'){
     if(!after.every(Number.isFinite))return notify('座標が範囲外です。',true);
@@ -146,7 +174,7 @@ export function setupUV(select,state,save,notify,apply){
     const {entry,busy}=state();
     if(!entry||busy)return;
     const geo=entry.mesh.geometry;
-    const uv=geo.attributes.uv;
+    const uv=coordinates(entry);
     const indices=vertices(entry);
     if(!indices.length)return notify('一覧のパーツと選択した面を合わせてください。',true);
     const values=new Float32Array(entry.count*6);
@@ -183,10 +211,10 @@ export function setupUV(select,state,save,notify,apply){
   }
   area.onpointerdown=e=>{
     const {entry,busy}=state();
-    const uv=entry?.mesh.geometry.attributes.uv;
+    const uv=coordinates(entry);
     if(busy||drag||stroke||!e.isPrimary||e.button!==0)return;
     if(!uv)return notify('先にUV展開してください。',true);
-    if(tool.value!=='move')return startPainting(e,entry,uv);
+    if(mode!=='move')return startPainting(e,entry,uv);
     const indices=vertices(entry),[u,v]=at(e);
     let best=.055,hit;
     for(const i of indices){
@@ -209,7 +237,7 @@ export function setupUV(select,state,save,notify,apply){
     if(stroke?.id===e.pointerId){
       sample(e);
       const {entry,faces,mode,uv}=stroke;stroke=null;
-      if(entry===state().entry&&uv===entry.mesh.geometry.attributes.uv&&!state().busy&&faces.size)apply(entry,faces,mode);
+      if(entry===state().entry&&uv===coordinates(entry)&&!state().busy&&faces.size)apply(entry,faces,mode,false,uv);
       render();return;
     }
     if(drag?.id!==e.pointerId)return;

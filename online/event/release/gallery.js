@@ -1481,7 +1481,9 @@ async function Yu(){
   }
 }
 C("#preview-model").addEventListener("click",Yu);C("#preview-reset").addEventListener("click",()=>{bt?.reset(),Wt=null});Ut.addEventListener("backgroundchange",i=>{bt?.setBackground(i.detail);scheduleModelShot()});C("#model-files").addEventListener("change", () => {
-  if (C("#model-files").files.length) void Yu();
+  const selected=C("#model-files").files;
+  if(!selected.length && Ye)Wt=Ye.modelView||null;
+  if(selected.length || Ye?.model.files.some(file=>/\.(glb|gltf)$/i.test(file.name)))void Yu();
 });
 C("#work-visibility").addEventListener("click",async event=>{
   const work=wt, button=event.currentTarget;
@@ -1745,7 +1747,35 @@ async function fm(preferred){
   const root=model.roots.includes(preferred)?preferred:
     !preferred && entry.replacementIndex>=0?model.files[entry.replacementIndex].name:model.root;
   return {...model,root};
-}function ul(){if(C("#existing-assets").hidden=!Ye,!Ye)return;let i=new Map([...C("#model-files").files].map(t=>[t.webkitRelativePath||t.name,t])),e=new Map(Ye.model.files.map(t=>[t.name,{blob:t.blob,added:!1}]));for(let[t,n]of i)e.set(t,{blob:n,added:!0});C("#existing-model-files").replaceChildren(...[...e].map(([t,n])=>{let s=document.createElement("li"),r=document.createElement("span");r.textContent=t+" \xB7 "+(n.blob.size/1024/1024).toFixed(2)+"MB"+(n.added?"\uFF08\u8FFD\u52A0\u30FB\u5DEE\u3057\u66FF\u3048\uFF09":"");let a=document.createElement("button");return a.type="button",a.className="text-button",a.textContent="\u524A\u9664",a.setAttribute("aria-label",t+"\u3092\u524A\u9664"),a.addEventListener("click",()=>{Ye.model={...Ye.model,files:Ye.model.files.filter(c=>c.name!==t)};let o=new DataTransfer;for(let c of C("#model-files").files)(c.webkitRelativePath||c.name)!==t&&o.items.add(c);C("#model-files").files=o.files,gs(C("#model-files")),Ut.dispatchEvent(new Event("draftchange"))}),s.append(r,a),s}))}C("#upload-cancel").addEventListener("click",()=>{sd(),C("#upload-cancel").disabled=!0,C("#upload-cancel").textContent="\u4E2D\u65AD\u4E2D\u2026"});window.addEventListener("uploadcommitting",()=>{C("#upload-cancel").disabled=!0,C("#save-progress").textContent="\u4FDD\u5B58\u3092\u78BA\u5B9A\u3057\u3066\u3044\u307E\u3059\u2026"});window.addEventListener("uploadretry",i=>{C("#save-progress").textContent="\u901A\u4FE1\u3092\u518D\u8A66\u884C\u3057\u3066\u3044\u307E\u3059\u2026 "+i.detail+"/2"});C("#admin-search").addEventListener("input",_i);C("#admin-sort").addEventListener("change",_i);C("#admin-work-kind").addEventListener("change",_i);Ip(sl);window.addEventListener("uploadstart",()=>{C("#upload-cancel").hidden=!1});Ut.addEventListener("draftrestored",()=>{C("#background-hex").dispatchEvent(new Event("input",{bubbles:!0})),Ye&&ul()});const entrySettings = C("#entry-settings");
+}function ul(){
+  C("#existing-assets").hidden=!Ye;
+  if(!Ye)return;
+  const input=C("#model-files");
+  const original=new Map(Ye.model.files.map(file=>[file.name,file.blob]));
+  const added=new Map([...input.files].map(file=>[file.webkitRelativePath||file.name,file]));
+  const files=new Map([...original,...added]);
+  C("#existing-model-files").replaceChildren(...Array.from(files,([name,blob])=>{
+    const item=document.createElement("li"),label=document.createElement("span"),action=document.createElement("button");
+    const replacement=original.has(name)&&added.has(name);
+    const suffix=replacement?"（差し替え中）":added.has(name)?"（追加）":"";
+    label.textContent=name+" · "+(blob.size/1024/1024).toFixed(2)+"MB"+suffix;
+    action.type="button";
+    action.className="text-button";
+    action.textContent=replacement?"元に戻す":"削除";
+    action.setAttribute("aria-label",name+"を"+action.textContent);
+    action.addEventListener("click",()=>{
+      if(!added.has(name))Ye.model={...Ye.model,files:Ye.model.files.filter(file=>file.name!==name)};
+      const remaining=new DataTransfer();
+      for(const file of input.files)if((file.webkitRelativePath||file.name)!==name)remaining.items.add(file);
+      input.files=remaining.files;
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+      Ut.dispatchEvent(new Event("draftchange"));
+    });
+    item.append(label,action);
+    return item;
+  }));
+}
+C("#upload-cancel").addEventListener("click",()=>{sd(),C("#upload-cancel").disabled=!0,C("#upload-cancel").textContent="\u4E2D\u65AD\u4E2D\u2026"});window.addEventListener("uploadcommitting",()=>{C("#upload-cancel").disabled=!0,C("#save-progress").textContent="\u4FDD\u5B58\u3092\u78BA\u5B9A\u3057\u3066\u3044\u307E\u3059\u2026"});window.addEventListener("uploadretry",i=>{C("#save-progress").textContent="\u901A\u4FE1\u3092\u518D\u8A66\u884C\u3057\u3066\u3044\u307E\u3059\u2026 "+i.detail+"/2"});C("#admin-search").addEventListener("input",_i);C("#admin-sort").addEventListener("change",_i);C("#admin-work-kind").addEventListener("change",_i);Ip(sl);window.addEventListener("uploadstart",()=>{C("#upload-cancel").hidden=!1});Ut.addEventListener("draftrestored",()=>{C("#background-hex").dispatchEvent(new Event("input",{bubbles:!0})),Ye&&ul()});const entrySettings = C("#entry-settings");
 const entryFinish=C("#entry-finish");
 const updateFinish=()=>{bt?.setFinish(entryFinish.value);scheduleModelShot()};
 entryFinish.addEventListener("change",updateFinish);
