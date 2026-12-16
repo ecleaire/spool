@@ -3,6 +3,8 @@ import {AnimationMixer,LoopOnce} from 'three';
 export function setupMotion(select,refresh){
   const bar=select('#motion'),clips=select('#motion-clip'),toggle=select('#motion-play');
   const time=select('#motion-time'),out=select('#motion-position'),speed=select('#motion-speed');
+  const loop=select("#motion-loop");
+  let reverse=false;
   let mixer,action,model,playing=false,last=0;
   function display(){
     time.value=String(action?.time??0);
@@ -23,6 +25,7 @@ export function setupMotion(select,refresh){
     refresh(playing);
   }
   function choose(){
+    reverse=false;
     mixer.stopAllAction();
     const clip=model.animations[Number(clips.value)];
     action=mixer.clipAction(clip).setLoop(LoopOnce,1).play();
@@ -48,7 +51,7 @@ export function setupMotion(select,refresh){
     if(bar.hidden)return;
     mixer=new AnimationMixer(root);
     time.max=String(root.animations[Number(clips.value)].duration);
-    speed.value='1';display();
+    reverse=false;loop.checked=true;speed.value='0.75';display();
   }
   function dispose(){
     if(mixer){mixer.stopAllAction();mixer.uncacheRoot(model);}
@@ -58,19 +61,36 @@ export function setupMotion(select,refresh){
     if(!playing)return;
     const delta=Math.max(0,Math.min(.2,(now-last)/1000));
     last=now;
-    action.time=(action.time+delta*Number(speed.value))%Number(time.max);
+    const duration=action.getClip().duration;
+    const step=delta*Number(speed.value);
+    if(loop.checked){
+      // Fold the round trip at each endpoint, retaining sub-frame overshoot.
+      const cycle=2*duration;
+      const phase=((reverse?cycle-action.time:action.time)+step)%cycle;
+      reverse=phase>=duration;
+      action.time=reverse?cycle-phase:phase;
+    }else action.time=(action.time+step)%duration;
     evaluate();
   }
   toggle.onclick=()=>{
     if(playing)return pause();
     if(!action)choose();
-    if(action.time>=Number(time.max))action.time=0;
+    if(action.time>=Number(time.max)){
+      if(loop.checked)reverse=true;
+      else action.time=0;
+    }
     playing=true;last=performance.now();display();refresh(true);
+  };
+  loop.onchange=()=>{
+    reverse=false;
+    if(loop.checked&&speed.value==='1')speed.value='0.75';
+    else if(!loop.checked&&speed.value==='0.75')speed.value='1';
   };
   clips.onchange=choose;
   time.oninput=()=>{
     const value=Number(time.value);
     pause();if(!action)choose();
+    reverse=loop.checked&&value>=Number(time.max);
     action.time=value;evaluate();
   };
   select('#motion-reset').onclick=reset;

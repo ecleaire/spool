@@ -1056,6 +1056,27 @@ try {
   await input.setInputFiles({name:'motion.gltf',mimeType:'model/gltf+json',buffer:Buffer.from(JSON.stringify(motionFile))});
   await opened('motion.gltf');
   assert.equal(await q('motion-clip').locator('option').count(),2);
+  assert.equal(await q('motion-speed').inputValue(),'0.75');
+  assert.ok(await q('motion-loop').isChecked());
+  await q('motion-play').click();
+  await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const time=document.querySelector('#motion-time');
+    let last=Number(time.value),back=false;
+    const timeout=setTimeout(()=>reject(Error('No complete round trip')),15000);
+    function sample(){
+      const t=Number(time.value);
+      if(Math.abs(t-last)>.16){clearTimeout(timeout);reject(Error('Animation jumped'));return;}
+      if(last>.8&&t<last)back=true;
+      if(back&&last<.2&&t>last){clearTimeout(timeout);resolve();return;}
+      last=t;requestAnimationFrame(sample);
+    }
+    sample();
+  }));
+  await q('motion-play').click();
+  await q('motion-loop').uncheck();
+  assert.equal(await q('motion-speed').inputValue(),'1');
+  await q('motion-loop').check();
+  await q('motion-reset').click();
   await q('motion-play').click();
   await page.waitForFunction(()=>+document.querySelector('#motion-time').value>0.05);
   await page.locator('#viewport canvas').click();
