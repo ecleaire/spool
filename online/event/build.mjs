@@ -48,11 +48,13 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
   const viewerVersion=createHash('sha256').update(viewer.outputFiles[0].contents).digest('hex').slice(0,16);
   const history=await build({entryPoints:[fileURLToPath(new URL('reaction-history.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const historyURL='./reaction-history.js?v='+createHash('sha256').update(history.outputFiles[0].contents).digest('hex').slice(0,16);
+  const qr=await build({entryPoints:[fileURLToPath(new URL('venue-qr.js',source))],bundle:true,format:'esm',minify:true,write:false});
+  const qrURL='./venue-qr.js?v='+createHash('sha256').update(qr.outputFiles[0].contents).digest('hex').slice(0,16);
   const guest=await build({entryPoints:[fileURLToPath(new URL('venue-guest.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const guestURL='./venue-guest.js?v='+createHash('sha256').update(guest.outputFiles[0].contents).digest('hex').slice(0,16);
   const gallery=await build({entryPoints:[fileURLToPath(new URL('gallery.js',source))],bundle:true,format:'esm',
-    external:[guestURL,historyURL,'./viewer.js','./edit-access.js','./stl.js'],charset:'utf8',minify:true,write:false,
-    define:{__VENUE_URL__:JSON.stringify(guestURL),__EVENT_HISTORY_URL__:JSON.stringify(historyURL),__EVENT_VIEWER_VERSION__:JSON.stringify(viewerVersion)}});
+    external:[qrURL,guestURL,historyURL,'./viewer.js','./edit-access.js','./stl.js'],charset:'utf8',minify:true,write:false,
+    define:{__QR_URL__:JSON.stringify(qrURL),__VENUE_URL__:JSON.stringify(guestURL),__EVENT_HISTORY_URL__:JSON.stringify(historyURL),__EVENT_VIEWER_VERSION__:JSON.stringify(viewerVersion)}});
   const editAccess=await build({entryPoints:[fileURLToPath(new URL('edit-access.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const stl=await build({entryPoints:[fileURLToPath(new URL('stl.js',source))],bundle:true,format:'esm',charset:'utf8',minify:true,write:false});
   const auth=await build({entryPoints:[fileURLToPath(new URL('./auth-client.mjs',import.meta.url))],bundle:true,format:'esm',minify:true,write:false});
@@ -95,7 +97,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     .replace('</body>','</template></body>');
   for(const parent of outputs){
     const dir=path.join(parent,'event');
-    checkDirectory(dir,[...assets,'venue-test.html','venue-test-wheel.html','venue-guest.js','wheel.html','venue.html','reaction-history.js','edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
+    checkDirectory(dir,[...assets,'venue-qr.js','venue-test.html','venue-test-wheel.html','venue-guest.js','wheel.html','venue.html','reaction-history.js','edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
     mkdirSync(path.join(dir,'assets'),{recursive:true});
     for(const asset of assets)writeFileSync(path.join(dir,asset),asset==='prototype.css'?css:asset==='stl.js'?stl.outputFiles[0].contents:readFileSync(new URL(asset,source)));
     writeFileSync(path.join(dir,'reaction-history.js'),history.outputFiles[0].contents);
@@ -113,6 +115,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
       .replace('<section id="eventAwards"', '<details class="venue-about"><summary>コンテストの各賞・詳細</summary><section id="eventAwards"')
       .replace(/<\/details>\s*<\/section>\s*<section id="works"/,'</details></details></section><section id="works"')
       .replace('<div class="event-entry-action">','<div class="venue-intro" id="venue-info"><strong>会場限定 プレゼントルーレット</strong><span>2作品以上に合計10回リアクションすると、抽選に参加できます。</span></div><div class="event-entry-action">');
+    writeFileSync(path.join(dir,'venue-qr.js'),qr.outputFiles[0].contents);
     writeFileSync(path.join(dir,'venue.html'),special);
     writeFileSync(path.join(dir,'venue-test.html'),special
       .replace('<title>','<title>【テスト】')

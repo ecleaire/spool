@@ -1223,3 +1223,26 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 [data-special-gallery] #lottery-entry[hidden]{display:none}
 
 #venue-progress:not([hidden]){display:block;grid-column:1/-1;text-align:center;font-size:15px;font-weight:700;line-height:1.45;padding:5px 6px;color:#164838;background:#eef5e7;border-radius:8px;margin-top:4px}
+.venue-intro progress{flex:1 0 100%;width:100%;height:10px;border:0;border-radius:10px;overflow:hidden;background:#426456;accent-color:#ffd677}
+.venue-intro progress::-webkit-progress-bar{background:#426456}
+.venue-intro progress::-webkit-progress-value{background:#ffd677;transition:width .18s ease}
+.venue-intro.venue-unclaimed{box-shadow:inset 0 0 0 3px #dfaa36}
+#gallery .work-card.venue-reacted{position:relative}
+#gallery .work-card.venue-reacted::after{content:'✓ 応援済み';position:absolute;left:8px;top:8px;z-index:2;background:#164638;color:white;border:1px solid white;border-radius:16px;padding:4px 9px;font-size:14px;font-weight:700;pointer-events:none}
+#venue-wheel .venue-confetti{position:absolute;top:0;width:7px;height:13px;pointer-events:none;z-index:2}
+#venue-progress button{background:#164638;color:white;border:0;border-radius:10px;font-size:16px;min-height:44px;width:100%}
+#lottery-admin #stopVenue{background:#982724;color:white;border:0;font-weight:700}
+#lottery-admin details{border-block-start:1px solid #cad8cf;padding:6px 0}
+#lottery-admin summary{cursor:pointer;font-weight:700;font-size:17px;padding:10px 0}
+#hour-bars,#draw-log{overflow:auto;max-height:32dvh;font-size:16px;font-variant-numeric:tabular-nums}
+#hour-bars div,#draw-log div{padding:10px 0;border-bottom:1px solid #dce7e0}
+#hour-bars i{display:block;height:8px;background:#23684c;margin-top:4px;border-radius:5px}
+#hour-bars i+i{background:#ba620f}
+#venue-code{text-align:center}
+#venue-code canvas{display:block;max-width:min(100%,280px);height:auto;margin:auto;image-rendering:pixelated}
+#venue-code a{display:inline-block;padding:10px;color:#164638;text-decoration:underline}
+@media(max-width:600px),(max-height:520px){
+ #venue-wheel[open]{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;padding-top:env(safe-area-inset-top)}
+ #venue-wheel>button{min-height:44px;margin:2px max(8px,env(safe-area-inset-right))}
+}
+@media(prefers-reduced-motion:reduce){.venue-intro progress::-webkit-progress-value{transition:none}}

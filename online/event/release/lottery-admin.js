@@ -21,6 +21,11 @@ export function setupLotteryAdmin(){
  <div>当選<b></b></div><div>残り<b></b></div><div>受取済み<b></b></div><div>今の1時間<b></b></div>
  </div>
  <small id="lottery-state"></small>
+ <button type="button" id="stopVenue" hidden>抽選を緊急停止</button>
+ <details id="draw-report"><summary>時間帯別の参加人数・当選数</summary>
+ <small>日本時間・抽選したブラウザーを時間ごとに1人と集計。過去の記録は保存済みの時刻のみ。</small>
+ <div id="hour-bars"></div></details>
+ <details><summary>当選・受取履歴</summary><div id="draw-log"></div></details>
  <p role="status" tabindex="-1"></p>
  <label class="lottery-check"><input type="checkbox" name="open"> 抽選を受け付ける</label>
  <div class="lottery-pair">
@@ -34,6 +39,8 @@ export function setupLotteryAdmin(){
  <div id="slots"></div>
  <button type="button" id="addSlot">＋ 時間枠を追加</button>
  <label>会場専用リンク<input readonly name="link" placeholder="初回保存で発行"></label>
+ <div id="venue-code" hidden><canvas aria-label="会場専用QRコード"></canvas>
+ <a download="SPOOL-venue.png">QRコードを保存</a></div>
  <button type="button" id="copyVenue">リンクをコピー</button>
  <small>リンクを知っている人が参加できます。会場内だけで共有してください。</small>
  <label class="lottery-check"><input type="checkbox" name="rotate"> リンクを再発行し、旧リンクを無効にする</label>
@@ -42,7 +49,80 @@ export function setupLotteryAdmin(){
  document.body.append(dialog);
  const form=dialog.querySelector('form'),fields=form.elements,info=form.querySelector('p');
  const slots=form.querySelector('#slots'),editState=form.querySelector('#edit-state');
- let saved,dirty=false,busy=false;
+ let saved,dirty=false,busy=false,polling=false,epoch=0;
+ const code=form.querySelector('#venue-code');
+ async function qr(){
+   const url=fields.link.value;
+   code.hidden=true;
+   if(!url)return;
+   try{
+     const mod=await import(__QR_URL__);
+     if(fields.link.value!==url)return;
+     const canvas=code.querySelector('canvas');
+     mod.render(canvas,url);
+     code.querySelector('a').href=canvas.toDataURL();
+     code.hidden=false;
+   }catch{notice('QRコードを生成できませんでした。リンクをコピーしてください。',true)}
+ }
+ function report(s){
+   const bars=form.querySelector('#hour-bars'),log=form.querySelector('#draw-log');
+   const hours=s.hours||[],history=s.history||[];
+   bars.textContent=hours.length?'':'抽選記録はまだありません。';
+   log.textContent=history.length?'':'当選記録はまだありません。';
+   const high=Math.max(1,...hours.map(row=>row.people));
+   for(const row of hours){
+     const item=document.createElement('div');
+     item.textContent=row.hour.replace('T',' ')+'時台　参加 '+row.people+'人 ／ 当選 '+row.wins+'人';
+     for(const n of [row.people,row.wins]){
+       const bar=document.createElement('i');
+       bar.style.width=n/high*100+'%';item.append(bar);
+     }
+     bars.append(item);
+   }
+   for(const row of history){
+     const item=document.createElement('div');
+     item.textContent='No. '+row.number+'　'+local(row.at).replace('T',' ')+'　'+(row.claimed?'受取済み '+(row.claimedAt?local(row.claimedAt).replace('T',' '):''):'未受取');
+     log.append(item);
+   }
+   fields.stopVenue.hidden=!s.open;
+ }
+ async function poll(){
+   if(!dialog.open||busy||polling||document.hidden)return;
+   const revision=epoch;
+   polling=true;
+   try{
+     const s=await request();
+     if(revision!==epoch||!dialog.open||busy)return;
+     if(s.version!==saved.version){
+       if(!dirty){load(s);return}
+       fields.link.value='';code.hidden=true;fields.copyVenue.disabled=true;
+       editState.textContent='設定変更あり。開き直してください';
+     }
+     updateCounts(s);
+   }catch{if(epoch===revision)form.querySelector('#lottery-state').textContent='集計の更新に失敗しました。自動で再試行します。'}
+   finally{polling=false}
+ }
+ let interval;
+ dialog.addEventListener('close',()=>{epoch++;clearInterval(interval)});
+ window.addEventListener('online',poll);
+ document.addEventListener('visibilitychange',poll);
+ fields.stopVenue.onclick=async()=>{
+   if(busy||!confirm('抽選をすぐに停止しますか？ 当選済みの景品は受け取れます。'))return;
+   busy=true;epoch++;form.inert=true;
+   try{
+     const s=await request({method:'PUT',body:JSON.stringify({action:'stop'})});
+     if(dirty&&s.version!==saved.version+1){
+       updateCounts(s);fields.open.checked=false;fields.link.value='';fields.copyVenue.disabled=true;code.hidden=true;
+       notice('停止しました。別の管理者による変更があります。入力内容を確認してから開き直してください。',true);
+       return;
+     }
+     if(dirty){
+       saved=s;fields.open.checked=false;updateCounts(s);
+     }else load(s);
+     notice('抽選を停止しました。');
+   }catch{notice('停止を確認できません。集計を更新してください。',true)}
+   finally{busy=false;form.inert=false}
+ };
  function notice(text,error=false){
    info.textContent=text;
    info.classList.toggle('lottery-error',error);
@@ -86,10 +166,11 @@ export function setupLotteryAdmin(){
    changed();row.scrollIntoView({block:'nearest'});
  };
  function updateCounts(s){
+   report(s);
    const numbers=[s.won,s.total-s.won,s.claimed,s.current];
    form.querySelectorAll('.lottery-totals b').forEach((el,i)=>el.textContent=numbers[i]+'個');
    const state=!s.open?'受付停止中':s.won>=s.total?'景品終了':s.next===null?'時間枠終了':s.next>s.serverTime?'次回 '+local(s.next).slice(5).replace('T',' '):'受付中';
-   form.querySelector('#lottery-state').textContent=state+'　／　'+local(s.serverTime).slice(11)+' 時点（日本時間）';
+   form.querySelector('#lottery-state').textContent=state+'　／　'+local(s.serverTime).slice(11)+' 時点（日本時間・15秒ごとに更新）';
  }
  function load(s){
    saved=s;dirty=false;editState.textContent='';
@@ -99,11 +180,11 @@ export function setupLotteryAdmin(){
    fields.rotate.checked=false;
    fields.link.value=s.venue?new URL('./venue.html#'+s.venue,location.href).href:'';
    fields.copyVenue.disabled=!s.venue;
-   guide();notice('');
+   guide();notice('');void qr();
  }
  async function refresh(){
    if(busy)return;
-   busy=true;fields.refreshCounts.disabled=true;
+   busy=true;epoch++;fields.refreshCounts.disabled=true;
    try{
      const s=await request();
      if(dirty){
@@ -116,7 +197,7 @@ export function setupLotteryAdmin(){
  fields.refreshCounts.onclick=refresh;
  button.onclick=async()=>{
    button.disabled=true;
-   try{load(await request());dialog.showModal();form.scrollTop=0}
+   try{load(await request());dialog.showModal();interval=setInterval(poll,15000);form.scrollTop=0}
    catch(e){alert(e.message)}finally{button.disabled=false}
  };
  const canClose=()=>!busy&&(!dirty||confirm('保存していない変更を破棄しますか？'));
@@ -139,7 +220,7 @@ export function setupLotteryAdmin(){
    if(data.slots.some((slot,i)=>slot.start>=slot.end||i&&slot.start<data.slots[i-1].end))return notice('終了を開始より後に設定し、枠が重ならないようにしてください。',true);
    if(data.rotate&&saved.venue&&!confirm('配布したリンクは当選画面も含めて使えなくなります。再発行しますか？'))return;
    if(saved.slots.length&&!data.slots.length&&data.open&&!confirm('最後の時間枠がなくなり、いつでも抽選できるようになります。保存しますか？'))return;
-   busy=true;form.inert=true;editState.textContent='保存中…';
+   busy=true;epoch++;form.inert=true;editState.textContent='保存中…';
    try{load(await request({method:'PUT',body:JSON.stringify(data)}));notice('設定を保存しました。');form.scrollTop=0}
    catch(error){
      editState.textContent='要確認';

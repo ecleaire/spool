@@ -342,9 +342,10 @@ const reactionIssues=new Map();
 const reactionQueue=createReactionQueue({
  limit:()=>reactionInvite?Infinity:Xv,state:work=>reactionInvite||Xv===Infinity?{}:eu(work),
  send:(work,type)=>Ge("/works/"+work+"/reactions",{method:"POST",keepalive:true,signal:AbortSignal.timeout(20000),body:JSON.stringify(reactionInvite?{type,invite:reactionInvite}:{type})}),
- acknowledge:(work,result)=>{window.dispatchEvent(new Event("spool-reaction-saved"));reactionIssues.delete(work);Jc[work]=result.counts;gi[work]={until:result.until,batch:result.batch}},
+ acknowledge:(work,result)=>{window.dispatchEvent(new CustomEvent("spool-reaction-saved",{detail:work}));reactionIssues.delete(work);Jc[work]=result.counts;gi[work]={until:result.until,batch:result.batch}},
  changed:Zc,
  failed:async(work,error,unsent)=>{
+  window.dispatchEvent(new Event("spool-reaction-uncertain"));
   if(error.status===429)gi[work]={until:Date.now()+$h};
   const reason=error.name==='TimeoutError'||error instanceof TypeError?'保存結果を確認できませんでした。件数を確認してから再度お試しください。':error.message;
   const message=reason+(unsent?' 残り'+unsent+'回は未送信です。':'');

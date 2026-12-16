@@ -19,7 +19,7 @@ export function demoRequest(path,options={}){
   if(input.action==='claim'&&state.entry)state.entry.claimed=true;
   sessionStorage.setItem(key,JSON.stringify(state));
   const serverTime=Date.now();
-  return {works,count,serverTime,day:new Date(serverTime+32400000).toISOString().slice(0,10),
+  return {works,reacted:Object.keys(state.counts),count,serverTime,day:new Date(serverTime+32400000).toISOString().slice(0,10),
     reason:state.entry?'done':ready?'ready':'more',entry:state.entry,attempts:state.entry?1:0};
 }
 export function resetDemo(){sessionStorage.removeItem(key);location.reload()}

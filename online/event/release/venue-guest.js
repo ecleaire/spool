@@ -15,6 +15,21 @@ export function setupVenue(queue){
    button.textContent='会場ルーレット';
    button.className='primary';
    intro.append(button);
+   const meter=document.createElement('progress');
+   meter.max=10;meter.value=0;meter.hidden=true;
+   meter.setAttribute('aria-label','抽選までのリアクション数');
+   intro.append(meter);
+   const gallery=document.getElementById('gallery');
+   let marks=new Set(),pendingOffer=false,failures=0;
+   function markCards(){
+     for(const card of gallery.querySelectorAll('.work-card[data-work-id]')){
+       const on=marks.has(card.dataset.workId);
+       card.classList.toggle('venue-reacted',on);
+       if(on)card.setAttribute('aria-description','応援済み');
+       else card.removeAttribute('aria-description');
+     }
+   }
+   new MutationObserver(markCards).observe(gallery,{childList:true});
    const modal=document.createElement('dialog');
    modal.id='venue-wheel';
    modal.setAttribute('aria-label','プレゼントルーレット');
@@ -39,6 +54,18 @@ export function setupVenue(queue){
    document.addEventListener('visibilitychange',resume);
    window.addEventListener('online',resume);
    window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
+   function celebrate(){
+     if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+     for(let i=0;i<28;i++){
+       const part=document.createElement('i');
+       part.className='venue-confetti';
+       part.style.left=(i*37%100)+'%';
+       part.style.background=['#efbf42','#e8544a','#5cc8ae','#fff2b7'][i%4];
+       modal.append(part);
+       part.animate([{transform:'translateY(-15px)'},{transform:'translateY(85dvh) rotate(480deg)',opacity:0}],
+        {duration:900+i*19,delay:i*9,fill:'both'}).finished.then(()=>part.remove(),()=>part.remove());
+     }
+   }
    function openWheel(){
      if(modal.open)return;
      frame=document.createElement('iframe');
@@ -60,11 +87,13 @@ export function setupVenue(queue){
      openWheel();
    };
    async function check(auto){
+     pendingOffer ||= auto;
      const current=++revision;
      try{
        const status=await eventRequest('/lottery',{method:'POST',body:JSON.stringify({venue,action:'status'}),signal:AbortSignal.timeout(15000)});
        if(current!==revision||modal.open)return;
        if(queue.saving()){schedule(1600);return}
+       failures=0;
        retry=false;
        button.disabled=false;
        delete button.dataset.reset;
@@ -75,6 +104,12 @@ export function setupVenue(queue){
          schedule(Math.min(next-status.serverTime+500,status.reason==='closed'?60000:86400000));
        }
        const {reason,count,works}=status;
+       const unclaimed=status.entry?.win&&!status.entry.claimed;
+       intro.classList.toggle('venue-unclaimed',!!unclaimed);
+       meter.hidden=!['more','ready'].includes(reason);
+       meter.value=count;
+       marks=new Set(status.reacted||[]);
+       markCards();
        button.textContent=status.entry?.win?(status.entry.claimed?'景品は受け取り済みです。':'当たり画面を表示'):reason==='more'?'会場抽選　'+Math.min(2,works)+'/2作品　'+count+'/10回':reason==='ready'?'ルーレットを回す':'会場ルーレット';
        hint.textContent=({
          more:count===10?'あと1作品にリアクションすると抽選できます！':'2作品以上に合計10回リアクションで抽選。あと'+(10-count)+'回！',
@@ -94,15 +129,26 @@ export function setupVenue(queue){
          button.hidden=true;
          if(status.entry?.claimed)hint.textContent='景品は受け取り済みです。ご参加ありがとうございました！';
        }
+       if(status.attempts===1&&reason==='more')hint.textContent='再挑戦：'+hint.textContent;
        progress.hidden=reason!=='more'&&reason!=='ready';
        progress.textContent=reason==='ready'?'抽選できます！':count>=9&&works<2?'あと1作品にリアクションで抽選！':
          (status.attempts?'再挑戦':'抽選まで')+'　あと'+(10-count)+'回 ・ '+Math.min(2,works)+'/2作品';
+       if(unclaimed||reason==='ready'){
+         progress.hidden=false;
+         const action=document.createElement('button');
+         action.type='button';
+         action.textContent=unclaimed?'当たり画面を表示':'条件達成！ ルーレットを回す';
+         action.onclick=openWheel;
+         progress.replaceChildren(action);
+       }
        const ticket=status.day+'/'+status.attempts;
-       if(auto&&reason==='ready'&&offered!==ticket){offered=ticket;openWheel()}
+       if(pendingOffer&&reason==='ready'&&offered!==ticket){offered=ticket;openWheel();celebrate()}
+       pendingOffer=false;
 
      }catch(error){
        if(current!==revision)return;
        clearTimeout(refresh);
+       if(![401,403].includes(error.status))schedule(Math.min(30000,2000*2**Math.min(4,failures++)));
        retry=true;
        button.disabled=false;
        progress.hidden=true;
@@ -111,7 +157,12 @@ export function setupVenue(queue){
        button.textContent='抽選状況を再確認';
      }
    }
-   window.addEventListener('spool-reaction-saved',()=>{
+   window.addEventListener('spool-reaction-uncertain',()=>{
+     clearTimeout(timer);timer=setTimeout(()=>check(true),600);
+   });
+   window.addEventListener('spool-reaction-saved',event=>{
+     if(!meter.hidden&&meter.value<10)meter.value++;
+     if(event.detail){marks.add(event.detail);markCards()}
      ++revision;clearTimeout(timer);
      timer=setTimeout(()=>check(true),500);
    });

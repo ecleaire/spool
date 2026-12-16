@@ -14,6 +14,20 @@ export function recordTap(previous,id,now){
  actors[id]={...prior,...dailyReaction(prior,now),updatedAt:now};
  return actors;
 }
+function report(s){
+ const history=[],hours=new Map();
+ for(const e of Object.values(s.entries)){
+   const hour=jst(e.at);
+   for(const k of new Set([jst(e.firstAt??e.at),hour])){
+     const row=hours.get(k)||{hour:k,people:0,wins:0};
+     row.people++;
+     if(k===hour&&e.win)row.wins++;
+     hours.set(k,row);
+   }
+   if(e.win)history.push({number:e.number,at:e.at,claimed:!!e.claimed,claimedAt:e.claimedAt??null});
+ }
+ return {history:history.sort((a,b)=>b.number-a.number),hours:[...hours.values()].sort((a,b)=>b.hour.localeCompare(a.hour))};
+}
 export async function lottery(req,store,user,{read,update,list,body,fail}){
  const admin=new URL(req.url).pathname==='/api/admin/lottery';
  if(admin&&!user.canManage)fail(403,'管理者のみ設定できます。');
@@ -21,12 +35,16 @@ export async function lottery(req,store,user,{read,update,list,body,fail}){
  const input=req.method==='GET'?{}:await body(req,20000);
  if(!input||Array.isArray(input)||typeof input!=='object')fail(400,'入力内容を確認してください。');
  const now=()=>jst(Date.now());
- const summary=(s,h)=>({serverTime:Date.now(),next:availability(s,Date.now()).next,
+ const summary=(s,h)=>({...report(s),serverTime:Date.now(),next:availability(s,Date.now()).next,
    claimed:Object.values(s.entries).filter(e=>e.win&&e.claimed).length,open:s.open,percent:s.percent,total:s.total,hourly:s.hourly,won:s.won,
    slots:(s.slots||[]).map(slot=>({...slot,won:slotWins(s,slot)})),current:s.hours[h]||0,version:s.version,venue:s.venue});
  if(admin){
    if(req.method==='GET')return Response.json(summary((await read(store,key,initial)).value,now()));
    if(req.method!=='PUT')fail(405,'操作を確認してください。');
+   if(input.action==='stop'){
+     const stopped=await update(store,key,initial,s=>({...s,open:false,version:s.version+1}));
+     return Response.json(summary(stopped,now()));
+   }
    const {open,percent,total,hourly,version,rotate}=input;
    if((rotate!==undefined&&typeof rotate!=='boolean')||typeof open!=='boolean'||!Number.isFinite(percent)||percent<0||percent>100||
       ![total,hourly].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000)||
@@ -50,22 +68,23 @@ export async function lottery(req,store,user,{read,update,list,body,fail}){
  const attempts=e=>e?.attempt??(e?1:0);
  const finished=e=>e?.win||attempts(e)>=2;
  const actors=[];
- if(!finished(state.entries[id])&&input.action!=='claim'){
+ if(input.action!=='claim'){
    const rows=await list(store,'reactions/',true);
    for(const row of rows){
      const actor=row.value?.actors?.[user.id];
-     if(actor?.day===day)actors.push(actor);
+     if(actor?.day===day)actors.push({...actor,work:row.key.slice(10,-5)});
    }
  }
  function status(s,at){
    const {next}=availability(s,at);
    const entry=s.entries[id];
    // Only reactions after the first loss can qualify for a second draw.
-   const taps=actors.map(a=>entry?(a.recent||[]).filter(t=>t>entry.at).length:a.taps||0);
+   const taps=actors.map(a=>entry&&!finished(entry)?(a.recent||[]).filter(t=>t>entry.at).length:a.taps||0);
    const works=taps.filter(n=>n>0).length;
    const count=finished(entry)?10:Math.min(10,taps.reduce((sum,n)=>sum+n,0));
    const reason=finished(entry)?'done':!s.open?'closed':s.won>=s.total?'sold':next===null?'ended':next>at?'wait':count<10||works<2?'more':'ready';
-   return {day,serverTime:at,count,works,reason,entry,next,attempts:attempts(entry)};
+   const reacted=actors.filter((_,i)=>taps[i]>0).map(a=>a.work);
+   return {day,serverTime:at,count,works,reacted,reason,entry,next,attempts:attempts(entry)};
  }
  let result;
  // A single revision check covers the daily ticket, both caps and settings.
@@ -74,7 +93,7 @@ export async function lottery(req,store,user,{read,update,list,body,fail}){
    const at=Date.now(),h=jst(at);
    if(!h.startsWith(day))fail(409,'日付が変わりました。再読み込みしてください。');
    result=status(s,at);
-   if(input.action==='claim'&&(!result.entry?.win||(input.number!==undefined&&input.number!==result.entry.number)))fail(409,'当選番号が一致しません。更新してください。');
+   if(input.action==='claim'&&(!result.entry?.win||input.day!==day||input.number!==result.entry.number))fail(409,'当選番号が一致しません。更新してください。');
    if(input.action==='claim'&&!result.entry.claimed){
      const entry={...result.entry,claimed:true,claimedAt:at};
      result.entry=entry;
@@ -83,7 +102,7 @@ export async function lottery(req,store,user,{read,update,list,body,fail}){
    if(input.action!=='draw'||result.reason!=='ready'||(input.attempt??1)!==result.attempts+1)return null;
 
    const win=crypto.getRandomValues(new Uint32Array(1))[0]/2**32 < availability(s,at).percent/100;
-   const entry={win,claimed:false,at,number:win?s.won+1:null,attempt:result.attempts+1};
+   const entry={win,claimed:false,at,firstAt:result.entry?.at??at,number:win?s.won+1:null,attempt:result.attempts+1};
    const next={...s,won:s.won+Number(win),hours:{...s.hours,[h]:(s.hours[h]||0)+Number(win)},entries:{...s.entries,[id]:entry}};
    result=status(next,at);
    return next;

@@ -20,7 +20,7 @@ window.addEventListener('hashchange',()=>location.reload());
 if(!venue)throw Error('会場の専用リンクから開いてください。');
 const {eventRequest}=await import('./gallery-requests.js');
 const call=action=>eventRequest('/lottery',{method:'POST',body:JSON.stringify({action,venue,attempt:(last?.attempts??0)+1,day:last?.day,number:last?.entry?.number}),signal:AbortSignal.timeout(20000)});
-let busy=false,last,refreshTimer;
+let busy=false,last,refreshTimer,recovery=0;
 const channel=!demo&&typeof BroadcastChannel==='function'?new BroadcastChannel('spool-event-claim'):null;
 function schedule(s){
  clearTimeout(refreshTimer);
@@ -30,6 +30,7 @@ function schedule(s){
 }
 const info=get('event-loading').querySelector('span');
 function render(s){
+ recovery=0;
  last=s;
  schedule(s);
  if(dialog.open&&(!s.entry||s.entry.claimed||s.day!==dialog.dataset.day)){
@@ -44,6 +45,7 @@ function render(s){
    get('gallery').textContent='作品に戻る';
    get('gallery').onclick=e=>{e.preventDefault();returnToWorks()};
  }
+ if(overlay&&s.entry?.win&&!s.entry.claimed&&!dialog.open)show(s);
  spin.disabled=s.reason!=='ready'&&!(s.entry?.win&&!s.entry.claimed);
  spin.textContent=s.reason==='done'?'本日は抽選済み':s.attempts===1?'もう一度回す':'ルーレットを回す';
  if(s.entry?.win&&!s.entry.claimed)spin.textContent='当たり画面を表示';
@@ -56,6 +58,7 @@ function show(s){
  get('result').textContent=demo?'テスト当選':win?'大当たり！':'はずれ';
  get('message').textContent=demo?'テスト専用・景品引換不可':win?'3Dプリンターでつくった\n特製キーホルダーをプレゼント！\n'+s.day+'　No. '+number:'参加してくれてありがとう！';
  get('message').classList.toggle('thanks',!win);
+ get('retry').textContent='もう一度チャンス！ 今から2作品以上に合計10回リアクションすると再挑戦できます。';
  get('retry').hidden=win||s.attempts!==1||!['more','ready','wait'].includes(s.reason);
  get('close').textContent=demo?'受け取りをテスト':win?'受け取った':'閉じる';
  dialog.dataset.day=s.day;
@@ -87,6 +90,10 @@ async function run(action){
    }
    render(s);
  }catch(error){
+   if(![401,403].includes(error.status)){
+     clearTimeout(refreshTimer);
+     refreshTimer=setTimeout(refreshVisit,Math.min(30000,2000*2**Math.min(4,recovery++)));
+   }
    if(error.status===403||error.status===409){
      receipt.close();dialog.close();get('gallery').hidden=true;
      info.textContent=error.message;spin.textContent='更新してください';
@@ -119,7 +126,7 @@ get('close').onclick=()=>last.entry.win?confirmReceipt():overlay?returnToWorks()
 dialog.oncancel=e=>e.preventDefault();
 function refreshVisit(){
  if(busy||document.hidden)return;
- if(last?.entry?.win&&dialog.open){receipt.close();dialog.close()}
+ if(receipt.open&&navigator.onLine===false)return;
  run('status');
 }
 channel?.addEventListener('message',event=>{
