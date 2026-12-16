@@ -1215,3 +1215,9 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 .venue-intro span{flex:1 1 300px;line-height:1.6}
 .venue-intro #lottery-entry{margin:0;background:#ffe3a1;color:#342409;min-height:46px}
 @media(max-width:640px){.venue-intro #lottery-entry{width:100%}}
+
+[data-special-gallery] .venue-intro{margin:16px 0 0}
+[data-special-gallery] .venue-about>summary{cursor:pointer;padding:12px 4px;color:#173f34;font-size:16px;font-weight:700}
+[data-special-gallery] .venue-intro span{color:#fff;font-size:16px}
+[data-special-gallery] #works{margin-top:16px}
+[data-special-gallery] #lottery-entry[hidden]{display:none}

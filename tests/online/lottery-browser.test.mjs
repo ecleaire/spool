@@ -52,7 +52,7 @@ p.on('pageerror',e=>console.log(e.message));
  await bucket.put('works/snow.json',JSON.stringify({id:'snow',title:'雪の結晶作品',visibility:'public',author:'テスト',comment:'',assets:['star.glb'],root:'star.glb',createdAt:Date.now(),backgroundColor:'#eeeeee',photoSlots:[],version:1}));
  admin=false;
  await p.goto(link);
- await p.waitForURL('**/venue.html#works');
+ await p.waitForURL('**/venue.html#venue-info');
  await p.waitForSelector('#lottery-entry');
 
  assert.equal(await p.locator('[data-open-submission]:visible').count(),0);
@@ -127,6 +127,35 @@ p.on('pageerror',e=>console.log(e.message));
  assert.equal(await pc.locator('#venue-wheel,#lottery-entry').count(),0);
  console.log('PASS 9 + 1 on desktop, modal return and normal gallery isolation');
  console.log('PASS real taps, guest handoff, reload and multi-tab claim');
+ const demo=await b.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ demo.setDefaultTimeout(12000);
+ const writes=[];
+ demo.on('request',req=>{if(req.method()==='POST')writes.push(req.url())});
+ await demo.goto(url+'/event/venue-test.html');
+ await demo.locator('#lottery-entry').waitFor();
+ for(const title of ['星のオーナメント','雪の結晶作品']){
+   await demo.locator('.work-card').filter({hasText:title}).first().click();
+   await demo.locator('#detail-reactions button[data-reaction-work]').first().evaluate(el=>{for(let i=0;i<5;i++)el.click()});
+   if(title==='星のオーナメント'){
+     await demo.waitForFunction(()=>document.querySelector('#lottery-entry').textContent.includes('5/10回'));
+     await demo.click('#close-detail');
+   }
+ }
+ const testWheel=demo.frameLocator('#venue-wheel iframe');
+ await testWheel.locator('#spin:enabled').click();
+ await testWheel.getByText('テスト当選',{exact:true}).waitFor();
+ await testWheel.locator('#close').click();
+ await testWheel.locator('#proceed').click();
+ await testWheel.locator('#proceed').click();
+ await demo.locator('#venue-wheel').waitFor({state:'hidden'});
+ await demo.click('#close-detail');
+ await demo.getByText('もう一度テストする',{exact:true}).click();
+ await demo.waitForFunction(()=>document.querySelector('#lottery-entry')?.textContent.includes('0/10回'));
+ assert.deepEqual(writes,[]);
+ const after=readCounts();
+ await pc.reload();
+ assert.deepEqual(await after,totals);
+ console.log('PASS public test, receipt, reset and unchanged live totals');
 }finally{
  await b?.close();server.closeAllConnections();await new Promise(r=>server.close(r));
  fs.rmSync(output,{recursive:true,force:true});

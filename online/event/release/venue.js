@@ -1,11 +1,12 @@
+import {demo} from './venue-test.js';
 const overlay=window.parent!==window&&new URLSearchParams(location.search).get('overlay')==='1';
 function returnToWorks(){parent.postMessage('venue-return',location.origin)}
 const get=id=>document.getElementById(id);
 const wheel=get('disc'), spin=get('spin'), dialog=document.querySelector('dialog');
 wheel.style.transform='rotate(60deg)';
-let venue=location.hash.slice(1);
+let venue=demo?"test":location.hash.slice(1);
 try{
- if(venue){
+ if(demo){ /* No live venue credential. */ }else if(venue){
    if(!/^[a-f0-9-]{36}$/.test(venue))throw Error('invalid');
    sessionStorage.setItem('spool-venue',venue);
    history.replaceState(null,'',location.pathname+location.search);
@@ -20,7 +21,7 @@ if(!venue)throw Error('会場の専用リンクから開いてください。');
 const {eventRequest}=await import('./gallery-requests.js');
 const call=action=>eventRequest('/lottery',{method:'POST',body:JSON.stringify({action,venue,attempt:(last?.attempts??0)+1,day:last?.day,number:last?.entry?.number}),signal:AbortSignal.timeout(20000)});
 let busy=false,last,refreshTimer;
-const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('spool-event-claim'):null;
+const channel=!demo&&typeof BroadcastChannel==='function'?new BroadcastChannel('spool-event-claim'):null;
 function schedule(s){
  clearTimeout(refreshTimer);
  const midnight=Date.parse(s.day+'T00:00:00+09:00')+86400000;
@@ -52,11 +53,11 @@ function show(s){
  const {win,number}=s.entry;
  get('gift').style.display=win?'block':'none';
  get('teacher').hidden=!win;
- get('result').textContent=win?'大当たり！':'はずれ';
- get('message').textContent=win?'3Dプリンターでつくった\n特製キーホルダーをプレゼント！\n'+s.day+'　No. '+number:'参加してくれてありがとう！';
+ get('result').textContent=demo?'テスト当選':win?'大当たり！':'はずれ';
+ get('message').textContent=demo?'テスト専用・景品引換不可':win?'3Dプリンターでつくった\n特製キーホルダーをプレゼント！\n'+s.day+'　No. '+number:'参加してくれてありがとう！';
  get('message').classList.toggle('thanks',!win);
  get('retry').hidden=win||s.attempts!==1||!['more','ready','wait'].includes(s.reason);
- get('close').textContent=win?'受け取った':'閉じる';
+ get('close').textContent=demo?'受け取りをテスト':win?'受け取った':'閉じる';
  dialog.dataset.day=s.day;
  dialog.showModal();
 }

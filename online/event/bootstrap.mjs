@@ -96,17 +96,17 @@ async function start(){
     });
     if(!/^[a-f0-9-]{36}$/.test(invite))throw Error('限定ページのURLを確認してください。');
   }
-  const venuePage=location.pathname.endsWith('/wheel.html');
+  const venuePage=location.pathname.endsWith('/wheel.html')||location.pathname.endsWith('/venue-test-wheel.html');
   const venueGallery=location.pathname.endsWith('/venue.html');
   if(venueGallery){
     const key=location.hash.slice(1);
-    if(key && key!=='works' && key!=='main'){
+    if(key && key!=='venue-info' && key!=='works' && key!=='main'){
       if(/^[a-f0-9-]{36}$/.test(key))sessionStorage.setItem('spool-venue',key);
       else sessionStorage.removeItem('spool-venue');
-      history.replaceState(null,'',location.pathname+'#works');
+      history.replaceState(null,'',location.pathname+'#venue-info');
     }
   }
-  const member=privateVisit||venuePage||venueGallery ? null : eventMember();
+  const member=privateVisit||venuePage||venueGallery||location.pathname.endsWith('/venue-test.html') ? null : eventMember();
   // Start only the poster variants selected by the guest stylesheet.
   if(!member&&!privateVisit&&!venuePage&&!location.hash&&!navigator.connection?.saveData &&
      CSS.supports('background-image','image-set(url("a.avif") type("image/avif"))')){

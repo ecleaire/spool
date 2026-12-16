@@ -95,7 +95,7 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     .replace('</body>','</template></body>');
   for(const parent of outputs){
     const dir=path.join(parent,'event');
-    checkDirectory(dir,[...assets,'venue-guest.js','wheel.html','venue.html','reaction-history.js','edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
+    checkDirectory(dir,[...assets,'venue-test.html','venue-test-wheel.html','venue-guest.js','wheel.html','venue.html','reaction-history.js','edit-access.js','gallery.js','auth-client.js','viewer.js','index.html','bootstrap.js','event-worker.js','submissions.html','reaction-invite.html','announcement.js']);
     mkdirSync(path.join(dir,'assets'),{recursive:true});
     for(const asset of assets)writeFileSync(path.join(dir,asset),asset==='prototype.css'?css:asset==='stl.js'?stl.outputFiles[0].contents:readFileSync(new URL(asset,source)));
     writeFileSync(path.join(dir,'reaction-history.js'),history.outputFiles[0].contents);
@@ -110,8 +110,19 @@ export async function buildEvent(outputs,config,submissionsOpen,version){
     const special=liveHtml
       .replace(/<title>.*?<\/title>/,'<title>SPOOL｜クリスマス会場限定イベント</title><meta name="robots" content="noindex">')
       .replace('<body ', '<body data-special-gallery ')
-      .replace('<div class="works-heading">','<div class="venue-intro"><strong>会場限定 プレゼントルーレット</strong><span>2作品以上に合計10回リアクションすると、抽選に参加できます。</span></div><div class="works-heading">');
+      .replace('<section id="eventAwards"', '<details class="venue-about"><summary>コンテストの各賞・詳細</summary><section id="eventAwards"')
+      .replace(/<\/details>\s*<\/section>\s*<section id="works"/,'</details></details></section><section id="works"')
+      .replace('<div class="event-entry-action">','<div class="venue-intro" id="venue-info"><strong>会場限定 プレゼントルーレット</strong><span>2作品以上に合計10回リアクションすると、抽選に参加できます。</span></div><div class="event-entry-action">');
     writeFileSync(path.join(dir,'venue.html'),special);
+    writeFileSync(path.join(dir,'venue-test.html'),special
+      .replace('<title>','<title>【テスト】')
+      .replace('会場限定 プレゼントルーレット','テスト会場｜景品引換不可')
+      .replace('2作品以上に合計10回リアクションすると、抽選に参加できます。','テストの票は本番に反映されません。'));
+    writeFileSync(path.join(dir,'venue-test-wheel.html'),venue
+      .replace('<title>','<meta name="robots" content="noindex"><title>【テスト】')
+      .replace('近くの先生にこの画面を見せてね','本番の当選画面ではありません')
+      .replace('当たりが出たら、<br class="lead-break">3Dプリンターでつくった<br><strong>特製キーホルダーをプレゼント！','<strong>テスト専用・景品引換不可')
+      .replace('./venue.html#works','./venue-test.html#works'));
     writeFileSync(path.join(dir,'venue-guest.js'),guest.outputFiles[0].contents);
     writeFileSync(path.join(dir,'gallery.js'),gallery.outputFiles[0].contents);
     writeFileSync(path.join(dir,'edit-access.js'),editAccess.outputFiles[0].contents);

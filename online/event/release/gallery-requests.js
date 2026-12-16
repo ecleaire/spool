@@ -1,8 +1,10 @@
+import {demo,demoRequest} from './venue-test.js';
 export function workFileURL(work, slot) {
   return `/api/files/${encodeURIComponent(work.id)}/${slot}?v=${encodeURIComponent(work.version || 1)}`;
 }
 
 export async function eventRequest(path, options = {}) {
+  if(demo&&(path==='/reactions'||path==='/lottery'||(options.method||'GET')!=='GET'))return demoRequest(path,options);
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type'))
     headers.set('Content-Type', 'application/json');
@@ -64,6 +66,7 @@ export function startDirectGalleryReads(config, token, workerReady) {
   const base=new URL('/functions/v1/spool-events/api/',config.url);
   const headers={apikey:config.key,Authorization:'Bearer '+token};
   const get=path=>retryTransientRead(()=>settled(async signal=>{
+    if(demo&&path==='reactions')return demoRequest('/reactions');
     let response;
     try {
       response=await fetch(new URL(path,base),{
