@@ -1209,3 +1209,9 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 #venue-wheel::backdrop{background:rgba(7,29,23,.67)}
 #venue-wheel>button{align-self:flex-end;margin:5px 10px;min-height:40px}
 #venue-wheel>iframe{width:100%;flex:1;min-height:0;border:0}
+
+.venue-intro{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;background:#173f34;color:#fff;padding:18px 22px;border-radius:16px;margin-bottom:20px}
+.venue-intro strong{color:#ffe3a1;font-size:1.24rem}
+.venue-intro span{flex:1 1 300px;line-height:1.6}
+.venue-intro #lottery-entry{margin:0;background:#ffe3a1;color:#342409;min-height:46px}
+@media(max-width:640px){.venue-intro #lottery-entry{width:100%}}

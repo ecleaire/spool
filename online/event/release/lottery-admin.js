@@ -4,64 +4,14 @@ const local=ms=>new Date(ms+32400000).toISOString().slice(0,16);
 const stamp=value=>Date.parse(value+':00+09:00');
 const request=(options={})=>eventRequest('/admin/lottery',{signal:AbortSignal.timeout(18000),...options});
 
-export function setupLottery(admin,queue){
+export function setupLotteryAdmin(){
  if(document.getElementById('lottery-entry'))return;
- if(!admin){
-   if(new URLSearchParams(location.search).get('venue')!=='1')return;
-   try{if(!sessionStorage.getItem('spool-venue'))return}catch{return}
- }
  const button=document.createElement('button');
  button.type='button';
  button.id='lottery-entry';
- button.textContent=admin?'会場抽選の設定':'会場ルーレット';
- button.className=admin?'secondary':'primary';
+ button.textContent='会場抽選の設定';
+ button.className='secondary';
  document.querySelector('.works-heading').after(button);
- if(!admin){
-   const venue=sessionStorage.getItem('spool-venue');
-   const modal=document.createElement('dialog');
-   modal.id='venue-wheel';
-   modal.setAttribute('aria-label','プレゼントルーレット');
-   modal.innerHTML='<button type="button" class="secondary">×　作品に戻る</button>';
-   document.body.append(modal);
-   let timer,revision=0,frame,offered;
-   function openWheel(){
-     if(modal.open)return;
-     frame=document.createElement('iframe');
-     frame.title='プレゼントルーレット';
-     frame.src='./venue.html?overlay=1';
-     modal.append(frame);
-     modal.showModal();
-   }
-   modal.querySelector('button').onclick=()=>modal.close();
-   modal.addEventListener('close',()=>{
-     frame?.remove();frame=null;check(false);
-   });
-   window.addEventListener('message',e=>{
-     if(e.origin===location.origin&&frame&&e.source===frame.contentWindow&&e.data==='venue-return')modal.close();
-   });
-   button.onclick=openWheel;
-   async function check(auto){
-     const current=++revision;
-     try{
-       const status=await eventRequest('/lottery',{method:'POST',body:JSON.stringify({venue,action:'status'}),signal:AbortSignal.timeout(15000)});
-       if(current!==revision||modal.open||queue.saving())return;
-       const {reason,count,works}=status;
-       button.textContent=status.entry?.win?(status.entry.claimed?'景品は受け取り済みです。':'当たり画面を表示'):reason==='more'?'会場抽選　'+Math.min(2,works)+'/2作品　'+count+'/10回':reason==='ready'?'ルーレットを回す':'会場ルーレット';
-       const ticket=status.day+'/'+status.attempts;
-       if(auto&&reason==='ready'&&offered!==ticket){offered=ticket;openWheel()}
-       if(auto&&reason==='more'&&count===10&&works===1){
-         const notice=document.querySelector('#detail-reactions .reaction-status');
-         if(notice&&!notice.textContent)notice.textContent='あと1作品にリアクションすると抽選できます！';
-       }
-     }catch{if(current===revision)button.textContent='会場ルーレットで状況を確認'}
-   }
-   window.addEventListener('spool-reaction-saved',()=>{
-     ++revision;clearTimeout(timer);
-     timer=setTimeout(()=>check(true),500);
-   });
-   check(false);
-   return;
- }
  const dialog=document.createElement('dialog');
  dialog.id='lottery-admin';
  dialog.setAttribute('aria-labelledby','lottery-heading');
