@@ -139,6 +139,7 @@ p.on('pageerror',e=>console.log(e.message));
  assert.equal(await pc.locator('#venue-wheel,#lottery-entry').count(),0);
  console.log('PASS 9 + 1 on desktop, modal return and normal gallery isolation');
  console.log('PASS real taps, guest handoff, reload and multi-tab claim');
+ if(process.env.SPOOL_VENUE_MATRIX)await (await import('./venue-layout.mjs')).checkVenue(b,url);
  const demo=await b.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
  demo.setDefaultTimeout(12000);
  const writes=[];

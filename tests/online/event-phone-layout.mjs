@@ -26,6 +26,8 @@ const android = [
   [600,960,2], [673,841,2.625], [690,829,2.625], [768,896,2.5], [884,1104,2],
 ];
 
+export const mobileProfiles=[...apple,...android];
+
 async function measure(page) {
   return page.evaluate(()=>{
     const rect=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
