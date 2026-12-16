@@ -11,7 +11,7 @@ import {exchange} from './exchange.js';
 import {PaintStack} from './layers.js';
 import {resizeSelection,inspect,heightFunction} from './geometry.js';
 import {inventory,lab} from './stock.js';
-import {finishInfo,mixFinish,usesSource,plainFinish,sourceFinish,decode,project,unpack,draft,downloadBlob} from './project.js';
+import {finishInfo,mixFinish,usesSource,plainFinish,sourceFinish,decode,project,restoreHistory,unpack,draft,downloadBlob} from './project.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
@@ -70,7 +70,7 @@ function start(renderer) {
 
   let root, fileName, entries, mode, pendingFrame, stroke;
   let paintMeshes = [];
-  let selectionDirty = false;
+  let selectionDirty = false, highlightSelection = false;
   let busy = false, graphicsLost=false;
   const undo = [], redo = [], modified = new Set();
   const selected = new Map();
@@ -83,7 +83,7 @@ function start(renderer) {
   const recentPalette = select('#recent-colors');
   const recentKey = 'spool-model-painter-recent-colors-v1';
   const validColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value);
-  let recentColors = [];
+  let recentColors = [], shownColor=color.value, previousColor;
   try {
     const stored = JSON.parse(localStorage.getItem(recentKey));
     if (Array.isArray(stored)) recentColors = [...new Set(stored.filter(validColor))].slice(0, 12);
@@ -192,7 +192,7 @@ function start(renderer) {
   }).catch(()=>{if(!revision) storageError();});
   let draftPending=false, savingRevision, retryRevision;
   function changed() {
-    dirty=true;
+    dirty=true;syncSaveStatus();
     revision++;
     clearTimeout(timer);
     if(!auto.checked) return;
@@ -206,7 +206,7 @@ function start(renderer) {
     if(stroke){clearTimeout(timer);timer=setTimeout(saveDraft,650);return;}
     savingRevision=current;
     try {
-      await draft('put',project(sources,stack));
+      await draft('put',project(sources,stack,undo,redo));
       restore.disabled=false;
       if(current===revision){
         draftPending=false;
@@ -260,8 +260,8 @@ function start(renderer) {
       thumb.getContext('2d').drawImage(canvas,0,0,thumb.width,thumb.height);
     }finally{selectionOverlay.visible=highlight;requestRender();}
     const version=revision;
-    return {thumb:thumb.toDataURL('image/png'),blob:project(sources,stack),name:basename(),
-      position:camera.position.toArray(),target:controls.target.toArray(),saved:()=>{if(version===revision)dirty=false;}};
+    return {thumb:thumb.toDataURL('image/png'),blob:project(sources,stack,undo,redo),name:basename(),
+      position:camera.position.toArray(),target:controls.target.toArray(),saved:()=>{if(version===revision){dirty=false;syncSaveStatus();}}};
   },async work=>{
     const prior=root;
     await load([new File([work.blob],'work.spoolpaint')]);
@@ -272,10 +272,10 @@ function start(renderer) {
   const basename=()=>fileName.replace(/\.[^.]+$/,'');
   select('#save-project').onclick=()=>{
     if(!root || busy || stroke) return;
-    try {downloadBlob(project(sources,stack),basename()+'.spoolpaint');}
+    try {downloadBlob(project(sources,stack,undo,redo),basename()+'.spoolpaint');}
     catch {return announce('作業ファイルを作成できませんでした。編集内容は画面に残っています。',true);}
-    dirty=false;
-    announce('作業ファイルのダウンロードを開始しました。');
+    dirty=false;syncSaveStatus();
+    announce('変更履歴 '+(undo.length+redo.length)+' 件を含む作業ファイルのダウンロードを開始しました。');
   };
   select('#selection-count').onclick=()=>changeSelection(null,null,false);
   function choose(predicate) {
@@ -286,7 +286,7 @@ function start(renderer) {
       for(let i=0;i<entry.count;i++) if(predicate(entry,i)) faces.add(i);
       if(faces.size) selected.set(entry,faces);
     }
-    selectionDirty=true; setMode('select'); updateButtons();
+    highlightSelection=true; selectionDirty=true; setMode('select'); updateButtons();
     announce(selected.size?selectionCount.textContent:'条件に合う面がありません。');
   }
   select('#store-selection').onclick=()=>{
@@ -381,17 +381,47 @@ function start(renderer) {
     record(changes); selectionOverlay.visible=false; requestRender();
     announce(changes.length+' 面を記録時の配色に戻しました。');
   };
+  function syncSaveStatus(){
+    const save=select('#save-project');
+    save.toggleAttribute('data-pending',dirty);
+    save.title=dirty?'作業ファイルに未保存（Ctrl / ⌘ + S）':'履歴付きで保存（Ctrl / ⌘ + S）';
+    select('#log-save').textContent=root?(dirty?'作業ファイルに未保存 · ':'')+draftStatus.textContent:'';
+  }
+  new MutationObserver(syncSaveStatus).observe(draftStatus,{childList:true});
+  function centerHistory(){
+    const list=select('#history'), current=list.querySelector('[aria-current]');
+    if(current)list.scrollTop+=current.getBoundingClientRect().top-list.getBoundingClientRect().top-(list.clientHeight-current.offsetHeight)/2;
+  }
   function refreshHistory(){
+    syncSaveStatus();
+    function row(position,label,hex){
+      const li=document.createElement('li'),b=document.createElement('button');
+      li.classList.toggle('future',position>undo.length);
+      b.type='button';b.dataset.position=position;
+      b.disabled=busy||!!stroke||position===undo.length;
+      if(position===undo.length)b.setAttribute('aria-current','step');
+      if(hex){
+        const chip=document.createElement('span');
+        chip.className='chip';chip.style.backgroundColor=hex;b.append(chip);
+      }
+      b.append((position===undo.length?'現在　':position>undo.length?'やり直し可　':'')+position+' · '+label);
+      b.onclick=()=>{
+        if(busy||stroke)return;
+        select('#change-log').close();
+        seekHistory(position);
+      };
+      li.append(b);return li;
+    }
     const list=select('#history');
     const items=[...undo,...redo.slice().reverse()];
+    select('#log-position').textContent='現在の作業　'+undo.length+' / '+items.length;
     list.replaceChildren(...items.map((changes,i)=>{
-      const li=document.createElement('li');
-      const pending=i>=undo.length;
-      li.classList.toggle('future',pending);
-      const label=changes.label||[(changes.operation||'着色'),changes.length.toLocaleString()+' 面',changes[0].after?.hex||'消去'].join('・');
-      li.textContent=(pending?'やり直し可　':i===undo.length-1?'現在　':'')+changes.time+'　'+label;
-      return li;
+      const hex=changes[0]?.after?.hex;
+      const label=changes.label||[(changes.operation||'着色'),changes.length.toLocaleString()+' 面',hex||'消去'].join('・');
+      return row(i+1,changes.time+'　'+label,hex);
     }).reverse());
+    if(items.length)list.append(row(0,'履歴の先頭'));
+    if(select('#change-log').open)centerHistory();
     if(!items.length)list.textContent='まだ変更はありません。';
     select('#log-undo').disabled=busy||!undo.length;
     select('#log-redo').disabled=busy||!redo.length;
@@ -642,7 +672,24 @@ function start(renderer) {
     if(selectionDirty)rebuildSelection();
     selectionOverlay.visible=false;requestRender();
     announce(changes.length?changes.operation+'　'+changes.length+' 面':'変更なし。色と選択範囲の設定を確認してください。');
-  });
+  },pickColor);
+  function pickColor(entry,face,hit){
+    color.value=sampleFace(entry,face,hit);
+    showColor();
+    announce(color.value.toUpperCase()+' を取得しました。');
+  }
+  const findButton=select('#uv-find');
+  function findOnModel(active){
+    findButton.setAttribute('aria-pressed',String(active));
+    canvas.toggleAttribute('data-find',active);
+    findButton.textContent=active?'中止':'3Dから探す';
+    if(active)announce('3Dモデルで塗りたい面を押してください。');
+  }
+  document.addEventListener('pointerdown',event=>{
+    if(canvas.hasAttribute('data-find')&&event.target!==canvas&&!findButton.contains(event.target))findOnModel(false);
+  },true);
+  findButton.onclick=()=>findOnModel(!canvas.hasAttribute('data-find'));
+  select('#uv-panel').addEventListener('toggle',e=>{if(!e.target.open)findOnModel(false);});
   select('#uv-clear').onclick=()=>changeSelection(null,null,false);
   const live=collaboration(select,()=>({stack,busy:busy||!!stroke||!!drag,clean:true}),(layer,changes)=>{
     for(const {entry,face,value} of changes){
@@ -651,7 +698,7 @@ function start(renderer) {
     redo.length=0;changed();selectionOverlay.visible=false;requestRender();updateButtons();
     announce(changes.length+' 面の共同編集を反映しました。');
   },announce);
-  workspace(select,()=>stack&&!busy&&!stroke?project(sources,stack):null,async file=>{
+  workspace(select,()=>stack&&!busy&&!stroke?project(sources,stack,undo,redo):null,async file=>{
     const old=root;await load([file]);return root!==old;
   },announce,live,()=>revision);
   const planning=plan(select,refreshStock.data,()=>root?basename():'',announce);
@@ -781,6 +828,35 @@ function start(renderer) {
     return event.pointerType==='pen' && event.pressure && select('#pressure').checked ? Math.max(1,Math.round(n*event.pressure)):n;
   }
   const inspector=select('.inspector');
+  const guide=select('#guide'), search=select('#guide-search'), topics=all('#guide-list details');
+  topics.at(-1).append(select('.shortcuts dl').cloneNode(true));
+  const normalizeHelp=s=>s.normalize('NFKC').toLowerCase().trim();
+  function filterHelp(){
+    const query=normalizeHelp(search.value);
+    for(const topic of topics){
+      const content=normalizeHelp(topic.dataset.terms+' '+topic.textContent);
+      topic.hidden=!query.split(/\s+/).every(word=>content.includes(word));
+      topic.open=query?!topic.hidden:topic===topics[0]&&!root;
+    }
+    select('#guide-none').hidden=topics.some(t=>!t.hidden);
+    select('#guide-list').scrollTop=0;
+  }
+  search.oninput=filterHelp;
+  select('#guide-open').onclick=()=>{
+    for(const b of all('[data-guide]'))b.hidden=!root||busy||!!stroke;
+    search.value='';
+    guide.showModal();
+    filterHelp();
+  };
+  for(const b of all('[data-guide]'))b.onclick=()=>{
+    const target=select('#'+b.dataset.guide);
+    guide.close();
+    navigate(target.id);
+    const focus=target.matches('details')?target.querySelector('summary'):target;
+    if(!focus.matches('summary,select'))focus.tabIndex=-1;
+    focus.focus({preventScroll:true});
+    target.scrollIntoView({block:'start'});
+  };
   function navigate(id){
     if(id==='uv-panel'&&selected.size===1){
       const index=stack.parts.indexOf(selected.keys().next().value);
@@ -800,6 +876,7 @@ function start(renderer) {
   function markSection(){
     const y=inspector.getBoundingClientRect().top+24;
     const current=[...links].reverse().find(link=>select('#'+link.dataset.jump).closest('.panel').getBoundingClientRect().top<=y) || links[0];
+    if(current?.dataset.jump!=='uv-panel')findOnModel(false);
     for(const link of links) link.toggleAttribute('data-current',link===current);
   }
   inspector.addEventListener('scroll',markSection,{passive:true});
@@ -893,7 +970,8 @@ function start(renderer) {
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     for(const id of ['store-work','save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
     if(graphicsLost)for(const button of all('[data-present],#png,#store-work'))button.disabled=true;
-    refreshHistory(); usage(); showLayers(); redrawUV();
+    if(select('#change-log').open)refreshHistory();
+    usage(); showLayers(); redrawUV();
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
     for (const id of ['select-all','invert-selection','unpainted']) select('#' + id).disabled = busy || !root;
@@ -928,7 +1006,7 @@ function start(renderer) {
     }
     geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
     selectionOverlay.geometry = geometry;
-    selectionOverlay.visible = points.length > 0 && (mode === 'select' || mode === 'bucket');
+    selectionOverlay.visible = highlightSelection && points.length > 0 && (mode === 'select' || mode === 'bucket');
   }
   function changeSelection(entry, face, additive) {
     if (!additive) selected.clear();
@@ -939,7 +1017,7 @@ function start(renderer) {
       if (faces.size) selected.set(entry, faces);
       else selected.delete(entry);
     }
-    selectionDirty = true;
+    highlightSelection = true; selectionDirty = true;
     updateButtons();
     announce(selected.size ? selectionCount.textContent : '選択を解除しました。');
     requestRender();
@@ -957,7 +1035,7 @@ function start(renderer) {
       }
       if (faces.size) selected.set(entry, faces);
     }
-    selectionDirty = true;
+    highlightSelection = true; selectionDirty = true;
     setMode('select');
     updateButtons();
     announce(selected.size ? selectionCount.textContent + '。色を選ぶと塗れます。' :
@@ -993,11 +1071,21 @@ function start(renderer) {
     select('#selection-tools').hidden = value !== 'select' && value !== 'bucket';
     select('.select-options').hidden = value !== 'select';
     for (const id of ['invert-selection','unpainted','erase-selection']) select('#' + id).hidden = value !== 'select';
-    selectionOverlay.visible = selected.size > 0 && (value === 'select' || value === 'bucket');
+    selectionOverlay.visible = highlightSelection && selected.size > 0 && (value === 'select' || value === 'bucket');
     brushOutline.hidden = true;
     requestRender();
   }
   function showColor() {
+    if(color.value!==shownColor){
+      previousColor=shownColor;
+      shownColor=color.value;
+      for(const b of all('[data-swap]')){
+        b.disabled=false;
+        b.style.setProperty('--previous',previousColor);
+        b.title='前の色 '+previousColor.toUpperCase()+' と切り替え (X)';
+        b.setAttribute('aria-label',b.title);
+      }
+    }
     refreshStock();
     select('#uv-color').style.setProperty('--uv-color',color.value);
     select('#hex-input').value=color.value.toUpperCase();
@@ -1031,16 +1119,36 @@ function start(renderer) {
     return button;
   }
   select('#palettes').append(...palette.map(([name, value]) => swatch(name, value)));
-  select('#uv-swatches').append(...palette.map(([name,value])=>{
+  function chooseUV(value){
+    color.value=value;showColor();
+    if(redrawUV.chooseColor())applyChosenColor();
+  }
+  function swapColor(uv){
+    if(!previousColor||busy||stroke)return;
+    if(uv)return chooseUV(previousColor);
+    color.value=previousColor;
+    showColor();
+    if(mode!=='select'&&mode!=='bucket')setMode('paint');
+    applyChosenColor();
+  }
+  for(const button of all('[data-swap]'))button.onclick=()=>swapColor(button.dataset.swap==='uv');
+  function uvSwatch([name,value]){
     const b=document.createElement('button');b.dataset.color=value;b.style.setProperty('--swatch',value);
     b.setAttribute('aria-label','UV用 '+name);
-    b.onclick=()=>{color.value=value;showColor();};return b;
-  }));
+    b.title=name;
+    b.onclick=()=>chooseUV(value);return b;
+  }
+  select('#uv-swatches').append(...palette.map(uvSwatch));
   let pickerAnchor=openPicker;
   openPicker.addEventListener('click',()=>{pickerAnchor=openPicker;});
   select('#uv-color').onclick=e=>{pickerAnchor=e.currentTarget;colorPicker.showPopover();};
   function renderRecentColors() {
     recentPalette.replaceChildren(...recentColors.map(value => swatch(value.toUpperCase(), value)));
+    const custom=recentColors.filter(hex=>!palette.some(([,v])=>v===hex));
+    const row=select('#uv-recent');
+    row.replaceChildren(...custom.map(hex=>uvSwatch([hex.toUpperCase(),hex])));
+    row.hidden=!custom.length;
+    row.scrollLeft=0;
     recentPalette.hidden = !recentColors.length;
     select('#recent-colors-empty').hidden = !!recentColors.length;
     showColor();
@@ -1114,7 +1222,7 @@ function start(renderer) {
     color.value=hex;
     showColor();
     if(mode!=='select'&&mode!=='bucket')setMode('paint');
-    if(pickerAnchor===openPicker)applyChosenColor();
+    if(pickerAnchor===openPicker||redrawUV.chooseColor())applyChosenColor();
   }
   select('#picker-apply').onclick=commitPicker;
   hexField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commitPicker();}};
@@ -1182,6 +1290,7 @@ function start(renderer) {
       const fix=saved?.fix??Number(select('#repair').value);
       const painted = prepareFaces(candidate,detail,fix);
       const nextStack=new PaintStack(painted.entries,saved);
+      const timeline=restoreHistory(nextStack,saved);
       nextStack.detail=detail;nextStack.fix=fix;
       saved?.shape?.forEach((v,i)=>{if(v)reshape(nextStack.parts[i],v);});
       saved?.uv?.forEach((values,i)=>{if(values)putUV(nextStack.parts[i],values);});
@@ -1191,7 +1300,7 @@ function start(renderer) {
       const length = Math.max(size.x, size.y, size.z);
       if (!Number.isFinite(length) || length <= 0) throw Error('モデルの寸法を読み取れませんでした。');
       const center = bounds.getCenter(new THREE.Vector3());
-      live.end();clearTimeout(timer); revision++; draftPending=false; dirty=false; sources=model.sources;
+      live.end();clearTimeout(timer); revision++; draftPending=false; dirty=false;syncSaveStatus(); sources=model.sources;
       storedSelection=savedPaint=savedView=null;
       for(const id of ['work-title','work-notes','work-tags']) select('#'+id).value='';
       select('#diagnosis').textContent=select('#slots').textContent='';
@@ -1223,10 +1332,11 @@ function start(renderer) {
       parts.selectedIndex=0;
       select('#unit').value=/\.gl(b|tf)$/i.test(fileName)?'1000':'1';
       undo.length = redo.length = 0;
+      undo.push(...timeline.undo);redo.push(...timeline.redo);
       modified.clear();
       extend.setAttribute('aria-pressed', 'false');
       selected.clear();
-      selectionDirty = true;
+      highlightSelection = true; selectionDirty = true;
       const scale = 2 / length;
       wrapper.scale.setScalar(scale);
       wrapper.position.copy(center.multiplyScalar(-scale));
@@ -1246,7 +1356,7 @@ function start(renderer) {
       fit();
       let approximate=false;
       root.traverse(node=>{if(node.userData.approximateColors) approximate=true;});
-      announce(approximate?'未対応の3MF配色があり、一部を代替色で表示しています。':'読み込み完了。面をクリック、またはなぞって着色できます。',approximate);
+      announce(approximate?'未対応の3MF配色があり、一部を代替色で表示しています。':undo.length+redo.length?'読み込み完了。履歴を復元しました（元に戻す '+undo.length+' 件・やり直す '+redo.length+' 件）。':'読み込み完了。面をクリック、またはなぞって着色できます。',approximate);
     } catch (error) {
       disposeModel(candidate);
       announce('読み込めませんでした。' + (error.message || 'ファイルの形式を確認してください。'), true);
@@ -1305,6 +1415,7 @@ function start(renderer) {
   }
   function record(changes) {
     if (!changes.length) return;
+    if(Array.isArray(changes)){highlightSelection=false;selectionOverlay.visible=false;}
     live.send(changes);
     changes.time=new Date().toLocaleTimeString('ja-JP');
     undo.push(changes);
@@ -1360,7 +1471,7 @@ function start(renderer) {
     }
     record(changes);
     if (selectionDirty) rebuildSelection();
-    selectionOverlay.visible = false;
+    highlightSelection = false; selectionOverlay.visible = false;
     requestRender();
     if (erase) announce(changes.length ? changes.length.toLocaleString('ja-JP') + ' 面を読み込み時の状態に戻しました。' : '選択した面に塗りはありません。');
     else if (changes.length) announce(changes.length.toLocaleString('ja-JP') + ' 面を塗りました。');
@@ -1420,7 +1531,24 @@ function start(renderer) {
     paintWithRays(active, previousX, previousY, x, y);
   }
   canvas.addEventListener('pointerdown', event => {
+    if(canvas.hasAttribute('data-find')&&root&&!graphicsLost&&!busy&&event.isPrimary&&event.button===0){
+      event.preventDefault();event.stopImmediatePropagation();
+      const point=faceAt(event.clientX,event.clientY);
+      if(!point)return announce('モデルの面を押してください。');
+      findOnModel(false);
+      parts.selectedIndex=stack.parts.indexOf(point.entry);
+      parts.dispatchEvent(new Event('change'));
+      redrawUV.focusFace(point.entry,point.face);
+      return;
+    }
     if(graphicsLost || (event.pointerType==='touch' && penOnly.checked)) return;
+    if(root&&!busy&&!stroke&&!drag&&event.isPrimary&&event.button===0&&event.altKey){
+      event.preventDefault();event.stopImmediatePropagation();
+      const point=faceAt(event.clientX,event.clientY);
+      if(point)pickColor(point.entry,point.face,point.hit);
+      else announce('色を拾う面を押してください。');
+      return;
+    }
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     if(mode==='stamp'){
@@ -1464,10 +1592,8 @@ function start(renderer) {
           else levels[type]=values[0];
           finish.value=String(type);showFinish();
         }
-        color.value = sampleFace(point.entry, point.face, point.hit);
-        showColor();
         setMode('paint');
-        announce(color.value.toUpperCase() + ' を取得しました。');
+        pickColor(point.entry,point.face,point.hit);
       }
       if (mode === 'bucket') {
         if (selected.size) {
@@ -1539,6 +1665,22 @@ function start(renderer) {
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, endStroke);
   function history(from, to, redoing) {
     if (busy || stroke || !from.length) return;
+    seekHistory(undo.length+(redoing?1:-1));
+  }
+  function seekHistory(position){
+    const delta=position-undo.length;
+    if(!delta||position<0||position>undo.length+redo.length)return;
+    const redoing=delta>0;
+    let changes;
+    while(undo.length!==position)changes=applyStep(redoing?redo:undo,redoing?undo:redo,redoing);
+    highlightSelection=false;selectionOverlay.visible=false;
+    changed();
+    announce(Math.abs(delta)>1?'履歴を '+position+' / '+(undo.length+redo.length)+' に移動しました。':
+      (changes.label||changes.length.toLocaleString()+' 面の変更')+'を'+(redoing?'やり直しました。':'取り消しました。'));
+    requestRender();
+    updateButtons();
+  }
+  function applyStep(from,to,redoing){
     const changes = from.pop();
     if(changes.autoUV)putUV(changes.autoUV.entry,redoing?changes.autoUV.values:undefined);
     if(changes.shape)editShape(changes.entry,redoing?changes.after:changes.before);
@@ -1551,15 +1693,12 @@ function start(renderer) {
     }
     live.send(changes);
     to.push(changes);
-    changed();
-    announce((changes.label||changes.length.toLocaleString()+' 面の変更')+'を'+(redoing?'やり直しました。':'取り消しました。'));
-    requestRender();
-    updateButtons();
+    return changes;
   }
   select('#undo').addEventListener('click', () => history(undo, redo, false));
   select('#redo').addEventListener('click', () => history(redo, undo, true));
   for(const button of all('#versions,.open-log'))button.onclick=()=>{
-    refreshHistory();select('#change-log').showModal();
+    refreshHistory();select('#change-log').showModal();centerHistory();
   };
   select('#log-undo').onclick=()=>history(undo,redo,false);
   select('#log-redo').onclick=()=>history(redo,undo,true);
@@ -1571,6 +1710,12 @@ function start(renderer) {
   window.addEventListener('keyup',event=>{if(event.code==='Space')endRotate();});
   const toolKeys = {h:'rotate', b:'paint', v:'select', g:'bucket', i:'pick', e:'erase'};
   window.addEventListener('keydown', event => {
+    if(guide.open)return;
+    if(event.key==='?'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.isComposing&&
+       !event.target.closest('input,textarea,select,[contenteditable]')&&!document.querySelector('dialog[open],:popover-open')){
+      event.preventDefault();select('#guide-open').click();return;
+    }
+    if(event.key==='Escape'&&canvas.hasAttribute('data-find')){findOnModel(false);return;}
     if (!root || busy || stroke || event.defaultPrevented || event.isComposing || event.altKey ||
         event.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable]') ||
         colorPicker.matches(':popover-open')) return;
@@ -1588,6 +1733,8 @@ function start(renderer) {
     } else if (!event.shiftKey) {
       if (key === 'escape' && selected.size) action = () => changeSelection(null, null, false);
       if (key === 'f') action = fit;
+      if(key==='x'&&previousColor&&!document.querySelector('dialog[open]')&&!event.target.closest('input,select')&&!previousMode)
+        action=()=>swapColor(!!select('[data-jump="uv-panel"]').hasAttribute('data-current')&&select('#uv-panel').open);
       if (key === '[' || key === ']') action=()=>{
         diameter.value=String(+diameter.value+(key==='['?-5:5));
         diameter.dispatchEvent(new Event('input'));
