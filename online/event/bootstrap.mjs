@@ -100,6 +100,11 @@ async function start(){
   const venueGallery=location.pathname.endsWith('/venue.html');
   if(venueGallery){
     const key=location.hash.slice(1);
+    // A new venue link may be a fragment-only navigation in the same tab.
+    window.addEventListener('hashchange',()=>{
+      const fragment=location.hash.slice(1);
+      if(fragment&&!['venue-info','works','main'].includes(fragment))location.reload();
+    });
     if(key && key!=='venue-info' && key!=='works' && key!=='main'){
       if(/^[a-f0-9-]{36}$/.test(key))sessionStorage.setItem('spool-venue',key);
       else sessionStorage.removeItem('spool-venue');

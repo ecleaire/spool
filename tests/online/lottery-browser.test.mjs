@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const output=fs.mkdtempSync(join(tmpdir(),'spool-lottery-'));
-let admin=true,failStatus=false;
+let admin=true,failStatus=false,dropDraw=false,drawCalls=0;
 const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path.startsWith('/functions/')){
@@ -30,6 +30,10 @@ const server=http.createServer(async(req,res)=>{
    }
    const id=admin?'admin':req.headers.authorization.slice(7);
    const r=await release.fetch(new Request('https://site.test'+path.slice(path.indexOf('/api/')),{method:req.method,headers:{Authorization:'Bearer token','Content-Type':'application/json'},body:chunks.length?Buffer.concat(chunks):undefined}),{BUCKET:bucket,EVENT_IDENTITY:{fetch:async()=>Response.json({id,guest:!admin,allowed:true,canManageEvents:admin})}});
+   if(path.endsWith('/api/lottery')&&chunks.length&&JSON.parse(Buffer.concat(chunks).toString()).action==='draw'){
+     drawCalls++;
+     if(dropDraw){dropDraw=false;res.writeHead(503).end();return}
+   }
    res.writeHead(r.status,Object.fromEntries(r.headers)).end(Buffer.from(await r.arrayBuffer()));return;
  }
  const file=output+(path==='/event/'?'/event/index.html':path);
@@ -90,8 +94,10 @@ p.on('pageerror',e=>console.log(e.message));
  assert.equal(await p.innerText('#detail-title'),'雪の結晶作品');
  await p.click('#close-detail');
  await p.click('#lottery-entry');
+ dropDraw=true;
  await wheel.locator('#spin:enabled').click();
  await wheel.locator('#teacher').waitFor();
+ assert.equal(drawCalls,1,'Recover the saved result without a second draw');
  await p.click('#venue-wheel > button');
  await p.reload();
  await p.click('#lottery-entry');
@@ -180,6 +186,12 @@ p.on('pageerror',e=>console.log(e.message));
  await pc.getByRole('button',{name:'当たり画面を表示'}).waitFor();
  assert.equal(await pc.locator('#venue-wheel').isVisible(),false);
  console.log('PASS retry without opening wheel');
+ await pc.goto(link.split('#')[0]+'#00000000-0000-0000-0000-000000000000');
+ await pc.getByText('リンクが無効です。',{exact:false}).first().waitFor({timeout:6000});
+ assert.equal(await pc.locator('.venue-unclaimed').count(),0);
+ await pc.goto(link);
+ await pc.getByRole('button',{name:'当たり画面を表示'}).waitFor({timeout:6000});
+ console.log('PASS venue link replacement in the same tab');
  admin=true;
  await pc.goto(url+'/event/');
  await pc.locator('.gallery-heading-actions').getByText('管理画面',{exact:true}).click();

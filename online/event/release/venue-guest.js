@@ -51,6 +51,10 @@ export function setupVenue(queue){
      refresh=setTimeout(()=>{if(!document.hidden&&!modal.open)check(false)},Math.max(1500,ms));
    }
    function resume(){if(!document.hidden&&!modal.open)check(false)}
+   if(!demo&&typeof BroadcastChannel==='function'){
+     const claims=new BroadcastChannel('spool-event-claim');
+     claims.onmessage=resume;
+   }
    document.addEventListener('visibilitychange',resume);
    window.addEventListener('online',resume);
    window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
@@ -101,7 +105,7 @@ export function setupVenue(queue){
        if(!demo){
          const midnight=Date.parse(status.day+'T00:00:00+09:00')+86400000;
          const next=status.reason==='wait'?Math.min(midnight,status.next):midnight;
-         schedule(Math.min(next-status.serverTime+500,status.reason==='closed'?60000:86400000));
+         schedule(Math.min(next-status.serverTime+500,['closed','ready','more'].includes(status.reason)?60000:86400000));
        }
        const {reason,count,works}=status;
        const unclaimed=status.entry?.win&&!status.entry.claimed;
@@ -152,7 +156,12 @@ export function setupVenue(queue){
        retry=true;
        button.disabled=false;
        progress.hidden=true;
-       button.hidden=error.status===403;
+       button.hidden=[401,403].includes(error.status);
+       meter.hidden=true;
+       intro.classList.remove('venue-unclaimed');
+       if(button.hidden){
+         marks.clear();markCards();pendingOffer=false;
+       }
        hint.textContent=button.hidden?'リンクが無効です。会場で最新のリンクを確認してください。':'抽選の状況を確認できませんでした。';
        button.textContent='抽選状況を再確認';
      }
