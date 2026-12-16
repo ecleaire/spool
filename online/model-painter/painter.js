@@ -192,7 +192,7 @@ function start(renderer) {
   }).catch(()=>{if(!revision) storageError();});
   let draftPending=false, savingRevision, retryRevision;
   function changed() {
-    dirty=true;
+    dirty=true;syncSaveStatus();
     revision++;
     clearTimeout(timer);
     if(!auto.checked) return;
@@ -261,7 +261,7 @@ function start(renderer) {
     }finally{selectionOverlay.visible=highlight;requestRender();}
     const version=revision;
     return {thumb:thumb.toDataURL('image/png'),blob:project(sources,stack,undo,redo),name:basename(),
-      position:camera.position.toArray(),target:controls.target.toArray(),saved:()=>{if(version===revision)dirty=false;}};
+      position:camera.position.toArray(),target:controls.target.toArray(),saved:()=>{if(version===revision){dirty=false;syncSaveStatus();}}};
   },async work=>{
     const prior=root;
     await load([new File([work.blob],'work.spoolpaint')]);
@@ -274,7 +274,7 @@ function start(renderer) {
     if(!root || busy || stroke) return;
     try {downloadBlob(project(sources,stack,undo,redo),basename()+'.spoolpaint');}
     catch {return announce('作業ファイルを作成できませんでした。編集内容は画面に残っています。',true);}
-    dirty=false;
+    dirty=false;syncSaveStatus();
     announce('変更履歴 '+(undo.length+redo.length)+' 件を含む作業ファイルのダウンロードを開始しました。');
   };
   select('#selection-count').onclick=()=>changeSelection(null,null,false);
@@ -381,17 +381,47 @@ function start(renderer) {
     record(changes); selectionOverlay.visible=false; requestRender();
     announce(changes.length+' 面を記録時の配色に戻しました。');
   };
+  function syncSaveStatus(){
+    const save=select('#save-project');
+    save.toggleAttribute('data-pending',dirty);
+    save.title=dirty?'作業ファイルに未保存（Ctrl / ⌘ + S）':'履歴付きで保存（Ctrl / ⌘ + S）';
+    select('#log-save').textContent=root?(dirty?'作業ファイルに未保存 · ':'')+draftStatus.textContent:'';
+  }
+  new MutationObserver(syncSaveStatus).observe(draftStatus,{childList:true});
+  function centerHistory(){
+    const list=select('#history'), current=list.querySelector('[aria-current]');
+    if(current)list.scrollTop+=current.getBoundingClientRect().top-list.getBoundingClientRect().top-(list.clientHeight-current.offsetHeight)/2;
+  }
   function refreshHistory(){
+    syncSaveStatus();
+    function row(position,label,hex){
+      const li=document.createElement('li'),b=document.createElement('button');
+      li.classList.toggle('future',position>undo.length);
+      b.type='button';b.dataset.position=position;
+      b.disabled=busy||!!stroke||position===undo.length;
+      if(position===undo.length)b.setAttribute('aria-current','step');
+      if(hex){
+        const chip=document.createElement('span');
+        chip.className='chip';chip.style.backgroundColor=hex;b.append(chip);
+      }
+      b.append((position===undo.length?'現在　':position>undo.length?'やり直し可　':'')+position+' · '+label);
+      b.onclick=()=>{
+        if(busy||stroke)return;
+        select('#change-log').close();
+        seekHistory(position);
+      };
+      li.append(b);return li;
+    }
     const list=select('#history');
     const items=[...undo,...redo.slice().reverse()];
+    select('#log-position').textContent='現在の作業　'+undo.length+' / '+items.length;
     list.replaceChildren(...items.map((changes,i)=>{
-      const li=document.createElement('li');
-      const pending=i>=undo.length;
-      li.classList.toggle('future',pending);
-      const label=changes.label||[(changes.operation||'着色'),changes.length.toLocaleString()+' 面',changes[0].after?.hex||'消去'].join('・');
-      li.textContent=(pending?'やり直し可　':i===undo.length-1?'現在　':'')+changes.time+'　'+label;
-      return li;
+      const hex=changes[0]?.after?.hex;
+      const label=changes.label||[(changes.operation||'着色'),changes.length.toLocaleString()+' 面',hex||'消去'].join('・');
+      return row(i+1,changes.time+'　'+label,hex);
     }).reverse());
+    if(items.length)list.append(row(0,'履歴の先頭'));
+    if(select('#change-log').open)centerHistory();
     if(!items.length)list.textContent='まだ変更はありません。';
     select('#log-undo').disabled=busy||!undo.length;
     select('#log-redo').disabled=busy||!redo.length;
@@ -906,7 +936,8 @@ function start(renderer) {
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     for(const id of ['store-work','save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
     if(graphicsLost)for(const button of all('[data-present],#png,#store-work'))button.disabled=true;
-    refreshHistory(); usage(); showLayers(); redrawUV();
+    if(select('#change-log').open)refreshHistory();
+    usage(); showLayers(); redrawUV();
     select('#undo').disabled = busy || !undo.length;
     select('#redo').disabled = busy || !redo.length;
     for (const id of ['select-all','invert-selection','unpainted']) select('#' + id).disabled = busy || !root;
@@ -1205,7 +1236,7 @@ function start(renderer) {
       const length = Math.max(size.x, size.y, size.z);
       if (!Number.isFinite(length) || length <= 0) throw Error('モデルの寸法を読み取れませんでした。');
       const center = bounds.getCenter(new THREE.Vector3());
-      live.end();clearTimeout(timer); revision++; draftPending=false; dirty=false; sources=model.sources;
+      live.end();clearTimeout(timer); revision++; draftPending=false; dirty=false;syncSaveStatus(); sources=model.sources;
       storedSelection=savedPaint=savedView=null;
       for(const id of ['work-title','work-notes','work-tags']) select('#'+id).value='';
       select('#diagnosis').textContent=select('#slots').textContent='';
@@ -1565,6 +1596,22 @@ function start(renderer) {
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(event, endStroke);
   function history(from, to, redoing) {
     if (busy || stroke || !from.length) return;
+    seekHistory(undo.length+(redoing?1:-1));
+  }
+  function seekHistory(position){
+    const delta=position-undo.length;
+    if(!delta||position<0||position>undo.length+redo.length)return;
+    const redoing=delta>0;
+    let changes;
+    while(undo.length!==position)changes=applyStep(redoing?redo:undo,redoing?undo:redo,redoing);
+    highlightSelection=false;selectionOverlay.visible=false;
+    changed();
+    announce(Math.abs(delta)>1?'履歴を '+position+' / '+(undo.length+redo.length)+' に移動しました。':
+      (changes.label||changes.length.toLocaleString()+' 面の変更')+'を'+(redoing?'やり直しました。':'取り消しました。'));
+    requestRender();
+    updateButtons();
+  }
+  function applyStep(from,to,redoing){
     const changes = from.pop();
     if(changes.autoUV)putUV(changes.autoUV.entry,redoing?changes.autoUV.values:undefined);
     if(changes.shape)editShape(changes.entry,redoing?changes.after:changes.before);
@@ -1577,15 +1624,12 @@ function start(renderer) {
     }
     live.send(changes);
     to.push(changes);
-    changed();
-    announce((changes.label||changes.length.toLocaleString()+' 面の変更')+'を'+(redoing?'やり直しました。':'取り消しました。'));
-    requestRender();
-    updateButtons();
+    return changes;
   }
   select('#undo').addEventListener('click', () => history(undo, redo, false));
   select('#redo').addEventListener('click', () => history(redo, undo, true));
   for(const button of all('#versions,.open-log'))button.onclick=()=>{
-    refreshHistory();select('#change-log').showModal();
+    refreshHistory();select('#change-log').showModal();centerHistory();
   };
   select('#log-undo').onclick=()=>history(undo,redo,false);
   select('#log-redo').onclick=()=>history(redo,undo,true);

@@ -944,6 +944,16 @@ try {
   await page.keyboard.press('Escape');
   assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
   assert.deepEqual(errors,[]);
+  await q('versions').click();
+  const last=await page.locator('#history [aria-current]').getAttribute('data-position');
+  await page.locator('#history [data-position="0"]').click();
+  assert.ok(await q('undo').isDisabled());
+  assert.ok(await q('change-log').isHidden());
+  await q('versions').click();
+  await page.locator('#history [data-position="'+last+'"]').click();
+  assert.ok(await q('redo').isDisabled());
+  assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
+  assert.deepEqual(errors,[]);
   console.log('PASS UV unfolding, brush, island fill, history, PNG and project');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {

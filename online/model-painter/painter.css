@@ -304,3 +304,12 @@ header .version{padding:3px;border:0;background:transparent;min-height:30px;text
   #uv-canvas{width:min(100%,max(132px,calc(72dvh - 278px)))}
   .uv-nav button{min-height:32px;font-size:.76rem}
 }
+
+#history{list-style:none;padding:0;max-height:34dvh;margin:.5rem 0}
+#history button{width:100%;display:flex;gap:.55rem;align-items:center;text-align:left;padding:6px 9px;margin:2px 0;font-size:.85rem;overflow-wrap:anywhere}
+#history button[aria-current]{background:#165640;color:white;opacity:1}
+#history .future{opacity:.85}
+#history .chip{height:16px;width:16px;flex:none;border-radius:50%;border:1px solid #999}
+#log-save{font-size:.82rem;margin:4px 0}
+#log-position{margin-bottom:0}
+#save-project[data-pending]{box-shadow:inset 0 -3px #db8a29}
