@@ -325,3 +325,21 @@ header .version{padding:3px;border:0;background:transparent;min-height:30px;text
 
 .uv-nav [data-uv-mode="pick"]{flex:2;min-width:max-content}
 @media(max-width:370px){.uv-nav{gap:2px}.uv-nav button{padding-inline:2px;font-size:.73rem}}
+
+#guide{width:min(94vw,580px);max-height:88dvh;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--paper,#fff);color:inherit;font-size:.92rem}
+#guide[open]{display:flex;flex-direction:column;gap:12px}
+#guide::backdrop{background:#10271eb0}
+.guide-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.guide-head h2{font-size:1.07rem;margin:0}
+#guide-search{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;font-size:16px}
+#guide-list{overflow:auto;overscroll-behavior:contain;line-height:1.65}
+#guide-list details{margin:0;padding:0 6px 0 3px;border:0;border-bottom:1px solid var(--line)}
+#guide-list summary{padding:11px 0;cursor:pointer;font-weight:650}
+#guide-list ol{margin:0 0 8px;padding-left:1.6em}
+#guide-list li{margin-bottom:7px}
+#guide-list button{margin:0 4px 10px 0}
+#guide-list dd{margin:0 0 8px 1em}
+#guide-list dt{font-weight:bold}
+.dark #guide{background:#172e25}
+@media(max-width:540px){header .brand{display:none}.settings{gap:4px}#guide-open{padding:4px}.settings #save-project{padding-inline:5px}header .version{margin:0}}
+@media(max-width:360px){header{padding-inline:4px;gap:2px}header h1{font-size:.82rem}.settings{gap:2px}}

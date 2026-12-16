@@ -38,6 +38,14 @@ try {
   await page.goto(site + '/spool/model-painter/');
   assert.equal(await page.title(), 'モデル着色 | SPOOL');
   assert.equal(await page.locator('meta[name=robots]').getAttribute('content'), 'noindex, nofollow');
+  await page.locator('#guide-open').click();
+  assert.ok(await page.locator('#guide details').first().evaluate(e=>e.open));
+  await page.locator('#guide-search').fill('塗れない');
+  assert.ok(await page.locator('#guide-list').getByText(/上の層が/).isVisible());
+  await page.locator('#guide-search').fill('zzz');
+  assert.ok(await page.locator('#guide-none').isVisible());
+  await page.keyboard.press('Escape');
+  if(await page.locator('#guide').isVisible())await page.keyboard.press('Escape');
   const input = page.locator('#files');
   const download = async format => {
     const response = page.waitForEvent('download');
@@ -980,6 +988,12 @@ try {
   await page.keyboard.down('Alt');await hitUV();await page.keyboard.up('Alt');
   assert.equal(await q('color').inputValue(),'#cd3b40');
   assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
+  assert.deepEqual(errors,[]);
+  await page.keyboard.press('?');
+  await q('guide-search').fill('ｕｖ 展開');
+  await page.locator('[data-guide="uv-panel"]').click({timeout:3000});
+  assert.ok(await q('guide').isHidden());
+  assert.ok(await q('uv-panel').evaluate(e=>e.open));
   assert.deepEqual(errors,[]);
   console.log('PASS UV unfolding, brush, island fill, history, PNG and project');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');

@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.17.0</button></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
+    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.18.0</button></h1><div class="settings"><button id="guide-open" aria-haspopup="dialog" title="ヘルプ (?)">ヘルプ</button><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
@@ -366,6 +366,23 @@
       </aside>
     </div>
   </main>
+<dialog id="guide" aria-labelledby="guide-title">
+  <div class="guide-head"><h2 id="guide-title">モデル着色のヘルプ</h2><form method="dialog"><button>閉じる</button></form></div>
+  <input id="guide-search" type="search" placeholder="例　塗れない、UV、保存" aria-label="ヘルプを検索" autocomplete="off">
+  <div id="guide-list">
+    <details data-terms="開始 読み込み ファイル STL OBJ GLB 3MF"><summary>初めての着色</summary><ol><li>「ファイルを選択」でモデルを開きます。OBJにMTLや画像が付いている場合は、一緒に選択します。</li><li>「筆」と色見本を選び、モデルをなぞります。塗る単位は三角形の面です。</li><li>「回転」で裏側を向けて、再び「筆」を選びます。ホイールやピンチで拡大し、迷ったら「全体を表示」を押します。</li><li>途中でやめるときは「作業を保存」を押します。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
+    <details data-terms="一括 範囲 バケツ 選択解除"><summary>面選択・全選択でまとめて塗る</summary><ol><li>「面選択」で面を押します。「追加選択」を使うと複数の面を選べます。作品全体なら「全選択」を押します。</li><li>選択したまま色見本を押すとすぐに塗れます。今の色を使うときは「選択した面を塗る」を押します。</li><li>選択を解除するには面数の表示を押すか Esc キーを使います。隣り合う面をまとめて塗るときは「バケツ」を選びます。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
+    <details data-terms="HEX 16進数 前の色 カラーピッカー"><summary>色を指定する・スポイトで拾う</summary><ol><li>「カラーピッカー」の HEX に #FF8040 などを入力し、「この色を使う」を押します。</li><li>ピッカー内の「スポイト」で3Dの面を押すと、塗った色と質感を拾えます。色だけなら Alt（MacはOption）＋クリック。</li><li>「⇄」または X キーで、直前の色と交互に切り替えます。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
+    <details data-terms="平面 2D 自動展開 テクスチャ スポイト"><summary>UV展開図に塗る</summary><ol><li>「UV」を押します。UVがないパーツは自動で展開されます。「3Dから探す」でモデルの面を押すと、展開図の対応位置に黄色い枠が付きます。</li><li>「筆」でなぞるか「バケツ」で区画を押します。「スポイト」は色を拾うと筆に戻ります。倍率の数字を押すと全体表示に戻ります。</li><li>複数の面が重なる場合は、先に作業を保存し、「展開し直す・面選択・位置調整」で「三角形ごと」を選びます。再展開すると元の画像の位置が変わります。</li></ol><button data-guide="uv-panel">UV展開・着色へ →</button></details>
+    <details data-terms="透明 クリアカラー メタリック 光沢 全体"><summary>色を保って質感を変える</summary><ol><li>「質感」で「組み合わせ」を選び、クリアカラー・メタリック・光沢の強さを調整します。</li><li>色を保つには「選択面に適用」または「作品全体に適用」を押します。非表示の面とロック中の層は対象外です。</li></ol><button data-guide="finish">質感へ →</button></details>
+    <details data-terms="不具合 ロック 消えた 指 ペン"><summary>塗れない・色が反映されない</summary><ol><li>「レイヤー」で編集する層が表示中で、ロックされていないか確認します。上の層が同じ面を覆っていると、下の色は見えません。</li><li>「範囲指定・塗り分け」で「未着色面だけに塗る」と「筆・消しゴムを選択内に限定」を確認します。</li><li>指で回転しかできない場合は「指で回転・ペンで編集」をオフにします。</li></ol><button data-guide="advanced">範囲指定・塗り分けへ →</button><button data-guide="layers">レイヤーへ →</button></details>
+    <details data-terms="黒くなる 原色 透明 見えない"><summary>黒い・暗い・色が違う</summary><ol><li>「表示・カメラ」で「塗った色を原色で表示」をオンにして配色を確認します。</li><li>質感を確認するときは原色表示をオフにして、質感プレビューを「編集時の質感」に戻します。透明すぎるときはクリアカラーの値を下げて再適用します。</li></ol><button data-guide="views">表示・カメラへ →</button></details>
+    <details data-terms="履歴 復元 下書き 進捗 undo redo spoolpaint"><summary>保存して続きから再開する</summary><ol><li>「作業を保存」で .spoolpaint をダウンロードします。次回は「ファイルを選択」でそのファイルを開きます。</li><li>「変更履歴」の行を押すとその時点に移動します。戻った後に新しく編集すると、やり直し分は消えます。履歴は最大100件で、大きな編集では少なくなります。</li><li>自動保存はこのブラウザ内の下書きです。「下書き復元」で開けます。別の端末へ移る前には作業ファイルを保存してください。</li></ol><button data-guide="model-tools">モデル管理へ →</button></details>
+    <details data-terms="出力 ダウンロード GLB glTF 3MF PNG 印刷"><summary>書き出し形式を選ぶ</summary><ol><li>後から編集するなら「作業を保存」で .spoolpaint を残します。</li><li>色や質感を別の3Dアプリで使うなら GLB・glTF、3D印刷用には 3MF を選びます。印刷前にスライサーで色と材料の割り当てを確認してください。</li><li>「展開図 PNG」は平面で配色を確認するための画像です。</li></ol><button data-guide="export-tools">書き出しへ →</button></details>
+    <details data-terms="キー 操作 一覧"><summary>キーボードショートカット</summary></details>
+    <p id="guide-none" hidden>該当する項目がありません。短い言葉で検索してください。</p>
+  </div>
+</dialog>
 <dialog id="compare-dialog"><form method="dialog"><button>閉じる</button></form><div id="comparison"></div></dialog>
 <dialog id="change-log" aria-labelledby="log-title">
   <form method="dialog"><button>閉じる</button></form>
@@ -377,6 +394,7 @@
   <div class="tools"><button id="log-undo">1つ戻す</button><button id="log-redo">やり直す</button></div>
   <small>作業ファイルには現在位置と最大100件の履歴が残ります。大きな編集では件数が減ります。</small>
   <h3>バージョン別の更新内容</h3>
+  <p><b>v1.18.0</b>　検索できるヘルプを追加。説明から設定に移動できます。</p>
   <p><b>v1.17.0</b>　UVにスポイトを追加。3D・UVでAlt（Option）＋クリックすると色だけ取得できます。</p>
   <p><b>v1.16.0</b>　前の色とワンタップ・Xキーで切り替え。UVにも最近塗ったカスタム色を表示。</p>
   <p><b>v1.15.0</b>　履歴の行から直接移動。現在位置と保存状況を表示。</p>

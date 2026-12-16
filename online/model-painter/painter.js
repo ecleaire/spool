@@ -828,6 +828,35 @@ function start(renderer) {
     return event.pointerType==='pen' && event.pressure && select('#pressure').checked ? Math.max(1,Math.round(n*event.pressure)):n;
   }
   const inspector=select('.inspector');
+  const guide=select('#guide'), search=select('#guide-search'), topics=all('#guide-list details');
+  topics.at(-1).append(select('.shortcuts dl').cloneNode(true));
+  const normalizeHelp=s=>s.normalize('NFKC').toLowerCase().trim();
+  function filterHelp(){
+    const query=normalizeHelp(search.value);
+    for(const topic of topics){
+      const content=normalizeHelp(topic.dataset.terms+' '+topic.textContent);
+      topic.hidden=!query.split(/\s+/).every(word=>content.includes(word));
+      topic.open=query?!topic.hidden:topic===topics[0]&&!root;
+    }
+    select('#guide-none').hidden=topics.some(t=>!t.hidden);
+    select('#guide-list').scrollTop=0;
+  }
+  search.oninput=filterHelp;
+  select('#guide-open').onclick=()=>{
+    for(const b of all('[data-guide]'))b.hidden=!root||busy||!!stroke;
+    search.value='';
+    guide.showModal();
+    filterHelp();
+  };
+  for(const b of all('[data-guide]'))b.onclick=()=>{
+    const target=select('#'+b.dataset.guide);
+    guide.close();
+    navigate(target.id);
+    const focus=target.matches('details')?target.querySelector('summary'):target;
+    if(!focus.matches('summary,select'))focus.tabIndex=-1;
+    focus.focus({preventScroll:true});
+    target.scrollIntoView({block:'start'});
+  };
   function navigate(id){
     if(id==='uv-panel'&&selected.size===1){
       const index=stack.parts.indexOf(selected.keys().next().value);
@@ -1681,6 +1710,11 @@ function start(renderer) {
   window.addEventListener('keyup',event=>{if(event.code==='Space')endRotate();});
   const toolKeys = {h:'rotate', b:'paint', v:'select', g:'bucket', i:'pick', e:'erase'};
   window.addEventListener('keydown', event => {
+    if(guide.open)return;
+    if(event.key==='?'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.isComposing&&
+       !event.target.closest('input,textarea,select,[contenteditable]')&&!document.querySelector('dialog[open],:popover-open')){
+      event.preventDefault();select('#guide-open').click();return;
+    }
     if(event.key==='Escape'&&canvas.hasAttribute('data-find')){findOnModel(false);return;}
     if (!root || busy || stroke || event.defaultPrevented || event.isComposing || event.altKey ||
         event.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable]') ||
