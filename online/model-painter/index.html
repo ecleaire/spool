@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.18.1</button></h1><div class="settings"><button id="guide-open" aria-haspopup="dialog" title="ヘルプ (?)">ヘルプ</button><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
+    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.19.0</button></h1><div class="settings"><button id="guide-open" aria-haspopup="dialog" title="ヘルプ (?)">ヘルプ</button><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
@@ -71,6 +71,7 @@
             <div class="picker-buttons"><button type="button" id="picker-eyedropper">スポイト</button><button class="primary" id="picker-apply">この色を使う</button></div>
           </div>
           <div id="palettes" class="palettes" aria-label="色見本"></div>
+          <button id="map-open" disabled>モデルの色を一括変換</button>
           <section class="recent-colors" aria-labelledby="recent-colors-heading">
             <div class="recent-head"><h3 id="recent-colors-heading">最近使った色</h3><button data-swap="model" disabled>⇄ 前の色</button></div>
             <p id="recent-colors-empty">塗った色がここに並びます。</p>
@@ -366,6 +367,17 @@
       </aside>
     </div>
   </main>
+<dialog id="remap" aria-labelledby="map-title">
+  <div class="guide-head"><h2 id="map-title">モデルの色を一括変換</h2><button id="map-close">閉じる</button></div>
+  <small>全パーツが対象です。右の色見本かHEXで指定します。ロック中の層は保護します。画像は面の中心色で集計し、変換した面の元の素材は単色に置き換わります。</small>
+  <div id="map-tools" hidden>
+    <div class="tools"><button id="map-all"></button><button id="map-reset">全てリセット</button></div>
+    <div class="map-nav"><input type="search" id="map-search" placeholder="元のHEXで検索" aria-label="元のHEXで検索"><button id="map-prev">前</button><span id="map-page"></span><button id="map-next">次</button></div>
+  </div>
+  <div id="map-list"></div>
+  <small id="map-status" role="status"></small>
+  <button class="primary" id="map-apply">変換を適用</button>
+</dialog>
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="guide-head"><h2 id="guide-title">モデル着色のヘルプ</h2><form method="dialog"><button>閉じる</button></form></div>
   <input id="guide-search" type="search" placeholder="例　塗れない、UV、保存" aria-label="ヘルプを検索" autocomplete="off">
@@ -379,6 +391,7 @@
       <p><strong>権利と共有</strong>　モデルや画像は利用・共有の許可がある範囲でお使いください。作業ファイルには元のモデル、関連ファイル、編集履歴も含まれるため、共有前に内容と共有先を確認してください。</p>
       <p>本ツールの利用に伴うデータの消失や印刷の失敗などによる損害について、提供者は法令で認められる範囲で責任を負いません。</p>
     </details>
+    <details data-terms="配色 入れ替え 一括置換"><summary>モデルの色を一括変換する</summary><ol><li>「モデルの色を一括変換」を押します。左が元の色、右が変換先です。色見本かHEXで指定します。</li><li>赤と青の交換は、赤の行に青、青の行に赤を指定します。「全色を…に」は検索範囲にかかわらず全色を現在の筆の色にします。</li><li>「変換を適用」でまとめて変更します。「戻す」1回で取り消せます。元の素材の質感や画像は置き換わるので、必要なら先に作業を保存してください。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
     <details data-terms="一括 範囲 バケツ 選択解除"><summary>面選択・全選択でまとめて塗る</summary><ol><li>「面選択」で面を押します。「追加選択」を使うと複数の面を選べます。作品全体なら「全選択」を押します。</li><li>選択したまま色見本を押すとすぐに塗れます。今の色を使うときは「選択した面を塗る」を押します。</li><li>選択を解除するには面数の表示を押すか Esc キーを使います。隣り合う面をまとめて塗るときは「バケツ」を選びます。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
     <details data-terms="HEX 16進数 前の色 カラーピッカー"><summary>色を指定する・スポイトで拾う</summary><ol><li>「カラーピッカー」の HEX に #FF8040 などを入力し、「この色を使う」を押します。</li><li>ピッカー内の「スポイト」で3Dの面を押すと、塗った色と質感を拾えます。色だけなら Alt（MacはOption）＋クリック。</li><li>「⇄」または X キーで、直前の色と交互に切り替えます。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
     <details data-terms="平面 2D 自動展開 テクスチャ スポイト"><summary>UV展開図に塗る</summary><ol><li>「UV」を押します。UVがないパーツは自動で展開されます。「3Dから探す」でモデルの面を押すと、展開図の対応位置に黄色い枠が付きます。</li><li>「筆」でなぞるか「バケツ」で区画を押します。「スポイト」は色を拾うと筆に戻ります。倍率の数字を押すと全体表示に戻ります。</li><li>複数の面が重なる場合は、先に作業を保存し、「展開し直す・面選択・位置調整」で「三角形ごと」を選びます。再展開すると元の画像の位置が変わります。</li></ol><button data-guide="uv-panel">UV展開・着色へ →</button></details>
@@ -402,6 +415,7 @@
   <div class="tools"><button id="log-undo">1つ戻す</button><button id="log-redo">やり直す</button></div>
   <small>作業ファイルには現在位置と最大100件の履歴が残ります。大きな編集では件数が減ります。</small>
   <h3>バージョン別の更新内容</h3>
+  <p><b>v1.19.0</b>　読み込み時の色と塗った色を一覧からまとめて変換。</p>
   <p><b>v1.18.1</b>　ヘルプに免責事項と利用上の注意を追加。</p>
   <p><b>v1.18.0</b>　検索できるヘルプを追加。説明から設定に移動できます。</p>
   <p><b>v1.17.0</b>　UVにスポイトを追加。3D・UVでAlt（Option）＋クリックすると色だけ取得できます。</p>

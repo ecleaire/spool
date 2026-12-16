@@ -343,3 +343,30 @@ header .version{padding:3px;border:0;background:transparent;min-height:30px;text
 .dark #guide{background:#172e25}
 @media(max-width:540px){header .brand{display:none}.settings{gap:4px}#guide-open{padding:4px}.settings #save-project{padding-inline:5px}header .version{margin:0}}
 @media(max-width:360px){header{padding-inline:4px;gap:2px}header h1{font-size:.82rem}.settings{gap:2px}}
+
+#map-open{width:100%;margin:5px 0}
+#remap{width:min(96vw,540px);max-height:94dvh;border:1px solid var(--line);border-radius:15px;padding:14px;background:var(--paper);color:inherit}
+#remap[open]{display:flex;flex-direction:column;gap:9px}
+#remap::backdrop{background:#10271eb0}
+#remap small{line-height:1.45}
+#remap button{min-height:36px;padding:5px 9px}
+#remap .tools,.map-nav{display:flex;align-items:center;gap:6px;font-size:.85rem;margin:4px 0}
+#map-search{flex:1;min-width:0}
+#remap input{border:1px solid var(--line);border-radius:6px;min-height:36px;padding:4px;font-size:16px}
+#map-list{overflow:auto;overscroll-behavior:contain;max-height:48dvh}
+#map-list>div{display:grid;grid-template-columns:minmax(80px,1fr) auto 38px minmax(82px,1fr) auto;gap:0 5px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line);font-size:.85rem}
+#map-list span,#map-list small{grid-column:1}
+#map-list span:before{content:"";display:inline-block;vertical-align:middle;width:16px;height:16px;margin-right:3px;background:var(--source);border:1px solid #999;border-radius:50%}
+#map-list :is(input,b,button){grid-row:1 / 3;min-width:0}
+#map-list input{width:100%}
+#map-list .changed{background:var(--soft)}
+#map-list input[aria-invalid=true]{outline:2px solid #ce5039}
+@media(max-width:400px),(max-height:540px){#remap{padding:8px;gap:4px}#remap h2{font-size:.92rem}#remap button{padding:4px}#map-list>div{gap:0 3px;font-size:.77rem}#remap small{font-size:.74rem}}
+@media(max-height:450px){#remap[open]{display:block}#map-list{max-height:none}}
+
+#map-list span{grid-row:1}
+#map-list small{grid-row:2}
+#map-list b{grid-column:2}
+#map-list input[type=color]{grid-column:3}
+#map-list input[maxlength]{grid-column:4}
+#map-list button{grid-column:5}

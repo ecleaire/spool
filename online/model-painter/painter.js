@@ -1,3 +1,4 @@
+import {setupRemap} from './remap.js';
 import {reshape,sculpt} from './sculpt.js';
 import {collaboration} from './collab.js';
 import {setupUV,putUV} from './uv.js';
@@ -334,6 +335,16 @@ function start(renderer) {
     if(counts.length>256) list.append('上位256色を表示。全色はCSVで確認できます。');
   }
   select('#usage').ontoggle=usage;
+  setupRemap(select,()=>({stack,revision,color:color.value,busy:busy||!!stroke||!!drag}),parseHex,changes=>{
+    for(const {entry,face,layer,after} of changes){
+      stack.write(entry,face,after,layer);
+      modified.add(entry);
+    }
+    changes.operation='色の一括変換';
+    record(changes);
+    requestRender();
+    announce(changes.length.toLocaleString()+' 面の色を変換しました。');
+  });
   select('#recipe').onclick=()=>{
     if(!root) return;
     const {total,counts,painted}=report();
@@ -968,7 +979,7 @@ function start(renderer) {
   function updateButtons() {
     for (const button of all('[data-present],[data-format],[data-exchange],#choose-part,#zoom-part')) button.disabled = busy || !root;
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
-    for(const id of ['store-work','save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
+    for(const id of ['map-open','store-work','save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
     if(graphicsLost)for(const button of all('[data-present],#png,#store-work'))button.disabled=true;
     if(select('#change-log').open)refreshHistory();
     usage(); showLayers(); redrawUV();
@@ -1710,7 +1721,7 @@ function start(renderer) {
   window.addEventListener('keyup',event=>{if(event.code==='Space')endRotate();});
   const toolKeys = {h:'rotate', b:'paint', v:'select', g:'bucket', i:'pick', e:'erase'};
   window.addEventListener('keydown', event => {
-    if(guide.open)return;
+    if(guide.open||select('#remap').open)return;
     if(event.key==='?'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.isComposing&&
        !event.target.closest('input,textarea,select,[contenteditable]')&&!document.querySelector('dialog[open],:popover-open')){
       event.preventDefault();select('#guide-open').click();return;

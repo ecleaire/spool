@@ -1000,6 +1000,38 @@ try {
   assert.ok(await q('guide').isHidden());
   assert.ok(await q('uv-panel').evaluate(e=>e.open));
   assert.deepEqual(errors,[]);
+  await input.setInputFiles([
+    {name:'swap.obj',mimeType:'text/plain',buffer:Buffer.from('mtllib swap.mtl\nv -1 -1 0\nv 1 -1 0\nv -1 1 0\nv 1 1 0\nusemtl red\nf 1 2 3\nusemtl blue\nf 2 4 3\n')},
+    {name:'swap.mtl',mimeType:'text/plain',buffer:Buffer.from('newmtl red\nKd 1 0 0\nnewmtl blue\nKd 0 0 1\n')}
+  ]);
+  await opened('swap.obj');
+  await q('map-open').click();
+  const fields=page.locator('#map-list input[maxlength]');
+  await fields.first().waitFor({timeout:5000});
+  assert.equal(await fields.count(),2);
+  await fields.first().fill('xyz');
+  assert.ok(await q('map-apply').isDisabled());
+  await fields.first().fill('#00f');
+  await fields.last().fill('#ff0000');
+  await q('map-apply').click({timeout:4000});
+  await q('map-open').click();
+  assert.equal(await fields.first().inputValue(),'#0000FF');
+  assert.equal(await fields.last().inputValue(),'#FF0000');
+  await q('map-close').click();
+  await q('undo').click();
+  assert.match((await download('配色 CSV')).toString(),/未着色,2,100/);
+  await q('redo').click();
+  const swapped=await download('作業を保存');
+  await input.setInputFiles(objects[0]);await opened('left.obj');
+  await input.setInputFiles({name:'swap.spoolpaint',mimeType:'application/octet-stream',buffer:swapped});
+  await opened('swap.obj');
+  await q('map-open').click();
+  assert.equal(await fields.first().inputValue(),'#0000FF');
+  await q('map-all').click();
+  await q('map-apply').click();
+  assert.match((await download('配色 CSV')).toString(),/#[a-f0-9]{6},2,100/i);
+  assert.deepEqual(errors,[]);
+  console.log('PASS color swap, undo, project and all colors');
   console.log('PASS UV unfolding, brush, island fill, history, PNG and project');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
