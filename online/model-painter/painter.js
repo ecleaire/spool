@@ -672,7 +672,12 @@ function start(renderer) {
     if(selectionDirty)rebuildSelection();
     selectionOverlay.visible=false;requestRender();
     announce(changes.length?changes.operation+'　'+changes.length+' 面':'変更なし。色と選択範囲の設定を確認してください。');
-  });
+  },pickColor);
+  function pickColor(entry,face,hit){
+    color.value=sampleFace(entry,face,hit);
+    showColor();
+    announce(color.value.toUpperCase()+' を取得しました。');
+  }
   const findButton=select('#uv-find');
   function findOnModel(active){
     findButton.setAttribute('aria-pressed',String(active));
@@ -1508,6 +1513,13 @@ function start(renderer) {
       return;
     }
     if(graphicsLost || (event.pointerType==='touch' && penOnly.checked)) return;
+    if(root&&!busy&&!stroke&&!drag&&event.isPrimary&&event.button===0&&event.altKey){
+      event.preventDefault();event.stopImmediatePropagation();
+      const point=faceAt(event.clientX,event.clientY);
+      if(point)pickColor(point.entry,point.face,point.hit);
+      else announce('色を拾う面を押してください。');
+      return;
+    }
     if (!root || busy || stroke || mode === 'rotate' || event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     if(mode==='stamp'){
@@ -1551,10 +1563,8 @@ function start(renderer) {
           else levels[type]=values[0];
           finish.value=String(type);showFinish();
         }
-        color.value = sampleFace(point.entry, point.face, point.hit);
-        showColor();
         setMode('paint');
-        announce(color.value.toUpperCase() + ' を取得しました。');
+        pickColor(point.entry,point.face,point.hit);
       }
       if (mode === 'bucket') {
         if (selected.size) {

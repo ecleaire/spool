@@ -7,7 +7,7 @@ export function putUV(entry,values){
   else mesh.geometry.deleteAttribute('uv');
   entry.uvEdited=!!values;
 }
-export function setupUV(select,state,save,notify,apply){
+export function setupUV(select,state,save,notify,apply,pickColor){
   const area=select('#uv-canvas'),ctx=area.getContext('2d'),panel=select('#uv-panel');
   let drag;
   const size=area.width;
@@ -22,7 +22,7 @@ export function setupUV(select,state,save,notify,apply){
   const part=select('#uv-part'),message=select('#uv-message');
   let current,stroke,cache,mode='brush',preview;
   const buttons=panel.querySelectorAll('[data-uv-mode]');
-  const tips={brush:'なぞって着色',fill:'区画を押して一括着色',erase:'なぞって消去',select:'押して面を選択',island:'押して区画を選択',move:'頂点をドラッグして移動'};
+  const tips={pick:'色を拾う面をタップすると筆に戻ります',brush:'なぞって着色',fill:'区画を押して一括着色',erase:'なぞって消去',select:'押して面を選択',island:'押して区画を選択',move:'頂点をドラッグして移動'};
   const panButton=select('#uv-pan'),reset=select('#uv-reset');
   let zoom=1,left=0,top=0,panning=false,gesture,pendingTap,focus=-1,frame;
   const touches=new Map();
@@ -167,7 +167,7 @@ export function setupUV(select,state,save,notify,apply){
     out.toBlob(blob=>blob?downloadBlob(blob,'UV-layout.png'):notify('PNGを作成できませんでした。',true));
   };
   // Spatial bins keep repeated pen samples independent of the full face count.
-  function locate(entry,u,v){
+  function locate(entry,u,v,weights){
     if(u<0||v<0||u>1||v>1)return -1;
     const uv=coordinates(entry);
     const bin=x=>Math.min(23,Math.max(0,Math.floor(24*x)));
@@ -186,7 +186,7 @@ export function setupUV(select,state,save,notify,apply){
       const det=a*d-b*c;
       if(Math.abs(det)<1e-15)continue;
       const s=((u-x)*d-(v-y)*c)/det,t=((v-y)*a-(u-x)*b)/det;
-      if(s>=-1e-7&&t>=-1e-7&&s+t<=1.0000001)return f;
+      if(s>=-1e-7&&t>=-1e-7&&s+t<=1.0000001){weights?.set(1-s-t,s,t);return f;}
     }
     return -1;
   }
@@ -205,7 +205,26 @@ export function setupUV(select,state,save,notify,apply){
     }
     stroke.last=[u,v];
   }
+  function pickAt(e,entry,temporary){
+    const weights=new THREE.Vector3();
+    const face=locate(entry,...at(e),weights);
+    if(face<0)return notify('色を拾う面を押してください。');
+    // Reconstruct the mesh hit for interpolated vertex colors and texture sampling.
+    const {mesh}=entry,hit={point:new THREE.Vector3()};
+    for(let k=0;k<3;k++){
+      const i=face*3+k,w=weights.getComponent(k);
+      hit.point.addScaledVector(mesh.getVertexPosition(i,new THREE.Vector3()),w);
+      for(const key of ['uv','uv1']){
+        const attr=mesh.geometry.attributes[key];
+        if(attr)(hit[key]??=new THREE.Vector2()).addScaledVector(new THREE.Vector2().fromBufferAttribute(attr,i),w);
+      }
+    }
+    mesh.localToWorld(hit.point);
+    pickColor(entry,face,hit);
+    if(!temporary)setTool('brush');
+  }
   function startPainting(e,entry,uv){
+    if(mode==='pick')return pickAt(e,entry,false);
 
     if(mode==='brush'||mode==='erase'){
       stroke={entry,id:e.pointerId,mode,faces:new Set(),uv};
@@ -268,6 +287,9 @@ export function setupUV(select,state,save,notify,apply){
     const [x,y]=local(e);
     return [(x-left)/zoom,1-(y-top)/zoom];
   }
+  // Mark the canvas as a tap target so touch adjustment does not redirect
+  // edge taps to the adjacent zoom controls. Painting uses pointer events.
+  area.addEventListener('click',()=>{});
   area.onpointerdown=e=>{
     const {entry,busy}=state();
     const uv=coordinates(entry);
@@ -282,6 +304,7 @@ export function setupUV(select,state,save,notify,apply){
       }
     }
     if(drag||stroke||gesture||!e.isPrimary)return;
+    if(e.altKey&&e.button===0){e.preventDefault();return pickAt(e,entry,true);}
     if(panning||e.button===1){
       const [x,y]=local(e);
       gesture={x,y,left,top,id:e.pointerId};
@@ -289,7 +312,7 @@ export function setupUV(select,state,save,notify,apply){
     }
     if(e.button!==0)return;
     focus=-1;
-    if(e.pointerType==='touch'&&['fill','select','island'].includes(mode)){
+    if(e.pointerType==='touch'&&['fill','select','island','pick'].includes(mode)){
       pendingTap=e.pointerId;return;
     }
     if(mode!=='move')return startPainting(e,entry,uv);
@@ -335,7 +358,7 @@ export function setupUV(select,state,save,notify,apply){
     if(pendingTap===e.pointerId){
       pendingTap=null;
       const {entry,busy}=state();
-      if(!busy&&entry===current&&['fill','select','island'].includes(mode))startPainting(e,entry,coordinates(entry));
+      if(!busy&&entry===current&&['fill','select','island','pick'].includes(mode))startPainting(e,entry,coordinates(entry));
       return;
     }
     if(stroke?.id===e.pointerId){
@@ -355,7 +378,7 @@ export function setupUV(select,state,save,notify,apply){
   };
   render.chooseColor=()=>{
     setPan(false);
-    if(mode==='erase')setTool('brush');
+    if(mode==='erase'||mode==='pick')setTool('brush');
     return mode==='select'||mode==='island';
   };
   render.focusFace=(entry,face)=>{

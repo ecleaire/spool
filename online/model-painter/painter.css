@@ -322,3 +322,6 @@ header .version{padding:3px;border:0;background:transparent;min-height:30px;text
 #uv-recent::before{content:"最近";font-size:.76rem;flex:none}
 #uv-recent button{flex:0 0 32px;min-height:32px}
 @media(max-width:370px){#uv-panel .uv-tools button{padding-inline:2px;font-size:.76rem}}
+
+.uv-nav [data-uv-mode="pick"]{flex:2;min-width:max-content}
+@media(max-width:370px){.uv-nav{gap:2px}.uv-nav button{padding-inline:2px;font-size:.73rem}}

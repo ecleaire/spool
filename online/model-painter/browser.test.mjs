@@ -968,6 +968,19 @@ try {
   await page.locator('[data-swap="model"]').click();
   assert.equal(await q('color').inputValue(),'#285ac9');
   assert.deepEqual(errors,[]);
+  await page.locator('#viewport canvas').click({modifiers:['Alt']});
+  assert.equal(await q('color').inputValue(),'#cd3b40');
+  await page.locator('[data-jump="uv-panel"]').click();
+  await page.locator('#uv-swatches [data-color="#285ac9"]').click();
+  await page.locator('[data-uv-mode="pick"]').click();
+  await hitUV();
+  assert.equal(await q('color').inputValue(),'#cd3b40');
+  assert.equal(await page.locator('[data-uv-mode="brush"]').getAttribute('aria-pressed'),'true');
+  await page.locator('#uv-swatches [data-color="#285ac9"]').click();
+  await page.keyboard.down('Alt');await hitUV();await page.keyboard.up('Alt');
+  assert.equal(await q('color').inputValue(),'#cd3b40');
+  assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
+  assert.deepEqual(errors,[]);
   console.log('PASS UV unfolding, brush, island fill, history, PNG and project');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
