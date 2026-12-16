@@ -83,7 +83,7 @@ function start(renderer) {
   const recentPalette = select('#recent-colors');
   const recentKey = 'spool-model-painter-recent-colors-v1';
   const validColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value);
-  let recentColors = [];
+  let recentColors = [], shownColor=color.value, previousColor;
   try {
     const stored = JSON.parse(localStorage.getItem(recentKey));
     if (Array.isArray(stored)) recentColors = [...new Set(stored.filter(validColor))].slice(0, 12);
@@ -1042,6 +1042,16 @@ function start(renderer) {
     requestRender();
   }
   function showColor() {
+    if(color.value!==shownColor){
+      previousColor=shownColor;
+      shownColor=color.value;
+      for(const b of all('[data-swap]')){
+        b.disabled=false;
+        b.style.setProperty('--previous',previousColor);
+        b.title='前の色 '+previousColor.toUpperCase()+' と切り替え (X)';
+        b.setAttribute('aria-label',b.title);
+      }
+    }
     refreshStock();
     select('#uv-color').style.setProperty('--uv-color',color.value);
     select('#hex-input').value=color.value.toUpperCase();
@@ -1075,16 +1085,36 @@ function start(renderer) {
     return button;
   }
   select('#palettes').append(...palette.map(([name, value]) => swatch(name, value)));
-  select('#uv-swatches').append(...palette.map(([name,value])=>{
+  function chooseUV(value){
+    color.value=value;showColor();
+    if(redrawUV.chooseColor())applyChosenColor();
+  }
+  function swapColor(uv){
+    if(!previousColor||busy||stroke)return;
+    if(uv)return chooseUV(previousColor);
+    color.value=previousColor;
+    showColor();
+    if(mode!=='select'&&mode!=='bucket')setMode('paint');
+    applyChosenColor();
+  }
+  for(const button of all('[data-swap]'))button.onclick=()=>swapColor(button.dataset.swap==='uv');
+  function uvSwatch([name,value]){
     const b=document.createElement('button');b.dataset.color=value;b.style.setProperty('--swatch',value);
     b.setAttribute('aria-label','UV用 '+name);
-    b.onclick=()=>{color.value=value;showColor();if(redrawUV.chooseColor())applyChosenColor();};return b;
-  }));
+    b.title=name;
+    b.onclick=()=>chooseUV(value);return b;
+  }
+  select('#uv-swatches').append(...palette.map(uvSwatch));
   let pickerAnchor=openPicker;
   openPicker.addEventListener('click',()=>{pickerAnchor=openPicker;});
   select('#uv-color').onclick=e=>{pickerAnchor=e.currentTarget;colorPicker.showPopover();};
   function renderRecentColors() {
     recentPalette.replaceChildren(...recentColors.map(value => swatch(value.toUpperCase(), value)));
+    const custom=recentColors.filter(hex=>!palette.some(([,v])=>v===hex));
+    const row=select('#uv-recent');
+    row.replaceChildren(...custom.map(hex=>uvSwatch([hex.toUpperCase(),hex])));
+    row.hidden=!custom.length;
+    row.scrollLeft=0;
     recentPalette.hidden = !recentColors.length;
     select('#recent-colors-empty').hidden = !!recentColors.length;
     showColor();
@@ -1659,6 +1689,8 @@ function start(renderer) {
     } else if (!event.shiftKey) {
       if (key === 'escape' && selected.size) action = () => changeSelection(null, null, false);
       if (key === 'f') action = fit;
+      if(key==='x'&&previousColor&&!document.querySelector('dialog[open]')&&!event.target.closest('input,select')&&!previousMode)
+        action=()=>swapColor(!!select('[data-jump="uv-panel"]').hasAttribute('data-current')&&select('#uv-panel').open);
       if (key === '[' || key === ']') action=()=>{
         diameter.value=String(+diameter.value+(key==='['?-5:5));
         diameter.dispatchEvent(new Event('input'));

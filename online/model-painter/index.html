@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.15.0</button></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
+    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.16.0</button></h1><div class="settings"><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
@@ -72,7 +72,7 @@
           </div>
           <div id="palettes" class="palettes" aria-label="色見本"></div>
           <section class="recent-colors" aria-labelledby="recent-colors-heading">
-            <h3 id="recent-colors-heading">最近使った色</h3>
+            <div class="recent-head"><h3 id="recent-colors-heading">最近使った色</h3><button data-swap="model" disabled>⇄ 前の色</button></div>
             <p id="recent-colors-empty">塗った色がここに並びます。</p>
             <div id="recent-colors" class="palettes" hidden></div>
           </section>
@@ -178,7 +178,7 @@
         <section class="panel">
           <details id="uv-panel"><summary>UV展開・着色</summary>
             <label id="uv-part-row">パーツ <select id="uv-part" aria-label="展開するパーツ"></select></label>
-            <div class="uv-tools"><button data-uv-mode="brush">筆</button><button data-uv-mode="fill">バケツ</button><button data-uv-mode="erase">消しゴム</button><button id="uv-color">色を選ぶ</button></div>
+            <div class="uv-tools"><button data-uv-mode="brush">筆</button><button data-uv-mode="fill">バケツ</button><button data-uv-mode="erase">消しゴム</button><button id="uv-color">色を選ぶ</button><button data-swap="uv" aria-label="前の色と切り替え" disabled>⇄</button></div>
             <div id="uv-swatches" class="palettes" aria-label="UVの色見本"></div>
             <div class="uv-nav" role="group" aria-label="展開図の表示">
               <button id="uv-find" aria-pressed="false">3Dから探す</button>
@@ -188,6 +188,7 @@
               <button id="uv-pan" aria-pressed="false">移動</button>
             </div>
             <canvas id="uv-canvas" width="512" height="512" aria-label="UV座標"></canvas>
+            <div id="uv-recent" class="palettes" aria-label="最近塗ったカスタム色" hidden></div>
             <small id="uv-message" role="status"></small>
             <small>2本指またはホイールで拡大・縮小。倍率を押すと全体表示に戻ります。</small>
             <div class="tools"><button id="uv-png">展開図 PNG</button><button id="uv-clear">選択解除</button></div>
@@ -244,6 +245,7 @@
           <details class="shortcuts">
             <summary>キーボードショートカット</summary>
             <dl>
+              <dt>前の色と切り替え</dt><dd>X</dd>
               <dt>作業を保存</dt><dd>Ctrl / ⌘ + S</dd>
               <dt>一時回転</dt><dd>Space 長押し</dd><dt>筆を縮小・拡大</dt><dd>[ / ]</dd>
               <dt>全選択</dt><dd><kbd>Ctrl / ⌘</kbd> + <kbd>A</kbd></dd>
@@ -373,6 +375,7 @@
   <div class="tools"><button id="log-undo">1つ戻す</button><button id="log-redo">やり直す</button></div>
   <small>作業ファイルには現在位置と最大100件の履歴が残ります。大きな編集では件数が減ります。</small>
   <h3>バージョン別の更新内容</h3>
+  <p><b>v1.16.0</b>　前の色とワンタップ・Xキーで切り替え。UVにも最近塗ったカスタム色を表示。</p>
   <p><b>v1.15.0</b>　履歴の行から直接移動。現在位置と保存状況を表示。</p>
   <p><b>v1.14.0</b>　作業ファイルに変更履歴と現在位置を保存。開き直しても取り消し・やり直しができます。</p>
   <p><b>v1.13.1</b>　UVの選択面にパレット・HEXの色を反映。標準の塗色は照明で暗くならないよう修正。</p>

@@ -954,6 +954,20 @@ try {
   assert.ok(await q('redo').isDisabled());
   assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
   assert.deepEqual(errors,[]);
+  await page.locator('[data-jump="uv-panel"]').click();
+  await page.locator('[data-uv-mode="brush"]').click();
+  await page.locator('#uv-swatches [data-color="#285ac9"]').click();
+  await page.locator('[data-swap="uv"]').click();
+  assert.equal(await q('color').inputValue(),'#cd3b40');
+  await page.keyboard.press('x');
+  assert.equal(await q('color').inputValue(),'#285ac9');
+  await page.locator('#uv-recent [data-color="#88ddcc"]').click();
+  assert.equal(await q('color').inputValue(),'#88ddcc');
+  assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
+  await page.locator('[data-jump="edit-tools"]').click();
+  await page.locator('[data-swap="model"]').click();
+  assert.equal(await q('color').inputValue(),'#285ac9');
+  assert.deepEqual(errors,[]);
   console.log('PASS UV unfolding, brush, island fill, history, PNG and project');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');
 } finally {
