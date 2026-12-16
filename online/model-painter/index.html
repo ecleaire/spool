@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.19.0</button></h1><div class="settings"><button id="guide-open" aria-haspopup="dialog" title="ヘルプ (?)">ヘルプ</button><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
+    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.20.0</button></h1><div class="settings"><button id="guide-open" aria-haspopup="dialog" title="ヘルプ (?)">ヘルプ</button><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
@@ -39,6 +39,14 @@
           <p class="formats">STL · OBJ · GLB · glTF · PLY · 3MF · .spoolpaint</p>
         </div>
       </section>
+      <div id="motion" hidden role="group" aria-label="アニメーション">
+        <button id="motion-play" class="primary">再生</button>
+        <select id="motion-clip" aria-label="アニメーションを選択"></select>
+        <select id="motion-speed" aria-label="再生速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+        <button id="motion-reset">元の姿勢</button>
+        <input id="motion-time" type="range" min="0" step="any" aria-label="再生位置">
+        <span id="motion-position"></span>
+      </div>
       </div>
       <aside aria-label="編集と書き出し">
         <nav class="sections" aria-label="操作一覧"><button data-jump="edit-tools">着色</button><button data-jump="layers">レイヤー</button><button data-jump="uv-panel">UV</button><button data-jump="fine">範囲・形状</button><button data-jump="model-tools">モデル</button><button data-jump="export-tools">出力</button></nav>
@@ -391,6 +399,7 @@
       <p><strong>権利と共有</strong>　モデルや画像は利用・共有の許可がある範囲でお使いください。作業ファイルには元のモデル、関連ファイル、編集履歴も含まれるため、共有前に内容と共有先を確認してください。</p>
       <p>本ツールの利用に伴うデータの消失や印刷の失敗などによる損害について、提供者は法令で認められる範囲で責任を負いません。</p>
     </details>
+    <details data-terms="アニメ 骨 ボーン スキン モーフ 動画"><summary>アニメーションを再生して塗る</summary><ol><li>動きの入ったGLBまたはglTFを1作品ずつ開きます。外部のBIN・画像も一緒に選びます。スキンやモーフ付きの場合、細分化と修復はオフにします。</li><li>プレビュー下で動きを選び「再生」。スライダーで好きな位置に止めて塗れます。筆で押しても一時停止します。「元の姿勢」でモデル本来の姿勢に戻ります。</li><li>動きと着色を残すにはGLB・glTFで書き出します。作業を再開する場合は「作業を保存」を使います。再生位置は保存されません。</li></ol></details>
     <details data-terms="配色 入れ替え 一括置換"><summary>モデルの色を一括変換する</summary><ol><li>「モデルの色を一括変換」を押します。左が元の色、右が変換先です。色見本かHEXで指定します。</li><li>赤と青の交換は、赤の行に青、青の行に赤を指定します。「全色を…に」は検索範囲にかかわらず全色を現在の筆の色にします。</li><li>「変換を適用」でまとめて変更します。「戻す」1回で取り消せます。元の素材の質感や画像は置き換わるので、必要なら先に作業を保存してください。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
     <details data-terms="一括 範囲 バケツ 選択解除"><summary>面選択・全選択でまとめて塗る</summary><ol><li>「面選択」で面を押します。「追加選択」を使うと複数の面を選べます。作品全体なら「全選択」を押します。</li><li>選択したまま色見本を押すとすぐに塗れます。今の色を使うときは「選択した面を塗る」を押します。</li><li>選択を解除するには面数の表示を押すか Esc キーを使います。隣り合う面をまとめて塗るときは「バケツ」を選びます。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
     <details data-terms="HEX 16進数 前の色 カラーピッカー"><summary>色を指定する・スポイトで拾う</summary><ol><li>「カラーピッカー」の HEX に #FF8040 などを入力し、「この色を使う」を押します。</li><li>ピッカー内の「スポイト」で3Dの面を押すと、塗った色と質感を拾えます。色だけなら Alt（MacはOption）＋クリック。</li><li>「⇄」または X キーで、直前の色と交互に切り替えます。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
@@ -415,6 +424,7 @@
   <div class="tools"><button id="log-undo">1つ戻す</button><button id="log-redo">やり直す</button></div>
   <small>作業ファイルには現在位置と最大100件の履歴が残ります。大きな編集では件数が減ります。</small>
   <h3>バージョン別の更新内容</h3>
+  <p><b>v1.20.0</b>　GLB・glTFのアニメーション再生、切り替え、速度調整と停止中の着色に対応。</p>
   <p><b>v1.19.0</b>　読み込み時の色と塗った色を一覧からまとめて変換。</p>
   <p><b>v1.18.1</b>　ヘルプに免責事項と利用上の注意を追加。</p>
   <p><b>v1.18.0</b>　検索できるヘルプを追加。説明から設定に移動できます。</p>

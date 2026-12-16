@@ -1031,6 +1031,61 @@ try {
   await q('map-apply').click();
   assert.match((await download('配色 CSV')).toString(),/#[a-f0-9]{6},2,100/i);
   assert.deepEqual(errors,[]);
+  assert.ok(await q('motion').isHidden());
+  const buffers=[],bufferViews=[],accessors=[];
+  function attr(data,type,count,extra={}){
+    const bytes=Buffer.from(data.buffer);
+    const index=buffers.length;
+    buffers.push({byteLength:bytes.length,uri:'data:application/octet-stream;base64,'+bytes.toString('base64')});
+    bufferViews.push({buffer:index,byteLength:bytes.length});
+    accessors.push({bufferView:index,componentType:data instanceof Uint16Array?5123:5126,type,count,...extra});
+    return index;
+  }
+  const position=attr(new Float32Array([-1,-1,0,1,-1,0,0,1,0]),'VEC3',3,{min:[-1,-1,0],max:[1,1,0]});
+  const joints=attr(new Uint16Array(12),'VEC4',3);
+  const weights=attr(new Float32Array([1,0,0,0,1,0,0,0,1,0,0,0]),'VEC4',3);
+  const morph=attr(new Float32Array([0,0,0,0,0,0,1,0,0]),'VEC3',3,{min:[0,0,0],max:[1,0,0]});
+  const times=attr(new Float32Array([0,1]),'SCALAR',2,{min:[0],max:[1]});
+  const translation=attr(new Float32Array([0,0,0,1,0,0]),'VEC3',2);
+  const influence=attr(new Float32Array([0,1]),'SCALAR',2);
+  const motionFile={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0,1]}],buffers,bufferViews,accessors,
+    nodes:[{name:'Body',mesh:0,skin:0},{name:'Joint'}],skins:[{joints:[1]}],
+    meshes:[{weights:[0],primitives:[{attributes:{POSITION:position,JOINTS_0:joints,WEIGHTS_0:weights},targets:[{POSITION:morph}]}]}],
+    animations:[['Slide',1,'translation',translation],['Stretch',0,'weights',influence]].map(([name,node,path,output])=>({
+      name,samplers:[{input:times,output}],channels:[{sampler:0,target:{node,path}}]}))};
+  await input.setInputFiles({name:'motion.gltf',mimeType:'model/gltf+json',buffer:Buffer.from(JSON.stringify(motionFile))});
+  await opened('motion.gltf');
+  assert.equal(await q('motion-clip').locator('option').count(),2);
+  await q('motion-play').click();
+  await page.waitForFunction(()=>+document.querySelector('#motion-time').value>0.05);
+  await page.locator('#viewport canvas').click();
+  assert.equal(await q('motion-play').innerText(),'再生');
+  await q('motion-reset').click();
+  await q('select-all').click();
+  await page.locator('#palettes [data-color="#cd3b40"]').click();
+  const seek=async t=>q('motion-time').evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('input'));},t);
+  const shot=async()=>{await page.waitForTimeout(150);return page.locator('#viewport canvas').screenshot();};
+  const basePose=await shot();
+  await seek(.8);
+  assert.ok(!(await shot()).equals(basePose),'bone movement');
+  await q('motion-clip').selectOption('1');
+  await seek(.8);
+  assert.ok(!(await shot()).equals(basePose),'morph movement');
+  const animated=await gltf();
+  assert.deepEqual(animated.animations.map(a=>a.name),['Slide','Stretch']);
+  assert.equal(animated.skins.length,1);
+  assert.equal(await q('motion-time').inputValue(),'0.8');
+  const moving=await download('GLB');
+  await input.setInputFiles({name:'moving.glb',mimeType:'model/gltf-binary',buffer:moving});
+  await opened('moving.glb');
+  assert.equal(await q('motion-clip').locator('option').count(),2);
+  const reopened=await shot();
+  await seek(.8);
+  assert.ok(!(await shot()).equals(reopened),'reopened animation');
+  await input.setInputFiles(objects[0]);await opened('left.obj');
+  assert.ok(await q('motion').isHidden());
+  assert.deepEqual(errors,[]);
+  console.log('PASS animated glTF and GLB, bones, morph, seek and paint');
   console.log('PASS color swap, undo, project and all colors');
   console.log('PASS UV unfolding, brush, island fill, history, PNG and project');
   console.log('PASS model painter: STL, OBJ/MTL, GLB, glTF/BIN, face colors, undo/redo, both exports, mobile and no external requests.');

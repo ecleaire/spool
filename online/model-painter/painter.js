@@ -1,3 +1,4 @@
+import {setupMotion} from './motion.js';
 import {setupRemap} from './remap.js';
 import {reshape,sculpt} from './sculpt.js';
 import {collaboration} from './collab.js';
@@ -928,10 +929,20 @@ function start(renderer) {
       facePicker.invalidate();updateButtons();requestRender();
     }
   };
+  const motion=setupMotion(select,playing=>{
+    facePicker.invalidate();
+    if(playing)selectionOverlay.visible=false;
+    else if(selected.size)selectionDirty=true;
+    for(const mesh of paintMeshes)if(mesh.isSkinnedMesh){
+      mesh.boundingSphere=null;
+      mesh.boundingBox=null;
+    }
+    requestRender();
+  });
   const isBrush = () => mode === 'paint' || mode === 'erase';
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault();
-    graphicsLost=true;
+    motion.pause();graphicsLost=true;
     if(pendingFrame)cancelAnimationFrame(pendingFrame);
     pendingFrame=null;
     if(stroke){
@@ -957,11 +968,13 @@ function start(renderer) {
   });
   function requestRender() {
     if (graphicsLost || pendingFrame) return;
-    pendingFrame = requestAnimationFrame(() => {
+    pendingFrame = requestAnimationFrame(now => {
       pendingFrame = null;
+      motion.tick(now);
       if (stroke?.next) drawStroke();
       flushFaces();
-      if (selectionDirty) rebuildSelection();
+      if (selectionDirty&&!motion.playing) rebuildSelection();
+      if(motion.playing)selectionOverlay.visible=false;
       renderView();
     });
   }
@@ -977,6 +990,8 @@ function start(renderer) {
     requestRender();
   }
   function updateButtons() {
+    if(busy)motion.pause();
+    select("#motion").inert=busy;
     for (const button of all('[data-present],[data-format],[data-exchange],#choose-part,#zoom-part')) button.disabled = busy || !root;
     for (const button of all('[data-open], button[data-mode]')) button.disabled = busy;
     for(const id of ['map-open','store-work','save-project','png','recipe','checkpoint','range-select','store-selection']) select('#'+id).disabled=busy || !root;
@@ -1332,6 +1347,7 @@ function start(renderer) {
       wireCopies.clear();
       wrapper.clear();
       facePicker.reset(painted.entries.values());
+      motion.dispose();
       disposeModel(root);
       root = candidate;
       candidate = null;
@@ -1352,6 +1368,7 @@ function start(renderer) {
       wrapper.scale.setScalar(scale);
       wrapper.position.copy(center.multiplyScalar(-scale));
       wrapper.add(root);
+      motion.attach(root);
       select('#empty').hidden = true;
       select('.quick').hidden=false;
       inspector.scrollTop=0;markSection();
@@ -1542,6 +1559,7 @@ function start(renderer) {
     paintWithRays(active, previousX, previousY, x, y);
   }
   canvas.addEventListener('pointerdown', event => {
+    if(event.isPrimary&&event.button===0&&(mode!=='rotate'||canvas.hasAttribute('data-find')))motion.pause();
     if(canvas.hasAttribute('data-find')&&root&&!graphicsLost&&!busy&&event.isPrimary&&event.button===0){
       event.preventDefault();event.stopImmediatePropagation();
       const point=faceAt(event.clientX,event.clientY);
@@ -1767,7 +1785,7 @@ function start(renderer) {
     try {
       flushFaces();
       // Export the original model hierarchy without the viewport's center and scale.
-      const data = await new GLTFExporter().parseAsync(root, {binary, animations: root.animations});
+      const data = await motion.exportOriginal(()=>new GLTFExporter().parseAsync(root, {binary, animations: root.animations}));
       const blob = new Blob([binary ? data : JSON.stringify(data)], {type: binary ? 'model/gltf-binary' : 'model/gltf+json'});
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
