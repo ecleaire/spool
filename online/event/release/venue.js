@@ -97,15 +97,13 @@ async function run(action){
 spin.onclick=()=>run(last?.entry?.win?'status':'draw').then(()=>{if(!dialog.open&&last?.entry?.win&&!last.entry.claimed&&!spin.disabled)show(last)});
 get('refresh').onclick=()=>run('status');
 const receipt=get('receipt');
-function confirmReceipt(finalStep){
- get('receiptStep').textContent=finalStep?'確認 2 / 2':'確認 1 / 2';
- get('receiptTitle').textContent=finalStep?'受け取りを確定しますか？':'キーホルダーを受け取りましたか？';
- get('receiptNote').textContent=finalStep?'確定すると、この当たり画面はもう表示できません。':'まだ受け取っていないときは、当たり画面に戻って先生に見せてね。';
- get('proceed').textContent=finalStep?'受け取りを確定する':'はい、受け取りました';
- get('proceed').onclick=()=>finalStep?finishReceipt():confirmReceipt(true);
+function confirmReceipt(){
+ get('receiptTitle').textContent=demo?'受け取りテストを完了しますか？':'キーホルダーを受け取りましたか？';
+ get('receiptNote').textContent=demo?'テスト用の当選です。景品との引き換えはできません。':'確定すると、当たり画面はもう表示できません。';
  if(!receipt.open)receipt.showModal();
  get('receiptTitle').focus();
 }
+get('proceed').onclick=finishReceipt;
 get('back').onclick=()=>receipt.close();
 async function finishReceipt(){
  if(busy)return;
@@ -117,7 +115,7 @@ async function finishReceipt(){
  }
 }
 receipt.oncancel=e=>{if(busy)e.preventDefault()};
-get('close').onclick=()=>last.entry.win?confirmReceipt(false):overlay?returnToWorks():dialog.close();
+get('close').onclick=()=>last.entry.win?confirmReceipt():overlay?returnToWorks():dialog.close();
 dialog.oncancel=e=>e.preventDefault();
 function refreshVisit(){
  if(busy||document.hidden)return;
