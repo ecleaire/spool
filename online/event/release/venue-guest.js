@@ -20,7 +20,25 @@ export function setupVenue(queue){
    modal.setAttribute('aria-label','プレゼントルーレット');
    modal.innerHTML='<button type="button" class="secondary">×　作品に戻る</button>';
    document.body.append(modal);
-   let timer,revision=0,frame,offered;
+   const footer=document.querySelector('#detail-reactions');
+   const progress=document.createElement('div');
+   progress.id='venue-progress';
+   progress.setAttribute('role','status');
+   progress.hidden=true;
+   function attachProgress(){
+     if(progress.parentNode!==footer)footer.append(progress);
+   }
+   new MutationObserver(attachProgress).observe(footer,{childList:true});
+   attachProgress();
+   let timer,refresh,revision=0,frame,offered,retry=false;
+   function schedule(ms){
+     clearTimeout(refresh);
+     refresh=setTimeout(()=>{if(!document.hidden&&!modal.open)check(false)},Math.max(1500,ms));
+   }
+   function resume(){if(!document.hidden&&!modal.open)check(false)}
+   document.addEventListener('visibilitychange',resume);
+   window.addEventListener('online',resume);
+   window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
    function openWheel(){
      if(modal.open)return;
      frame=document.createElement('iframe');
@@ -36,12 +54,26 @@ export function setupVenue(queue){
    window.addEventListener('message',e=>{
      if(e.origin===location.origin&&frame&&e.source===frame.contentWindow&&e.data==='venue-return')modal.close();
    });
-   button.onclick=()=>demo&&button.dataset.reset?resetDemo():openWheel();
+   button.onclick=()=>{
+     if(retry){button.disabled=true;button.textContent='確認中…';check(false);return}
+     if(demo&&button.dataset.reset){resetDemo();return}
+     openWheel();
+   };
    async function check(auto){
      const current=++revision;
      try{
        const status=await eventRequest('/lottery',{method:'POST',body:JSON.stringify({venue,action:'status'}),signal:AbortSignal.timeout(15000)});
-       if(current!==revision||modal.open||queue.saving())return;
+       if(current!==revision||modal.open)return;
+       if(queue.saving()){schedule(1600);return}
+       retry=false;
+       button.disabled=false;
+       delete button.dataset.reset;
+       clearTimeout(refresh);
+       if(!demo){
+         const midnight=Date.parse(status.day+'T00:00:00+09:00')+86400000;
+         const next=status.reason==='wait'?Math.min(midnight,status.next):midnight;
+         schedule(Math.min(next-status.serverTime+500,status.reason==='closed'?60000:86400000));
+       }
        const {reason,count,works}=status;
        button.textContent=status.entry?.win?(status.entry.claimed?'景品は受け取り済みです。':'当たり画面を表示'):reason==='more'?'会場抽選　'+Math.min(2,works)+'/2作品　'+count+'/10回':reason==='ready'?'ルーレットを回す':'会場ルーレット';
        hint.textContent=({
@@ -58,14 +90,22 @@ export function setupVenue(queue){
          hint.textContent=status.entry.claimed?'テスト完了。もう一度試せます。':'テスト当選・景品引換不可';
          if(status.entry.claimed){button.textContent='もう一度テストする';button.dataset.reset='1'}
        }
+       if(!demo&&reason==='done'&&(!status.entry?.win||status.entry.claimed)){
+         button.hidden=true;
+         if(status.entry?.claimed)hint.textContent='景品は受け取り済みです。ご参加ありがとうございました！';
+       }
+       progress.hidden=reason!=='more'&&reason!=='ready';
+       progress.textContent=reason==='ready'?'抽選できます！':count>=9&&works<2?'あと1作品にリアクションで抽選！':
+         (status.attempts?'再挑戦':'抽選まで')+'　あと'+(10-count)+'回 ・ '+Math.min(2,works)+'/2作品';
        const ticket=status.day+'/'+status.attempts;
        if(auto&&reason==='ready'&&offered!==ticket){offered=ticket;openWheel()}
-       if(auto&&reason==='more'&&count===10&&works===1){
-         const notice=document.querySelector('#detail-reactions .reaction-status');
-         if(notice&&!notice.textContent)notice.textContent='あと1作品にリアクションすると抽選できます！';
-       }
+
      }catch(error){
        if(current!==revision)return;
+       clearTimeout(refresh);
+       retry=true;
+       button.disabled=false;
+       progress.hidden=true;
        button.hidden=error.status===403;
        hint.textContent=button.hidden?'リンクが無効です。会場で最新のリンクを確認してください。':'抽選の状況を確認できませんでした。';
        button.textContent='抽選状況を再確認';

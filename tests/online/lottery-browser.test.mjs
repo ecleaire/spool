@@ -19,11 +19,15 @@ import fs from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const output=fs.mkdtempSync(join(tmpdir(),'spool-lottery-'));
-let admin=true;
+let admin=true,failStatus=false;
 const server=http.createServer(async(req,res)=>{
  const path=new URL(req.url,'http://localhost').pathname;
  if(path.startsWith('/functions/')){
    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+   if(failStatus&&path.endsWith('/api/lottery')){
+     failStatus=false;
+     res.writeHead(503,{'Content-Type':'application/json'}).end('{}');return;
+   }
    const id=admin?'admin':req.headers.authorization.slice(7);
    const r=await release.fetch(new Request('https://site.test'+path.slice(path.indexOf('/api/')),{method:req.method,headers:{Authorization:'Bearer token','Content-Type':'application/json'},body:chunks.length?Buffer.concat(chunks):undefined}),{BUCKET:bucket,EVENT_IDENTITY:{fetch:async()=>Response.json({id,guest:!admin,allowed:true,canManageEvents:admin})}});
    res.writeHead(r.status,Object.fromEntries(r.headers)).end(Buffer.from(await r.arrayBuffer()));return;
@@ -65,6 +69,7 @@ p.on('pageerror',e=>console.log(e.message));
    await like.click();await saved;
  }
  await p.waitForFunction(()=>document.querySelector('#lottery-entry').textContent.includes('1/2作品'));
+ await p.getByText('あと1作品にリアクションで抽選！',{exact:true}).waitFor();
  assert.equal(await p.locator('#venue-wheel').isVisible(),false);
  await p.click('#close-detail');
  await p.locator('.work-card').filter({hasText:'雪の結晶作品'}).first().click();
@@ -142,6 +147,7 @@ p.on('pageerror',e=>console.log(e.message));
    await demo.locator('#detail-reactions button[data-reaction-work]').first().evaluate(el=>{for(let i=0;i<5;i++)el.click()});
    if(title==='星のオーナメント'){
      await demo.waitForFunction(()=>document.querySelector('#lottery-entry').textContent.includes('5/10回'));
+     assert.match(await demo.innerText('#venue-progress'),/あと5回/);
      await demo.click('#close-detail');
    }
  }
@@ -158,6 +164,12 @@ p.on('pageerror',e=>console.log(e.message));
  const after=readCounts();
  await pc.reload();
  assert.deepEqual(await after,totals);
+ failStatus=true;
+ await pc.goto(link);
+ await pc.getByRole('button',{name:'抽選状況を再確認'}).click();
+ await pc.getByRole('button',{name:'当たり画面を表示'}).waitFor();
+ assert.equal(await pc.locator('#venue-wheel').isVisible(),false);
+ console.log('PASS retry without opening wheel');
  console.log('PASS public test, receipt, reset and unchanged live totals');
 }finally{
  await b?.close();server.closeAllConnections();await new Promise(r=>server.close(r));

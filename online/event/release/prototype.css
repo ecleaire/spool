@@ -1221,3 +1221,5 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
 [data-special-gallery] .venue-intro span{color:#fff;font-size:16px}
 [data-special-gallery] #works{margin-top:16px}
 [data-special-gallery] #lottery-entry[hidden]{display:none}
+
+#venue-progress:not([hidden]){display:block;grid-column:1/-1;text-align:center;font-size:15px;font-weight:700;line-height:1.45;padding:5px 6px;color:#164838;background:#eef5e7;border-radius:8px;margin-top:4px}
