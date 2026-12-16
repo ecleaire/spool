@@ -499,3 +499,13 @@ body.cloud-locked .cloud-topbar :is(.cloud-topline, .cloud-offline-link) { color
   }
   .welcome-pillars dd { margin-inline-start: 0; }
 }
+
+.account-access-dialog .account-filters{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;align-items:end}
+.account-access-dialog .account-filters label{min-width:0}
+#cloud-panel :is(#people-filter,#account-filter,#account-query){display:block;box-sizing:border-box;min-width:0;width:100%;font-size:16px;min-height:46px;margin-top:6px;color:#15392e;background:white;border:1px solid #91ad9e;border-radius:9px;padding:8px}
+#cloud-panel :is(#people-filter-count,#account-matches){display:block;margin:6px 0;color:#284a3d;font-size:15px}
+#cloud-members>li[hidden],#account-diff[hidden]{display:none!important}
+#account-diff{background:#fff6e3;color:#533404;padding:14px;border-radius:10px;font-size:16px;overflow-wrap:anywhere}
+#account-diff ul{padding-left:20px;margin:8px 0}
+#account-revert{min-height:44px}
+@media(max-width:520px){.account-access-dialog .account-filters{grid-template-columns:1fr}}

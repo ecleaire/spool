@@ -1677,13 +1677,32 @@ function syncEventAdmin(session){
  if(!limited)reactionIssues.clear();
  setSubmissionVisibility(session.user?.role==="guest");
  const allowed=session?.canManage===true && session?.user?.role==="admin";
+ const venueOpen=C('#admin-venue-open');
+ venueOpen.hidden=!allowed||!!reactionInvite;
+ if(!allowed){
+   C('#lottery-admin')?.close();
+   C('#lottery-admin')?.remove();
+   C('#lottery-entry.secondary')?.remove();
+ }
  if(Ie.canManage===true && !allowed && ki.isConnected){ki.remove();C("#admin-panel").close();location.reload();return}
  if(wt && (Ie.user?.role!==session?.user?.role || C("#work-metadata").hidden===allowed))updateDetailManagement(wt,allowed,session);
  Ie.canManage=allowed;
  C("#admin-panel").inert=!allowed;
  C("#reaction-settings-open").hidden=!allowed;
  C("#hidden-filter-label").hidden=!allowed;
- if(allowed&&!reactionInvite)setupLotteryAdmin();
+ if(allowed&&!reactionInvite){
+   setupLotteryAdmin();
+   venueOpen.onclick=()=>{if(Ie.canManage)C('#lottery-entry')?.click()};
+ }
+ C('#admin-operations-open').onclick=async()=>{
+   if(!Ie.canManage)return;
+   if(C('#admin-content').hidden)await hm('content');
+   if(!Ie.canManage||C('#admin-content').hidden)return;
+   const fold=C('#operations-form').closest('details');
+   fold.open=true;
+   fold.querySelector('summary').focus();
+   fold.scrollIntoView({block:'nearest'});
+ };
  if(allowed){if(!Ui)Bp(Xt);if(!ki.isConnected)C(".gallery-heading-actions").prepend(ki)}else ki.remove();
 }
 function openRules(){

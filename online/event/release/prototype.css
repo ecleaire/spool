@@ -1246,3 +1246,8 @@ body[data-reactions-loading] .work-reactions { visibility: hidden; }
  #venue-wheel>button{min-height:44px;margin:2px max(8px,env(safe-area-inset-right))}
 }
 @media(prefers-reduced-motion:reduce){.venue-intro progress::-webkit-progress-value{transition:none}}
+
+.prototype #admin-panel .admin-tabs{overflow:auto;overscroll-behavior:contain}
+.prototype #admin-panel .admin-tabs button{min-height:44px}
+.prototype #admin-panel #admin-venue-open[hidden]{display:none!important}
+.prototype #admin-panel .admin-tabs button:focus-visible{outline:3px solid #ae6b17;outline-offset:-3px}
