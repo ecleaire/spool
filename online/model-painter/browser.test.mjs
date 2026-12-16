@@ -40,6 +40,11 @@ try {
   assert.equal(await page.locator('meta[name=robots]').getAttribute('content'), 'noindex, nofollow');
   await page.locator('#guide-open').click();
   assert.ok(await page.locator('#guide details').first().evaluate(e=>e.open));
+  await page.locator('#disclaimer summary').click();
+  assert.match(await page.locator('#disclaimer').innerText(),/法令で認められる範囲/);
+  await page.locator('#guide-search').fill('免責');
+  assert.equal(await page.locator('#guide-list details:visible').count(),1);
+  assert.ok(await page.locator('#disclaimer').evaluate(el=>el.open));
   await page.locator('#guide-search').fill('塗れない');
   assert.ok(await page.locator('#guide-list').getByText(/上の層が/).isVisible());
   await page.locator('#guide-search').fill('zzz');
