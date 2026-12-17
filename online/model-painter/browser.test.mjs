@@ -584,6 +584,12 @@ try {
   await page.locator('#works').getByText('比較に追加',{exact:true}).first().click();
   await page.locator('#compare').click();
   assert.equal(await page.locator('#comparison img').count(),2);
+  {
+    const active=page.locator('button[data-mode][aria-pressed=true]').first();
+    const mode=await active.getAttribute('data-mode');
+    await page.keyboard.press(mode==='paint'?'v':'b');
+    assert.equal(await active.getAttribute('data-mode'),mode,'modal keeps background tool unchanged');
+  }
   await page.locator('#compare-dialog button').click();
   await page.locator('#works').getByText('ゴミ箱へ',{exact:true}).first().click();
   await page.waitForFunction(()=>document.querySelectorAll('#works article').length===1);
@@ -958,6 +964,12 @@ try {
   assert.match((await download('配色 CSV')).toString(),/#cd3b40,2,100/i);
   assert.deepEqual(errors,[]);
   await q('versions').click();
+  {
+    const active=page.locator('button[data-mode][aria-pressed=true]').first();
+    const mode=await active.getAttribute('data-mode');
+    await page.keyboard.press(mode==='paint'?'v':'b');
+    assert.equal(await active.getAttribute('data-mode'),mode,'modal keeps background tool unchanged');
+  }
   const last=await page.locator('#history [aria-current]').getAttribute('data-position');
   await page.locator('#history [data-position="0"]').click();
   assert.ok(await q('undo').isDisabled());

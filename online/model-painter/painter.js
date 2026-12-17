@@ -1739,7 +1739,7 @@ function start(renderer) {
   window.addEventListener('keyup',event=>{if(event.code==='Space')endRotate();});
   const toolKeys = {h:'rotate', b:'paint', v:'select', g:'bucket', i:'pick', e:'erase'};
   window.addEventListener('keydown', event => {
-    if(guide.open||select('#remap').open)return;
+    if(document.querySelector('dialog[open]'))return;
     if(event.key==='?'&&!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.isComposing&&
        !event.target.closest('input,textarea,select,[contenteditable]')&&!document.querySelector('dialog[open],:popover-open')){
       event.preventDefault();select('#guide-open').click();return;
@@ -1753,7 +1753,7 @@ function start(renderer) {
     }
     const key = event.key.toLowerCase();
     let action;
-    if(event.target.tagName==='SELECT' && !event.ctrlKey && !event.metaKey && key.length===1 && event.target.matches('#layer-list,#parts')) return;
+    if(event.target.tagName==='SELECT' && !event.ctrlKey && !event.metaKey && key.length===1) return;
     if (event.ctrlKey || event.metaKey) {
       if (key === 's' && !event.shiftKey) action = () => select('#save-project').click();
       if (key === 'a' && !event.shiftKey) action = () => select('#select-all').click();
