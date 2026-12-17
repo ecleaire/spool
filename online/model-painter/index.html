@@ -14,7 +14,7 @@
 <body>
   <header>
     <div class="brand"><img src="../favicon.svg" width="36" height="36" alt=""><strong>SPOOL<span>.</span></strong></div>
-    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.22.0</button></h1><div class="settings"><button id="guide-open" aria-haspopup="dialog" title="ヘルプ (?)">ヘルプ</button><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
+    <h1>モデル着色 <button class="version" id="versions" title="変更履歴を開く">v1.30.0</button></h1><div class="settings"><button id="guide-open" aria-haspopup="dialog" title="ヘルプ (?)">ヘルプ</button><button id="save-project" disabled>作業を保存</button><label><input id="dark" type="checkbox">ダーク</label></div>
   </header>
   <main>
     <div class="workspace">
@@ -36,7 +36,7 @@
           <h2>モデルを読み込む</h2>
           <p>ここにドロップ、または端末から選択</p>
           <button class="primary" type="button" data-open>ファイルを選択</button>
-          <p class="formats">STL · OBJ · GLB · glTF · PLY · 3MF · .spoolpaint</p>
+          <button hidden id="continue-work">前回の下書きを開く</button><p class="formats">STL · OBJ · GLB · glTF · PLY · 3MF · .spoolpaint</p>
         </div>
       </section>
       <div id="motion" hidden role="group" aria-label="アニメーション">
@@ -66,7 +66,31 @@
             <button type="button" data-mode="pick" aria-pressed="false">スポイト</button>
             <button type="button" data-mode="erase" aria-pressed="false">消しゴム</button>
           </div>
-          <p id="mode-hint">ドラッグで回転。ホイールやピンチで拡大・縮小。</p>
+          <details id="anim-options" hidden><summary>再生範囲・逆再生・動画保存</summary>
+<div class="tools"><button data-frame="-1">−1コマ</button><button data-frame="1">＋1コマ</button><button id="anim-full">全区間</button></div>
+<div class="studio-fields"><label>開始（秒）<input id="anim-start" type="number" min="0" step="0.01"></label><label>終了（秒）<input id="anim-end" type="number" min="0" step="0.01"></label><label>端で待つ秒数<input id="anim-hold" type="number" min="0" max="10" step=".1" value="0"></label></div>
+<label><input type="checkbox" id="anim-back"> 逆方向から再生</label><label><input type="checkbox" id="anim-ease"> 始めと終わりを滑らかに</label>
+<div class="tools"><button data-present="clip-gif">動き GIF</button><button data-present="clip-video">動き WebM</button></div>
+<small>1コマは1/30秒。動画は指定した区間を1回分、最長120秒まで保存します。</small></details><details id="studio-view"><summary>パーツ・断面・塗り残し</summary>
+<div class="tools" id="fast-views"></div>
+<label><input type="checkbox" id="uncolored"> 塗り残しをピンクで表示</label>
+<label><input type="checkbox" id="edge-lines"> 輪郭・色の境界線を表示</label>
+<label><input type="checkbox" id="solo-selection"> 選択面だけ表示</label>
+<div id="part-checks"></div>
+<div class="tools"><button id="show-parts">全て表示</button><button id="only-part">現在のパーツだけ</button></div>
+<label>分解表示<input type="range" id="explode" min="0" max="100" value="0"></label>
+<label>断面<select id="clip-axis"><option value="">オフ</option><option>X</option><option>Y</option><option>Z</option></select></label>
+<label>切断位置<input type="range" id="clip-offset" min="-120" max="120" value="0"></label>
+<label><input type="checkbox" id="clip-side"> 残す側を反転</label>
+<div class="tools"><button id="wipe-open">着色前後を比較</button><button id="view-default">表示をリセット</button></div>
+<small>表示用の設定です。全選択や一括操作は非表示の面にも作用します。断面にふたは付きません。</small></details><details id="studio-brush"><summary>ミラー・グラデーション・質感コピー</summary>
+<label><input id="fast-mirror" type="checkbox"> 画面中央で左右対称</label>
+<label><input id="fade-brush" type="checkbox"> 筆の移動距離で色を変える</label>
+<label>終点の色 <input id="fade-color" type="color" value="#ffcc44"></label>
+<label>長さ（px）<input id="fade-length" type="number" min="1" max="3000" value="160"></label>
+<div class="tools"><button id="copy-finish">質感をコピー</button><button id="paste-finish" disabled>質感を貼り付け</button></div>
+<small id="finish-note">最初の選択面の塗装、未選択なら現在の質感をコピー。選択面に色を保って貼り付けます。</small>
+<div class="tools"><select id="tool-choice" aria-label="移動するツール"></select><button id="tool-left">左へ</button><button id="tool-right">右へ</button><button id="tool-reset">初期順</button></div></details><p id="mode-hint">ドラッグで回転。ホイールやピンチで拡大・縮小。</p>
           <button class="primary" id="paint-selected" type="button" hidden>選択した面を塗る</button>
 
           <button class="color-picker" id="open-color-picker" type="button" popovertarget="color-picker">
@@ -278,7 +302,7 @@
           <div class="model-row"><p id="model-name">未読み込み</p><button type="button" data-open>ファイルを選択</button></div>
           <p id="face-count" hidden></p>
           <div class="tools"><button id="restore" disabled>下書き復元</button></div>
-          <small id="draft-status">端末内に最新の作業を自動保存</small>
+          <details id="backups"><summary>以前の自動保存を開く</summary><div id="backup-list"></div></details><small id="draft-status">端末内に最新の作業を自動保存</small>
           <details id="collab"><summary>共有フォルダー・版管理</summary>
             <p>同期済みの専用フォルダーを選択してください。新しい版には元のモデルと関連ファイルも入ります。保存すると共有相手が閲覧できます。</p>
             <button id="connect">フォルダーを選ぶ</button>
@@ -308,8 +332,8 @@
           </details>
           <details><summary>保存と復元</summary>
             <p>作業ファイル（.spoolpaint）には元のモデルと使用した関連ファイルとレイヤーごとの色・質感が入ります。「ファイルを選択」で開けます。変更履歴と取り消し位置も保存されます。</p>
-            <label><input id="autosave" type="checkbox" checked> この端末に自動保存（最新1件）</label>
-            <button id="forget">下書きを削除</button>
+            <label><input id="autosave" type="checkbox" checked> この端末に自動保存（最新＋過去3件）</label>
+            <button id="forget">下書きを全て削除</button>
           </details>
           <details><summary>パーツ一覧</summary>
             <select id="parts" size="4" aria-label="パーツ"></select>
@@ -385,7 +409,7 @@
     <div class="tools"><button id="map-all"></button><button id="map-reset">全てリセット</button></div>
     <div class="map-nav"><input type="search" id="map-search" placeholder="元のHEXで検索" aria-label="元のHEXで検索"><button id="map-prev">前</button><span id="map-page"></span><button id="map-next">次</button></div>
   </div>
-  <div id="map-list"></div>
+  <canvas id="map-preview" width="360" height="140" aria-label="変換後のプレビュー"></canvas><div id="map-list"></div>
   <small id="map-status" role="status"></small>
   <button class="primary" id="map-apply">変換を適用</button>
 </dialog>
@@ -402,7 +426,7 @@
       <p><strong>権利と共有</strong>　モデルや画像は利用・共有の許可がある範囲でお使いください。作業ファイルには元のモデル、関連ファイル、編集履歴も含まれるため、共有前に内容と共有先を確認してください。</p>
       <p>本ツールの利用に伴うデータの消失や印刷の失敗などによる損害について、提供者は法令で認められる範囲で責任を負いません。</p>
     </details>
-    <details data-terms="アニメ 骨 ボーン スキン モーフ 動画"><summary>アニメーションを再生して塗る</summary><ol><li>動きの入ったGLBまたはglTFを1作品ずつ開きます。外部のBIN・画像も一緒に選びます。スキンやモーフ付きの場合、細分化と修復はオフにします。</li><li>プレビュー下で動きを選び「再生」。初期設定は0.75倍の往復ループです。「往復」は終点から逆再生し、「ループ」は繰り返します。ループを外すと片道または1往復で止まります。「一時停止」はその場で止まり、「停止」は動きの先頭に戻ります。再生設定はプレビュー専用で、書き出す動きは元のままです。スライダーで好きな位置に止めて塗れます。筆で押しても一時停止します。「元の姿勢」でモデル本来の姿勢に戻ります。</li><li>動きと着色を残すにはGLB・glTFで書き出します。作業を再開する場合は「作業を保存」を使います。再生位置は保存されません。</li></ol></details>
+    <details data-terms="アニメ 骨 ボーン スキン モーフ 動画"><summary>アニメーションを再生して塗る</summary><ol><li>動きの入ったGLBまたはglTFを1作品ずつ開きます。外部のBIN・画像も一緒に選びます。スキンやモーフ付きの場合、細分化と修復はオフにします。</li><li>プレビュー下で動きを選び「再生」。初期設定は0.75倍の往復ループです。「往復」は終点から逆再生し、「ループ」は繰り返します。ループを外すと片道または1往復で止まります。「一時停止」はその場で止まり、「停止」は動きの先頭に戻ります。再生設定は動画にも反映されます。GLB・glTFの動きは元のままです。スライダーで好きな位置に止めて塗れます。筆で押しても一時停止します。「元の姿勢」でモデル本来の姿勢に戻ります。</li><li>動きと着色を残すにはGLB・glTFで書き出します。作業を再開する場合は「作業を保存」を使います。作業ファイルには再生設定と保存時の位置も残ります。着色の「再生範囲・逆再生・動画保存」で時間と向きを指定し、動き GIF・WebMで保存できます。</li></ol></details>
     <details data-terms="配色 入れ替え 一括置換"><summary>モデルの色を一括変換する</summary><ol><li>「モデルの色を一括変換」を押します。左が元の色、右が変換先です。色見本かHEXで指定します。</li><li>赤と青の交換は、赤の行に青、青の行に赤を指定します。「全色を…に」は検索範囲にかかわらず全色を現在の筆の色にします。</li><li>「変換を適用」でまとめて変更します。「戻す」1回で取り消せます。元の素材の質感や画像は置き換わるので、必要なら先に作業を保存してください。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
     <details data-terms="一括 範囲 バケツ 選択解除"><summary>面選択・全選択でまとめて塗る</summary><ol><li>「面選択」で面を押します。「追加選択」を使うと複数の面を選べます。作品全体なら「全選択」を押します。</li><li>選択したまま色見本を押すとすぐに塗れます。今の色を使うときは「選択した面を塗る」を押します。</li><li>選択を解除するには面数の表示を押すか Esc キーを使います。隣り合う面をまとめて塗るときは「バケツ」を選びます。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
     <details data-terms="HEX 16進数 前の色 カラーピッカー"><summary>色を指定する・スポイトで拾う</summary><ol><li>「カラーピッカー」の HEX に #FF8040 などを入力し、「この色を使う」を押します。</li><li>ピッカー内の「スポイト」で3Dの面を押すと、塗った色と質感を拾えます。色だけなら Alt（MacはOption）＋クリック。</li><li>「⇄」または X キーで、直前の色と交互に切り替えます。</li></ol><button data-guide="edit-tools">着色へ →</button></details>
@@ -410,12 +434,14 @@
     <details data-terms="透明 クリアカラー メタリック 光沢 全体"><summary>色を保って質感を変える</summary><ol><li>「質感」で「組み合わせ」を選び、クリアカラー・メタリック・光沢の強さを調整します。</li><li>色を保つには「選択面に適用」または「作品全体に適用」を押します。非表示の面とロック中の層は対象外です。</li></ol><button data-guide="finish">質感へ →</button></details>
     <details data-terms="不具合 ロック 消えた 指 ペン"><summary>塗れない・色が反映されない</summary><ol><li>「レイヤー」で編集する層が表示中で、ロックされていないか確認します。上の層が同じ面を覆っていると、下の色は見えません。</li><li>「範囲指定・塗り分け」で「未着色面だけに塗る」と「筆・消しゴムを選択内に限定」を確認します。</li><li>指で回転しかできない場合は「指で回転・ペンで編集」をオフにします。</li></ol><button data-guide="advanced">範囲指定・塗り分けへ →</button><button data-guide="layers">レイヤーへ →</button></details>
     <details data-terms="黒くなる 原色 透明 見えない"><summary>黒い・暗い・色が違う</summary><ol><li>「表示・カメラ」で「塗った色を原色で表示」をオンにして配色を確認します。</li><li>質感を確認するときは原色表示をオフにして、質感プレビューを「編集時の質感」に戻します。透明すぎるときはクリアカラーの値を下げて再適用します。</li></ol><button data-guide="views">表示・カメラへ →</button></details>
-    <details data-terms="履歴 復元 下書き 進捗 undo redo spoolpaint"><summary>保存して続きから再開する</summary><ol><li>「作業を保存」で .spoolpaint をダウンロードします。次回は「ファイルを選択」でそのファイルを開きます。</li><li>「変更履歴」の行を押すとその時点に移動します。戻った後に新しく編集すると、やり直し分は消えます。履歴は最大100件で、大きな編集では少なくなります。</li><li>自動保存はこのブラウザ内の下書きです。「下書き復元」で開けます。別の端末へ移る前には作業ファイルを保存してください。</li></ol><button data-guide="model-tools">モデル管理へ →</button></details>
+    <details data-terms="履歴 復元 下書き 進捗 undo redo spoolpaint"><summary>保存して続きから再開する</summary><ol><li>「作業を保存」で .spoolpaint をダウンロードします。次回は「ファイルを選択」でそのファイルを開きます。</li><li>「変更履歴」の行を押すとその時点に移動します。戻った後に新しく編集すると、やり直し分は消えます。履歴は最大100件で、大きな編集では少なくなります。</li><li>自動保存はこのブラウザ内の下書きです。「下書き復元」で開けます。「以前の自動保存を開く」で直近の下書きと過去3件を確認できます。別の端末へ移る前には作業ファイルを保存してください。</li></ol><button data-guide="model-tools">モデル管理へ →</button></details>
     <details data-terms="出力 ダウンロード GLB glTF 3MF PNG 印刷"><summary>書き出し形式を選ぶ</summary><ol><li>後から編集するなら「作業を保存」で .spoolpaint を残します。</li><li>色や質感を別の3Dアプリで使うなら GLB・glTF、3D印刷用には 3MF を選びます。印刷前にスライサーで色と材料の割り当てを確認してください。</li><li>「展開図 PNG」は平面で配色を確認するための画像です。</li></ol><button data-guide="export-tools">書き出しへ →</button></details>
+    <details data-terms="分解表示 断面 輪郭 塗り残し ミラー グラデーション 質感 ツール配置"><summary>細部を塗る・表示を切り替える</summary><ol><li>「着色」の「パーツ・断面・塗り残し」でパーツを隠す、離す、切断位置を動かすなどして内部を確認できます。輪郭は静止形状の折れ線と色の境界です。着色前後の比較は同じ視点で境界を動かします。</li><li>「ミラー・グラデーション・質感コピー」で筆を設定します。ミラーは画面中央で反転します。筆の色はなぞった距離で変わり、面ごとに塗られます。</li><li>質感は塗った面を選んでコピーし、別の面を選び直して貼り付けます。下のツール名を選んで左右に移動すると並びが端末に残ります。</li></ol><button data-guide="studio-view">表示を開く</button><button data-guide="studio-brush">筆を設定</button></details>
     <details data-terms="キー 操作 一覧"><summary>キーボードショートカット</summary></details>
     <p id="guide-none" hidden>該当する項目がありません。短い言葉で検索してください。</p>
   </div>
 </dialog>
+<dialog id="wipe"><div class="guide-head"><strong>左：着色前　右：現在</strong><form method="dialog"><button>閉じる</button></form></div><div><canvas id="wipe-before"></canvas><canvas id="wipe-after"></canvas></div><input id="wipe-position" type="range" min="0" max="100" value="50" aria-label="着色前後の境界"></dialog>
 <dialog id="compare-dialog"><form method="dialog"><button>閉じる</button></form><div id="comparison"></div></dialog>
 <dialog id="change-log" aria-labelledby="log-title">
   <form method="dialog"><button>閉じる</button></form>
@@ -427,6 +453,7 @@
   <div class="tools"><button id="log-undo">1つ戻す</button><button id="log-redo">やり直す</button></div>
   <small>作業ファイルには現在位置と最大100件の履歴が残ります。大きな編集では件数が減ります。</small>
   <h3>バージョン別の更新内容</h3>
+  <p><b>v1.30.0</b>　再生区間と動画出力、分解・断面表示、筆の色変化、配色比較、履歴画像と世代保存を追加。</p>
   <p><b>v1.22.0</b>　往復とループを個別に設定。先頭に戻る停止ボタンと速度の選択肢を追加。</p>
   <p><b>v1.21.0</b>　アニメーションの往復再生と0.75倍速を追加。</p>
   <p><b>v1.20.0</b>　GLB・glTFのアニメーション再生、切り替え、速度調整と停止中の着色に対応。</p>

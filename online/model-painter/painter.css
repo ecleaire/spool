@@ -383,3 +383,25 @@ header .version{padding:3px;border:0;background:transparent;min-height:30px;text
   .workspace:has(#motion:not([hidden])){grid-template-rows:calc(40% + 68px) minmax(0,1fr)}
   .workspace:has(#motion:not([hidden])):has([data-jump="uv-panel"][data-current]){grid-template-rows:calc(30% + 68px) minmax(0,1fr)}
 }
+
+.studio-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.studio-fields label{display:block;font-size:.79rem}
+.studio-fields input,#backup-list button{width:100%;min-width:0}
+#part-checks,#backup-list{max-height:165px;overflow:auto;overflow-wrap:anywhere}
+#part-checks label{display:block}
+#fast-views{display:grid;grid-template-columns:repeat(3,1fr)}
+#studio-brush .tools,#anim-options .tools{display:flex;flex-wrap:wrap;gap:4px}
+#studio-brush button,#anim-options button,#studio-view button{font-size:.8rem;min-height:34px;padding:4px 6px}
+#history img{object-fit:contain;flex:none;border-radius:4px}
+#map-preview{height:clamp(64px,17dvh,160px);object-fit:contain;cursor:default}
+#wipe{width:min(94vw,850px);background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:12px}
+#wipe::backdrop{background:#10271eb0}
+#wipe>div:nth-child(2){position:relative}
+#wipe canvas{height:65dvh;object-fit:contain;cursor:default}
+#wipe-after{position:absolute;inset:0}
+#wipe input{width:100%}
+@media(max-height:600px){#map-preview{height:65px}}
+
+#studio-view input[type=range]{display:block;margin:5px 0}
+#studio-view label,#studio-brush label{display:block;margin:6px 0}
+#map-preview{touch-action:pan-y}

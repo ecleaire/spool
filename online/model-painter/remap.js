@@ -31,13 +31,13 @@ export function setupRemap(select,state,parseHex,commit){
   const dialog=select('#remap'),list=select('#map-list'),status=select('#map-status');
   const apply=select('#map-apply'),search=select('#map-search'),tools=select('#map-tools');
   const size=24;
-  let session;
+  let session,frame;
   dialog.onclose=()=>{if(dialog.open)return;session=null;list.replaceChildren();};
   select('#map-close').onclick=()=>dialog.close();
   select('#map-open').onclick=async()=>{
     const {stack,revision,color,busy}=state();
     if(!stack||busy||dialog.open)return;
-    const s=session={stack,revision,active:stack.active,colors:[],rows:[],page:0,targets:new Map(),locked:0};
+    const s=session={stack,revision,active:stack.active,colors:[],editable:[],rows:[],page:0,targets:new Map(),locked:0};
     tools.hidden=true;apply.disabled=true;search.value='';list.replaceChildren();
     status.textContent='モデルの色を集計中…';
     dialog.showModal();
@@ -45,7 +45,7 @@ export function setupRemap(select,state,parseHex,commit){
     let start=performance.now(),total=0;
     for(const [k,e] of stack.parts.entries()){
       const colors=[];
-      s.colors.push(colors);
+      s.colors.push(colors);s.editable.push(new Uint8Array(e.count));
       for(let f=0;f<e.count;f++){
         if(++total%256===0&&performance.now()-start>18){
           status.textContent=total.toLocaleString()+' 面を集計中…';
@@ -57,7 +57,7 @@ export function setupRemap(select,state,parseHex,commit){
         colors.push(hex);
         const row=counts.get(hex)??{hex,count:0,editable:0};
         row.count++;
-        if(layer.visible&&!layer.locked)row.editable++;
+        if(layer.visible&&!layer.locked){row.editable++;s.editable[k][f]=1;}
         else s.locked++;
         counts.set(hex,row);
       }
@@ -80,6 +80,10 @@ export function setupRemap(select,state,parseHex,commit){
     select('#map-prev').disabled=!valid||!s.page;
     select('#map-next').disabled=!valid||(s.page+1)*size>=s.filtered.length;
     search.disabled=!valid;
+    cancelAnimationFrame(frame);
+    frame=requestAnimationFrame(()=>{
+      if(session===s&&dialog.open&&valid)state().preview(select('#map-preview'),s);
+    });
   }
   function render(){
     const s=session;

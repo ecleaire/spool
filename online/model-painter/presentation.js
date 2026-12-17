@@ -1,7 +1,7 @@
 import {gif,sheet} from './media.js';
 import * as THREE from 'three';
 
-export async function present({type,camera,renderer,controls,render,overlay,bg,signal,title,report}) {
+export async function present({type,camera,renderer,controls,render,overlay,bg,signal,title,report,motion}) {
   const canvas=renderer.domElement;
   const output=document.createElement('canvas');
   const ctx=output.getContext('2d');
@@ -37,12 +37,15 @@ export async function present({type,camera,renderer,controls,render,overlay,bg,s
       if(type==='pdf')return sheet(output,title,report);
       return await new Promise(resolve=>output.toBlob(resolve));
     }
+    if(motion&&motion.seconds>120)throw Error('動画は120秒以内に収まるよう範囲や速度を調整してください。');
     if(type==='gif'){
-      const encoder=gif(side),offset=start.clone().sub(target);
-      if(Math.hypot(offset.x,offset.z)<distance*.1)offset.set(distance,.3*distance,distance);
-      for(let i=0;i<60;i++){
+      const count=motion?Math.ceil(Math.min(240,motion.seconds*15)):60;
+      const encoder=gif(side,motion?Math.max(2,Math.round(motion.seconds*100/count)):10,motion?.repeat??true),offset=start.clone().sub(target);
+      if(!motion&&Math.hypot(offset.x,offset.z)<distance*.1)offset.set(distance,.3*distance,distance);
+      for(let i=0;i<count;i++){
         if(signal.aborted)return null;
-        frame(offset.clone().applyAxisAngle(new THREE.Vector3(0,1,0),i*Math.PI/30));
+        if(motion){motion.draw(i*motion.seconds/Math.max(1,count-1));frame(offset.clone());}
+        else frame(offset.clone().applyAxisAngle(new THREE.Vector3(0,1,0),i*Math.PI/30));
         encoder.add(ctx);
         await new Promise(resolve=>setTimeout(resolve,0));
       }
@@ -50,9 +53,9 @@ export async function present({type,camera,renderer,controls,render,overlay,bg,s
     }
     if(!window.MediaRecorder || !output.captureStream || !MediaRecorder.isTypeSupported('video/webm')) throw Error('このブラウザーではWebMを出力できません。');
     const offset=start.clone().sub(target);
-    if(Math.hypot(offset.x,offset.z)<distance*.1) offset.set(distance,.3*distance,distance);
+    if(!motion&&Math.hypot(offset.x,offset.z)<distance*.1) offset.set(distance,.3*distance,distance);
     const up=new THREE.Vector3(0,1,0);
-    frame(offset.clone());
+    motion?.draw(0);frame(offset.clone());
     stream=output.captureStream(30);
     recorder=new MediaRecorder(stream,{mimeType:'video/webm',videoBitsPerSecond:5500000});
     const chunks=[];
@@ -60,11 +63,13 @@ export async function present({type,camera,renderer,controls,render,overlay,bg,s
     const done=new Promise(resolve=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:'video/webm'}));});
     recorder.start();
     const t0=performance.now();
-    while(!signal.aborted && performance.now()-t0<6000){
+    while(!signal.aborted && performance.now()-t0<(motion?motion.seconds*1000:6000)){
       const angle=2*Math.PI*(performance.now()-t0)/6000;
-      frame(offset.clone().applyAxisAngle(up,angle));
+      if(motion){motion.draw(Math.min(motion.seconds,(performance.now()-t0)/1000));frame(offset.clone());}
+      else frame(offset.clone().applyAxisAngle(up,angle));
       await new Promise(resolve=>setTimeout(resolve,30));
     }
+    if(motion&&!signal.aborted){motion.draw(motion.seconds);frame(offset.clone());await new Promise(r=>setTimeout(r,50));}
     if(recorder.state!=='inactive') recorder.stop();
     const result=await done;
     return signal.aborted?null:result;

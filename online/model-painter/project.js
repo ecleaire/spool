@@ -35,7 +35,7 @@ function packHistory(stack,undo,redo){
   }
   const state=s=>({active:s.active,layers:s.layers.map(l=>({...l,maps:maps(l)}))});
   function step(c){
-    const head={time:c.time,label:c.label};
+    const head={time:c.time,label:c.label,thumb:c.thumb};
     if(c.shape||c.uv){
       if(c.before)chunks.push(c.before);
       if(c.after)chunks.push(c.after);
@@ -122,19 +122,20 @@ export function restoreHistory(stack,saved){
     }
     weight+=c.weight||c.length;
     if(weight>2500000&&steps.length>1)fail();
+    if(typeof h.thumb==='string'&&h.thumb.length<4800&&/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(h.thumb))c.thumb=h.thumb;
     c.time=h.time;
     (undo.length<cursor?undo:redo).push(c);
   }
   if(offset!==bytes.byteLength)fail();
   return {undo,redo:redo.reverse()};
 }
-export function project(files, stack, undo=[], redo=[]) {
+export function project(files, stack, undo=[], redo=[], session=null) {
   const history=packHistory(stack,undo,redo);
   const layers=stack.layers.flatMap(layer=>layer.maps);
   const uv=stack.parts.map(e=>e.uvEdited?e.mesh.geometry.attributes.uv.array:null);
   const shape=stack.parts.map(e=>e.shape);
   const header = new TextEncoder().encode(JSON.stringify({
-    history:history.meta,shape:shape.map(Boolean),magic:'SPOOL-PAINT-6',uv:uv.map(Boolean), detail:stack.detail||0, fix:stack.fix||0, files:files.map(f=>[f.name,f.size]), counts:stack.parts.map(e=>e.count),
+    session,history:history.meta,shape:shape.map(Boolean),magic:'SPOOL-PAINT-6',uv:uv.map(Boolean), detail:stack.detail||0, fix:stack.fix||0, files:files.map(f=>[f.name,f.size]), counts:stack.parts.map(e=>e.count),
     active:stack.active, layers:stack.layers.map(({name,visible,locked})=>({name,visible,locked}))
   }));
   const size = new DataView(new ArrayBuffer(4));
@@ -211,7 +212,7 @@ export async function unpack(blob) {
   });
   if(offset>blob.size||(!history&&offset!==blob.size))fail();
   const historyBytes=history?await blob.slice(offset).arrayBuffer():null;
-  return {files,saved:{history,historyBytes,layers,active:info.active,detail,uv,fix,shape}};
+  return {files,saved:{session:info.session,history,historyBytes,layers,active:info.active,detail,uv,fix,shape}};
 }
 let connection;
 function openDrafts(){
@@ -246,6 +247,19 @@ export async function draft(action, value, key="current") {
   }
   return new Promise((resolve,reject)=>{
     const store=tx.objectStore('drafts');
+    if(key==='current'&&(action==='put'||action==='delete')){
+      if(action==='delete'){
+        for(const name of ['previous','currentMeta'])store.delete(name);
+      }else{
+        const prev=store.get('current'),meta=store.get('currentMeta'),history=store.get('previous');
+        history.onsuccess=()=>{
+          const items=history.result??[];
+          if(prev.result)items.unshift({blob:prev.result,date:meta.result});
+          store.put(items.slice(0,3),'previous');
+          store.put(Date.now(),'currentMeta');
+        };
+      }
+    }
     const request=action==='put'?store.put(value,key):store[action](key);
     tx.oncomplete=()=>resolve(request.result);
     tx.onabort=()=>reject(tx.error ?? new DOMException('保存処理が中断されました。','AbortError'));

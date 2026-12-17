@@ -1,9 +1,10 @@
 // 256-colour GIF, 9-bit LZW dictionary reset before its first width change.
-export function gif(side){
+export function gif(side,delay=10,repeat=true){
   const u16=x=>[x&255,x>>8];
   const header=[...u16(side),...u16(side),247,0,0];
   for(let i=0;i<256;i++)header.push(Math.round((i>>5)*255/7),Math.round((i>>2&7)*255/7),(i&3)*85);
   const parts=['GIF89a',new Uint8Array([...header,33,255,11]),'NETSCAPE2.0',new Uint8Array([3,1,0,0,0])];
+  if(!repeat)parts.splice(1,3,new Uint8Array(header));
   return {
     add(ctx){
       const rgba=ctx.getImageData(0,0,side,side).data;
@@ -25,7 +26,7 @@ export function gif(side){
         prefix=pixel;
       }
       emit(prefix);emit(257);if(n)bytes.push(bits);
-      const frame=[33,249,4,4,10,0,0,0,44,0,0,0,0,...u16(side),...u16(side),0,8];
+      const frame=[33,249,4,4,...u16(delay),0,0,44,0,0,0,0,...u16(side),...u16(side),0,8];
       for(let i=0;i<bytes.length;i+=255)frame.push(Math.min(255,bytes.length-i),...bytes.slice(i,i+255));
       frame.push(0);parts.push(new Uint8Array(frame));
     },
