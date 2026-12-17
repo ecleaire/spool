@@ -3,7 +3,7 @@ import {AnimationMixer,LoopOnce} from 'three';
 export function setupMotion(select,refresh){
   const bar=select('#motion'),clips=select('#motion-clip'),toggle=select('#motion-play');
   const time=select('#motion-time'),out=select('#motion-position'),speed=select('#motion-speed');
-  const loop=select("#motion-loop");
+  const loop=select('#motion-loop'),ping=select('#motion-pingpong');
   let reverse=false;
   let mixer,action,model,playing=false,last=0;
   function display(){
@@ -51,7 +51,7 @@ export function setupMotion(select,refresh){
     if(bar.hidden)return;
     mixer=new AnimationMixer(root);
     time.max=String(root.animations[Number(clips.value)].duration);
-    reverse=false;loop.checked=true;speed.value='0.75';display();
+    reverse=false;ping.checked=loop.checked=true;speed.value='0.75';display();
   }
   function dispose(){
     if(mixer){mixer.stopAllAction();mixer.uncacheRoot(model);}
@@ -63,34 +63,35 @@ export function setupMotion(select,refresh){
     last=now;
     const duration=action.getClip().duration;
     const step=delta*Number(speed.value);
-    if(loop.checked){
-      // Fold the round trip at each endpoint, retaining sub-frame overshoot.
-      const cycle=2*duration;
-      const phase=((reverse?cycle-action.time:action.time)+step)%cycle;
-      reverse=phase>=duration;
-      action.time=reverse?cycle-phase:phase;
-    }else action.time=(action.time+step)%duration;
+    const cycle=ping.checked?2*duration:duration;
+    const next=(reverse?cycle-action.time:action.time)+step;
+    const done=!loop.checked&&next>=cycle;
+    const phase=done?cycle:next%cycle;
+    reverse=ping.checked&&phase>=duration;
+    action.time=reverse?cycle-phase:phase;
     evaluate();
+    if(done){reverse=false;pause();}
   }
   toggle.onclick=()=>{
     if(playing)return pause();
     if(!action)choose();
     if(action.time>=Number(time.max)){
-      if(loop.checked)reverse=true;
+      if(ping.checked)reverse=true;
       else action.time=0;
     }
     playing=true;last=performance.now();display();refresh(true);
   };
-  loop.onchange=()=>{
-    reverse=false;
-    if(loop.checked&&speed.value==='1')speed.value='0.75';
-    else if(!loop.checked&&speed.value==='0.75')speed.value='1';
+  ping.onchange=()=>{reverse=false;};
+  select('#motion-stop').onclick=()=>{
+    pause();
+    if(!action)choose();
+    reverse=false;action.time=0;evaluate();
   };
   clips.onchange=choose;
   time.oninput=()=>{
     const value=Number(time.value);
     pause();if(!action)choose();
-    reverse=loop.checked&&value>=Number(time.max);
+    reverse=ping.checked&&value>=Number(time.max);
     action.time=value;evaluate();
   };
   select('#motion-reset').onclick=reset;

@@ -1074,8 +1074,27 @@ try {
   }));
   await q('motion-play').click();
   await q('motion-loop').uncheck();
-  assert.equal(await q('motion-speed').inputValue(),'1');
+  assert.equal(await q('motion-speed').inputValue(),'0.75');
+  await q('motion-speed').selectOption('2');
+  const once=async end=>{
+    await q('motion-stop').click();
+    assert.equal(await q('motion-time').inputValue(),'0');
+    await q('motion-play').click();
+    await page.waitForFunction(()=>document.querySelector('#motion-play').textContent==='再生',null,{timeout:10000});
+    assert.equal(Number(await q('motion-time').inputValue()),end);
+  };
+  await once(0);
+  await q('motion-pingpong').uncheck();
+  await once(1);
   await q('motion-loop').check();
+  assert.equal(await q('motion-speed').inputValue(),'2');
+  await q('motion-play').click();
+  await page.waitForFunction(()=>+document.querySelector('#motion-time').value>.55);
+  await page.waitForFunction(()=>+document.querySelector('#motion-time').value<.5);
+  await q('motion-stop').click();
+  assert.equal(await q('motion-time').inputValue(),'0');
+  await q('motion-pingpong').check();
+  await q('motion-speed').selectOption('0.75');
   await q('motion-reset').click();
   await q('motion-play').click();
   await page.waitForFunction(()=>+document.querySelector('#motion-time').value>0.05);
