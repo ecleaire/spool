@@ -12,7 +12,19 @@ export function createRememberedAuthStorage({key,session=browserStore('sessionSt
  function probe(store){try{if(!store)throw Error();const k=key+'-storage-check';store.setItem(k,'1');if(store.getItem(k)!=='1')throw Error();store.removeItem(k)}catch{throw unavailable()}}
  function snapshot(store){return keys.map(k=>[k,store.getItem(k)])}
  function restore(store,values){for(const [k,v]of values)v===null?store.removeItem(k):store.setItem(k,v)}
- function clear(){let failed=false;const required=persistentUsed||remembered();try{if(persistent?.getItem(preferenceKey)!=='0')persistent?.removeItem(preferenceKey);for(const k of keys)persistent?.removeItem(k)}catch{failed=required}try{for(const k of keys)session?.removeItem(k)}catch{failed=true}persistentUsed=false;if(failed)throw unavailable()}
+ function clear(){
+  const required=persistentUsed||remembered();
+  let persistentFailed=false,sessionFailed=false;
+  try{if(persistent?.getItem(preferenceKey)!=='0')persistent?.removeItem(preferenceKey)}
+  catch{persistentFailed=true}
+  for(const k of keys){
+   try{persistent?.removeItem(k)}catch{persistentFailed=true}
+   try{session?.removeItem(k)}catch{sessionFailed=true}
+  }
+  // Keep storage mandatory on retry even after the preference was removed.
+  persistentUsed=required&&persistentFailed;
+  if(persistentUsed||sessionFailed)throw unavailable();
+ }
  function setRemember(value){let previousPreference=null;try{previousPreference=persistent?.getItem(preferenceKey)??null}catch{}const next=!!value,before=remembered(),source=before?persistent:session,destination=next?persistent:session;probe(destination);
   if(next===before){if(!next){try{persistent?.setItem(preferenceKey,'0');for(const k of keys)persistent?.removeItem(k)}catch{if(persistentUsed)throw unavailable()}}persistentUsed=next;return next;}
   let original,targetOriginal;

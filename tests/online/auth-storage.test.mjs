@@ -22,3 +22,21 @@ const originalWrite=optLocal.setItem;let failPreference=true;optLocal.setItem=(k
 
 const isolated=createRememberedAuthStorage({key,session:store(),persistent:store()}),own={access_token:'own token',user:{id:'owner'}};assert.equal(isolated.matchesSession(own),false);isolated.storage.setItem(key,JSON.stringify(own));assert.equal(isolated.matchesSession(own),true);assert.equal(isolated.matchesSession({...own,access_token:'other tab token'}),false);assert.equal(isolated.matchesSession({...own,user:{id:'other user'}}),false);isolated.clear();assert.equal(isolated.matchesSession(own),false);
 console.log('PASS: remember-on default with explicit opt-out, persistence, PKCE and token migration, browser restart, tab-only mode, logout cleanup, blocked storage, rollback and project isolation.');
+
+{
+const partial=store(),tab=store(),cleanup=createRememberedAuthStorage({key,session:tab,persistent:partial});
+cleanup.setRemember(true);
+cleanup.storage.setItem(key,'token');
+cleanup.storage.setItem(key+'-user','profile');
+tab.setItem(key+'-code-verifier','pending');
+const remove=partial.removeItem;
+partial.removeItem=k=>{if(k===key)throw Error('blocked');remove(k)};
+assert.throws(()=>cleanup.clear(),{code:'AUTH_STORAGE_UNAVAILABLE'});
+assert.equal(partial.getItem(key+'-user'),null);
+assert.equal(tab.getItem(key+'-code-verifier'),null);
+assert.throws(()=>cleanup.clear(),{code:'AUTH_STORAGE_UNAVAILABLE'});
+partial.removeItem=remove;
+cleanup.clear();
+assert.equal(partial.data.size,0);
+console.log('PASS logout continues cleanup after a partial failure and detects repeated failures');
+}
