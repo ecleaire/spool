@@ -43,7 +43,16 @@ try{for(const width of [1440,390,320]){
  await page.locator('[data-edit="'+shared+'"]').click();await page.locator('#sharedPlanForm [name=name]').fill('保存後の表示更新失敗を検証');failSharedRefresh=true;await page.locator('#shared-plan-save').click();await page.locator('#shared-plan-dialog').waitFor({state:'hidden'});assert.equal(plan.name,'保存後の表示更新失敗を検証');assert.equal(planWrites,2);await page.getByText('購入予定は保存しました。表示の更新に失敗しました。',{exact:false}).waitFor();failSharedRefresh=false;
  await page.reload();const sharedStock='shared-'+personal+'-stock';await page.locator('[data-use="'+sharedStock+'"]:not([disabled])').click();await page.locator('#used').fill('25');await page.locator('#usageForm .primary').click();await page.locator('#usage').waitFor({state:'hidden'});assert.equal(stock.remaining,975);await page.locator('[data-edit="'+sharedStock+'"]:not([disabled])').click();await page.locator('#form [name=location]').fill('共有棚');await page.locator('#form .dialog-actions .primary').click();await page.locator('#editor').waitFor({state:'hidden'});assert.equal(stock.location,'共有棚');
  assert.equal(await page.locator('#cloud-shared-settings').count(),0);if(!await page.locator('#cloud-library-details').evaluate(x=>x.open))await page.locator('#cloud-library-more').click();await page.locator('#cloud-select-sharing').click();assert.equal(await page.locator('#sharingHubTitle').innerText(),'共有ライブラリの設定');await page.locator('#sharing-hub-close').click();
- if(!await page.locator('#cloud-library-details').evaluate(x=>x.open))await page.locator('#cloud-library-more').click();await page.locator('#cloud-mobile-manage').click();await page.locator('.settings-users-entry').click();await page.locator('.settings-account-access').click();await page.locator('#account-access-target:not([disabled])').waitFor();assert.equal(await page.locator('#account-access-save').isDisabled(),true);assert.equal((await page.locator('#account-access-dialog').innerHTML()).includes('member@example.com'),false);await page.fill('#account-query','@member');
+ if(!await page.locator('#cloud-library-details').evaluate(x=>x.open))await page.locator('#cloud-library-more').click();await page.locator('#cloud-mobile-manage').click();await page.locator('.settings-users-entry').click();
+ const rpc='**/rpc/get_spool_accounts*';
+ await page.route(rpc,async route=>{await new Promise(resolve=>setTimeout(resolve,1500));await route.fallback()},{times:1});
+ await page.locator('.settings-account-access').click();
+ await page.locator('[data-account-access-close]').click();
+ await page.locator('#account-access-dialog').waitFor({state:'hidden',timeout:1000});
+ if(!await page.locator('#cloud-library-details').evaluate(x=>x.open))await page.locator('#cloud-library-more').click();
+ await page.locator('#cloud-mobile-manage').click();
+ await page.locator('.settings-users-entry').click();
+ await page.locator('.settings-account-access').click();await page.locator('#account-access-target:not([disabled])').waitFor();assert.equal(await page.locator('#account-access-save').isDisabled(),true);assert.equal((await page.locator('#account-access-dialog').innerHTML()).includes('member@example.com'),false);await page.fill('#account-query','@member');
  assert.equal(await page.locator('#account-access-target option').count(),2);
  await page.selectOption('#account-filter','disabled');
  assert.equal(await page.locator('#account-access-target option').count(),1);

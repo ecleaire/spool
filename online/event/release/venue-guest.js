@@ -1,10 +1,19 @@
 import {demo,resetDemo} from './venue-test.js';
 import {eventRequest} from './gallery-requests.js';
 export function setupVenue(queue){
-   const venue=demo?'test':sessionStorage.getItem('spool-venue');
+   let venue='test';
    const intro=document.querySelector('.venue-intro');
    const hint=intro.querySelector('span');
    hint.setAttribute('aria-live','polite');
+   if(!demo){
+     try{
+       if(document.documentElement.dataset.venueStorage==='blocked'||!localStorage.getItem('spool-event-guest-v1'))throw Error();
+       venue=sessionStorage.getItem('spool-venue');
+     }catch{
+       hint.textContent='抽選にはブラウザーの保存許可が必要です。許可後に会場リンクを開き直してください。';
+       return;
+     }
+   }
    if(!venue){
      intro.querySelector('span').textContent='作品への応援はここからできます。抽選に参加するには会場専用リンクを開いてください。';
      return;

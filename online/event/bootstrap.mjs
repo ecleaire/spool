@@ -106,8 +106,10 @@ async function start(){
       if(fragment&&!['venue-info','works','main'].includes(fragment))location.reload();
     });
     if(key && key!=='venue-info' && key!=='works' && key!=='main'){
-      if(/^[a-f0-9-]{36}$/.test(key))sessionStorage.setItem('spool-venue',key);
-      else sessionStorage.removeItem('spool-venue');
+      try{
+        if(/^[a-f0-9-]{36}$/.test(key))sessionStorage.setItem('spool-venue',key);
+        else sessionStorage.removeItem('spool-venue');
+      }catch{document.documentElement.dataset.venueStorage='blocked'}
       history.replaceState(null,'',location.pathname+'#venue-info');
     }
   }
