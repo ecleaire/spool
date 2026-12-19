@@ -1111,6 +1111,11 @@ function cancelDetailTransfer(){
   detailTransfer?.abort();
   detailTransfer=null;
 }
+function resumeDetailView(){
+  if(!document.hidden && Fn.open && detailModelIsSelected())$n?.resume();
+}
+document.addEventListener("visibilitychange",resumeDetailView);
+window.addEventListener("pageshow",event=>{if(event.persisted)resumeDetailView()});
 function takeParkedDetail(work){
   const entry=parkedDetails.get(work);
   if(!entry)return null;
@@ -1244,7 +1249,7 @@ async function loadDetailViewer() {
   };
   try {
     const viewerRead=loadViewer().then(viewer=>{
-      if(loading && request===On)warmDetailRenderer={request,renderer:viewer.createModelRenderer()};
+      if(loading && request===On)warmDetailRenderer={request,renderer:viewer.createModelRenderer(detailAutoRecovery)};
       return viewer;
     });
     const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request,transfer.signal,updateProgress), viewerRead]);
@@ -1258,9 +1263,13 @@ async function loadDetailViewer() {
     }
     const view = prepared.model.root === Ua.root ? work.modelView : null;
     const host = C("#viewer");
+    // GPU suspension can precede canvas attachment during a slow download.
+    if(warmDetailRenderer?.request===request && warmDetailRenderer.renderer.getContext().isContextLost()){
+      clearWarmDetailRenderer();
+    }
     const renderer=warmDetailRenderer?.request===request?warmDetailRenderer.renderer:undefined;
     const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view, {
-      renderer,
+      renderer,lightweight:detailAutoRecovery,
       surfaceFinish:work.modelView?.surfaceFinish,contactShadow:true,shadowStrength:work.modelView?.shadowStrength,gestureHint:true,
       onFirstFrame(){
         if(request!==On)return;
@@ -1273,7 +1282,7 @@ async function loadDetailViewer() {
     detailCacheBytes=prepared.model.root===Ua.root?cacheableDetailBytes(work,Ua,parsed.estimatedBytes):0;
     if(!detailModelIsSelected())activeViewer.pause();
     const canvas = host.querySelector("canvas");
-    canvas.addEventListener("webglcontextlost", () => {
+    function recoverViewer(){
       if(parkedDetails.get(work)?.viewer===activeViewer){clearParkedDetail(work);return}
       if ($n !== activeViewer || !canvas.isConnected) return;
       $n = null;
@@ -1299,7 +1308,9 @@ async function loadDetailViewer() {
         return;
       }
       retry.hidden = false;
-    }, {once:true});
+    }
+    canvas.addEventListener("webglcontextlost",recoverViewer,{once:true});
+    canvas.addEventListener("spool-render-failed",recoverViewer,{once:true});
     C("#reset-view").disabled = false;
   } catch (error) {
     if (request !== On) return;

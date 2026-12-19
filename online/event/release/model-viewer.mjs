@@ -260,22 +260,26 @@ function showGestureHint(host){
   return dismiss;
 }
 
-function createModelRenderer() {
+function createModelRenderer(lightweight=false) {
+  if(!lightweight){
+    try{return new WebGLRenderer({antialias:true,alpha:false})}
+    catch{/* Retry without multisampling on memory-constrained devices. */}
+  }
   try {
-    return new WebGLRenderer({ antialias: true, alpha: false });
+    return new WebGLRenderer({ antialias: false, alpha: false });
   } catch {
     throw Error("このブラウザーでは3D表示を利用できません。写真・モデル画像は引き続き確認できます。");
   }
 }
 
-function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame,renderer}={}) {
+function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame,renderer,lightweight=false}={}) {
   let s;
-  try { s = renderer ?? createModelRenderer(); }
+  try { s = renderer ?? createModelRenderer(lightweight); }
   catch (error) { e.dispose(); throw error; }
   const modestGPU = (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) ||
     (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2);
   const workDetail=i.closest("#work-detail");
-  const reducedResolution = modestGPU && workDetail;
+  const reducedResolution = (lightweight || modestGPU) && workDetail;
   const fullPixelRatio=Math.min(window.devicePixelRatio || 1,reducedResolution?1:2);
   const motionPixelRatio=workDetail?Math.min(fullPixelRatio,e.vertexCount>240000?.8:1):fullPixelRatio;
   const adjustMotionQuality=fullPixelRatio-motionPixelRatio>=.15;
@@ -474,6 +478,16 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
   let previousFrame = performance.now();
   let nextIdleCheck = 0;
   function drawFrame() {
+    if(!workDetail)return paintFrame();
+    try{
+      if(s.getContext().isContextLost())throw Error("WebGL context lost");
+      paintFrame();
+    }catch{
+      pauseRenderer();
+      s.domElement.dispatchEvent(new Event("spool-render-failed"));
+    }
+  }
+  function paintFrame() {
     const now = performance.now();
     if (now >= nextIdleCheck) {
       idle?.update();

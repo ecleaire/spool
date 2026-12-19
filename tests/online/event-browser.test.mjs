@@ -2101,6 +2101,14 @@ try{
   try{
     await tablet.addInitScript(()=>{
       Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+      const clear=WebGL2RenderingContext.prototype.clear;
+      WebGL2RenderingContext.prototype.clear=function(...args){
+        if(!window.failedFirstFrame && this.canvas.closest('#viewer')){
+          window.failedFirstFrame=true;
+          throw Error('Simulated GPU interruption');
+        }
+        return clear.apply(this,args);
+      };
       Object.defineProperty(navigator,'maxTouchPoints',{value:5});
       Object.defineProperty(AbortSignal,'any',{value:undefined});
       Object.defineProperty(AbortSignal.prototype,'throwIfAborted',{value:undefined});
@@ -2111,6 +2119,10 @@ try{
     await tablet.locator('[data-media=model]').tap();
     await tablet.locator('#viewer canvas').waitFor({timeout:12000});
     await tablet.locator('#viewer-status').waitFor({state:'hidden',timeout:12000});
+    assert.equal(await tablet.evaluate(()=>window.failedFirstFrame),true);
+    assert.equal(await tablet.locator('#viewer canvas').evaluate(c=>c.getContext('webgl2').getContextAttributes().antialias),false);
+    await tablet.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+    await tablet.waitForFunction(()=>document.querySelector('#viewer canvas')?.width>0);
     console.log('PASS touch tablet guest preview without AbortSignal.any or offset parent');
   }finally{await tablet.close()}
   const imageRecovery=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
