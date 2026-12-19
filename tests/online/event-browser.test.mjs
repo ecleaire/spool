@@ -2034,6 +2034,9 @@ try{
   let releaseModel;
   try{
     await coldDetail.addInitScript(()=>{
+      // Simulate WebKit without newer cancellation APIs on a fresh guest visit.
+      Object.defineProperty(AbortSignal,'any',{value:undefined});
+      Object.defineProperty(AbortSignal.prototype,'throwIfAborted',{value:undefined});
       Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,value:8});
       Object.defineProperty(navigator,'deviceMemory',{configurable:true,value:8});
       const getContext=HTMLCanvasElement.prototype.getContext;
@@ -2094,6 +2097,22 @@ try{
     heldCover=undefined;
     await coldDetail.close();
   }
+  const tablet=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true,deviceScaleFactor:2});
+  try{
+    await tablet.addInitScript(()=>{
+      Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+      Object.defineProperty(navigator,'maxTouchPoints',{value:5});
+      Object.defineProperty(AbortSignal,'any',{value:undefined});
+      Object.defineProperty(AbortSignal.prototype,'throwIfAborted',{value:undefined});
+    });
+    await tablet.goto(origin+'/spool/event/index.html');
+    await tablet.locator('#viewer').evaluate(el=>Object.defineProperty(el,'offsetParent',{value:null}));
+    await tablet.locator('[data-work-id="'+originalStar.id+'"]').tap();
+    await tablet.locator('[data-media=model]').tap();
+    await tablet.locator('#viewer canvas').waitFor({timeout:12000});
+    await tablet.locator('#viewer-status').waitFor({state:'hidden',timeout:12000});
+    console.log('PASS touch tablet guest preview without AbortSignal.any or offset parent');
+  }finally{await tablet.close()}
   const imageRecovery=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const savedContent=documents.get('settings/content.json');
   try{

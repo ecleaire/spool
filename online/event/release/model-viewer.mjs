@@ -177,7 +177,7 @@ function watchGalleryViewer(viewer, controls) {
   controls.autoRotateSpeed = 0.35;
   return {
     update() {
-      if (document.hidden || !viewer.offsetParent || !dialog.open || pointers.size || document.querySelector("dialog[open]:not(#work-detail)")) {
+      if (document.hidden || !viewer.getClientRects().length || !dialog.open || pointers.size || document.querySelector("dialog[open]:not(#work-detail)")) {
         activity();
         return;
       }
@@ -479,7 +479,7 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
       idle?.update();
       nextIdleCheck = now + 200;
     }
-    if (document.hidden || !i.offsetParent) return;
+    if (document.hidden || !i.getClientRects().length) return;
     if(sharpenAt!==null && now>=sharpenAt)sharpenAt=null;
     const startupRatio=sharpenAt===null?fullPixelRatio:1;
     const wantedRatio=interacting || now<interactionUntil?Math.min(startupRatio,motionPixelRatio):startupRatio;

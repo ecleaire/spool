@@ -1,7 +1,25 @@
+// Older WebKit supports AbortController without the signal composition helpers.
+export function checkModelAbort(signal){
+  if(signal?.aborted)throw signal.reason ?? new DOMException("Aborted","AbortError");
+}
+export function combineModelSignals(signals){
+  const sources=signals.filter(Boolean);
+  if(typeof AbortSignal.any==="function")return AbortSignal.any(sources);
+  const controller=new AbortController();
+  function cancel({target}){
+    for(const source of sources)source.removeEventListener("abort",cancel);
+    controller.abort(target.reason);
+  }
+  for(const source of sources){
+    if(source.aborted){cancel({target:source});break}
+    source.addEventListener("abort",cancel,{once:true});
+  }
+  return controller.signal;
+}
 const modelIdleTimeout = 30000;
 export async function downloadGalleryFile(file, url, compressed, callerSignal, progress) {
   const controller = new AbortController();
-  const signal = AbortSignal.any([controller.signal,callerSignal]);
+  const signal = combineModelSignals([controller.signal,callerSignal]);
   let timer;
   const resetTimeout = () => {
     clearTimeout(timer);
@@ -57,30 +75,30 @@ async function downloadModelFile(file,signal,progress){
   try{
     return await downloadGalleryFile(file,firstUrl,compressed,signal,progress);
   }catch(error){
-    signal.throwIfAborted();
+    checkModelAbort(signal);
     const temporary=error instanceof TypeError || [408, 500, 502, 503, 504, 546].includes(error.status);
     const failedCompression=compressed && !error.status && error.code!=="model-idle-timeout";
     if(file.speculative || (!temporary && !failedCompression))throw error;
     // Retry a short network interruption once. A damaged gzip stream retries
     // using the ordinary model, so a single transfer format cannot block viewing.
     await new Promise(resolve=>setTimeout(resolve,200));
-    signal.throwIfAborted();
+    checkModelAbort(signal);
     return downloadGalleryFile(file,file.url,false,signal,progress);
   }
 }
 async function loadGalleryFile(file,{signal,onProgress}={}) {
-  signal?.throwIfAborted();
+  checkModelAbort(signal);
   if (file.blob) return;
   if (!file.pending || file.pending.controller.signal.aborted) {
     const controller=new AbortController();
     const pending={controller,received:0,listeners:new Set()};
     const speculation=file.prefetchController?.signal;
-    const readSignal=speculation ? AbortSignal.any([controller.signal,speculation]) : controller.signal;
+    const readSignal=speculation ? combineModelSignals([controller.signal,speculation]) : controller.signal;
     pending.read=downloadModelFile(file,readSignal,received=>{
       pending.received=received;
       for(const listener of pending.listeners)listener(file,received);
     }).then(blob=>{
-      readSignal.throwIfAborted();
+      checkModelAbort(readSignal);
       file.blob=blob;
     }).finally(()=>{
       if(file.pending===pending)delete file.pending;
@@ -104,10 +122,10 @@ async function readModelBytes(model, {parsedGltf = false,signal,onProgress} = {}
   const root = model.files.find(file => file.name === model.root);
   if (!root) throw Error("3Dモデル本体が見つかりません。");
   if (model.remoteFiles) await loadGalleryFile(root,{signal,onProgress});
-  signal?.throwIfAborted();
+  checkModelAbort(signal);
   const binary = /\.glb$/i.test(root.name) ? await root.blob.arrayBuffer() : null;
   const metadata = await inspectModel(model, binary);
-  signal?.throwIfAborted();
+  checkModelAbort(signal);
   if (model.remoteFiles) {
     const resources = [...(metadata.buffers || []), ...(metadata.images || [])];
     await Promise.all(resources
