@@ -151,7 +151,7 @@ let browser;
 try{
   const {version}=JSON.parse(await readFile(new URL('../../package.json',import.meta.url),'utf8'));
   await buildEvent([output],{url:origin,key:'mock-anon-key'},true,version);
-  browser=await chromium.launch({executablePath:process.env.SPOOL_CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+  browser=await chromium.launch({executablePath:process.env.SPOOL_CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox', ...(process.env.GITHUB_ACTIONS ? ['--enable-unsafe-swiftshader','--use-angle=swiftshader'] : [])]});
   const page=await browser.newPage();
   await page.addInitScript(()=>Object.defineProperty(navigator,'connection',{
     configurable:true,value:{saveData:false,effectiveType:'4g',downlink:4}
@@ -551,7 +551,14 @@ try{
   assert.equal(await page.evaluate(()=>document.activeElement.id),'model-files');
   const upright=triangle.replace('vertex 0 0 0','vertex 260 380 10').replace('vertex 1 0 0','vertex 262 380 10').replace('vertex 0 1 0','vertex 260 380 20');
   await modelInput.setInputFiles({name:'first.stl',mimeType:'application/octet-stream',buffer:Buffer.from(upright)});
-  await preview.waitFor({state:'visible'});
+  await preview.waitFor({state:'visible'}).catch(async error=>{
+    console.error('STL preview failed',await page.evaluate(()=>({
+      status:document.querySelector('#preview-status')?.textContent,
+      error:document.querySelector('#entry-model-error')?.textContent,
+      webgl2:!!document.createElement('canvas').getContext('webgl2')
+    })),errors.slice(-3));
+    throw error;
+  });
   assert.ok(await page.locator('#entry-model-name').isHidden());
   assert.equal(await page.locator('#entry-model-name').textContent(),'first.glb');
   assert.ok(await page.locator('#entry-model-error').isHidden());
