@@ -37,6 +37,27 @@ export async function downloadGalleryFile(file, url, compressed, callerSignal, p
     // Restart the timeout as bytes arrive so large models can finish on slow connections.
     resetTimeout();
     let received=0;
+    // Some WebKit versions support Fetch streams without TransformStream.
+    if(typeof TransformStream!=="function" || typeof response.body.pipeThrough!=="function"){
+      const reader=response.body.getReader(),chunks=[];
+      try{
+        while(true){
+          const {done,value}=await reader.read();
+          if(done)break;
+          received+=value.byteLength;
+          if(file.speculative && received>12*1024*1024){
+            file.prefetchController.abort();
+            throw new DOMException("Stopped speculative model download","AbortError");
+          }
+          chunks.push(value);
+          resetTimeout();
+          progress(received);
+        }
+        if(compressed && response.headers.get("Content-Type")?.startsWith("application/gzip"))
+          throw new TypeError("Retry without compression");
+        return new Blob(chunks,{type:response.headers.get("Content-Type")||"application/octet-stream"});
+      }finally{reader.releaseLock()}
+    }
     const stream = response.body.pipeThrough(new TransformStream({
       transform(chunk, sink) {
         received+=chunk.byteLength;
@@ -69,7 +90,7 @@ async function downloadModelFile(file,signal,progress){
   const network=navigator.connection;
   const slow=network?.saveData || ["slow-2g","2g","3g"].includes(network?.effectiveType) ||
     (network?.downlink>0 && network.downlink<6);
-  const compressed=typeof DecompressionStream==="function" && /\.(glb|bin)$/i.test(file.name);
+  const compressed=typeof TransformStream==="function" && typeof DecompressionStream==="function" && /\.(glb|bin)$/i.test(file.name);
   const mode=slow?"gzip":"auto";
   const firstUrl=compressed?file.url+(file.url.includes("?")?"&":"?")+"transfer="+mode:file.url;
   try{

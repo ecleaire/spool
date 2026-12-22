@@ -1,5 +1,5 @@
 import {setupLotteryAdmin} from './lottery-admin.js';
-import {workFileURL} from './gallery-requests.js';
+import {eventTimeout,workFileURL} from './gallery-requests.js';
 import {validEntryPhotoFile,prepareEntryPhoto,prepareGalleryThumbnail} from './entry-photo.js';
 import {editOperations} from './operations.js';
 import {renderWorkReport} from './work-report.js';
@@ -62,7 +62,7 @@ function galleryModel(work,signal) {
   const root=work.model.root;
   const manifestRead=work.model.singleFile || work.model.singleGlb
     ? Promise.resolve({root,files:[openedWarmFile?.url===workFileURL(work,"model-0") ? openedWarmFile : {name:root,url:workFileURL(work,"model-0")}]})
-    : Ge("/works/"+work.id+"/model",{signal:combineModelSignals([signal,AbortSignal.timeout(12000)])}).catch(error=>{
+    : Ge("/works/"+work.id+"/model",{signal:combineModelSignals([signal,eventTimeout(12000)])}).catch(error=>{
       if(error.name==="TimeoutError")throw Error("3Dモデルのファイル一覧を取得できませんでした。もう一度お試しください。");
       throw error;
     });
@@ -83,7 +83,7 @@ async function pl(work,signal=new AbortController().signal){
   if(work.model.files?.length)return work.model;
   const manifest=lastGalleryModel?.work===work&&lastGalleryModel.manifest
     ? await lastGalleryModel.read
-    : await Ge("/works/"+work.id+"/model",{signal:combineModelSignals([signal,AbortSignal.timeout(12000)])});
+    : await Ge("/works/"+work.id+"/model",{signal:combineModelSignals([signal,eventTimeout(12000)])});
   const files=await Promise.all(manifest.files.map(async file=>({
     name:file.name,blob:await editBlob(file.url,signal)
   })));
@@ -341,7 +341,7 @@ let reactionInvite=null;
 const reactionIssues=new Map();
 const reactionQueue=createReactionQueue({
  limit:()=>reactionInvite?Infinity:Xv,state:work=>reactionInvite||Xv===Infinity?{}:eu(work),
- send:(work,type)=>Ge("/works/"+work+"/reactions",{method:"POST",keepalive:true,signal:AbortSignal.timeout(20000),body:JSON.stringify(reactionInvite?{type,invite:reactionInvite}:{type})}),
+ send:(work,type)=>Ge("/works/"+work+"/reactions",{method:"POST",keepalive:true,signal:eventTimeout(20000),body:JSON.stringify(reactionInvite?{type,invite:reactionInvite}:{type})}),
  acknowledge:(work,result)=>{window.dispatchEvent(new CustomEvent("spool-reaction-saved",{detail:work}));reactionIssues.delete(work);Jc[work]=result.counts;gi[work]={until:result.until,batch:result.batch}},
  changed:Zc,
  failed:async(work,error,unsent)=>{
@@ -352,7 +352,7 @@ const reactionQueue=createReactionQueue({
   reactionIssues.set(work,message);Xt(message);
   const previous=Jc[work];
   try{
-   const {counts}=await Ge("/reactions",{signal:AbortSignal.timeout(12000)});
+   const {counts}=await Ge("/reactions",{signal:eventTimeout(12000)});
    if(Jc[work]===previous){Jc[work]=counts[work]||{};Zc()}
   }catch{if(reactionIssues.get(work)===message){reactionIssues.set(work,message+' 最新件数を確認できませんでした。');Zc()}}
  }

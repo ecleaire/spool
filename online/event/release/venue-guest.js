@@ -1,5 +1,5 @@
 import {demo,resetDemo} from './venue-test.js';
-import {eventRequest} from './gallery-requests.js';
+import {eventTimeout,eventRequest} from './gallery-requests.js';
 export function setupVenue(queue){
    let venue='test';
    const intro=document.querySelector('.venue-intro');
@@ -103,7 +103,7 @@ export function setupVenue(queue){
      pendingOffer ||= auto;
      const current=++revision;
      try{
-       const status=await eventRequest('/lottery',{method:'POST',body:JSON.stringify({venue,action:'status'}),signal:AbortSignal.timeout(15000)});
+       const status=await eventRequest('/lottery',{method:'POST',body:JSON.stringify({venue,action:'status'}),signal:eventTimeout(15000)});
        if(current!==revision||modal.open)return;
        if(queue.saving()){schedule(1600);return}
        failures=0;

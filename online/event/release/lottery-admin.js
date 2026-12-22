@@ -1,8 +1,8 @@
-import {eventRequest} from './gallery-requests.js';
+import {eventTimeout,eventRequest} from './gallery-requests.js';
 
 const local=ms=>new Date(ms+32400000).toISOString().slice(0,16);
 const stamp=value=>Date.parse(value+':00+09:00');
-const request=(options={})=>eventRequest('/admin/lottery',{signal:AbortSignal.timeout(18000),...options});
+const request=(options={})=>eventRequest('/admin/lottery',{signal:eventTimeout(18000),...options});
 
 export function setupLotteryAdmin(){
  if(document.getElementById('lottery-entry'))return;

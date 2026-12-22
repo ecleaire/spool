@@ -1,5 +1,5 @@
 import {eventMember,forgetEventMember} from './entry.mjs';
-import {startGalleryReads,startDirectGalleryReads,workFileURL} from './release/gallery-requests.js';
+import {eventTimeout,startGalleryReads,startDirectGalleryReads,workFileURL} from './release/gallery-requests.js';
 import {createRememberedAuthStorage} from '../auth-storage.mjs';
 import {authStorageKey} from '../security.mjs';
 
@@ -12,7 +12,7 @@ async function earlyCover(path,token){
   try{
     const response=await fetch(new URL('/functions/v1/spool-events'+path,config.url),{
       headers:{apikey:config.key,Authorization:'Bearer '+token},
-      credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4500)
+      credentials:'omit',redirect:'error',cache:'no-store',signal:eventTimeout(4500)
     });
     if(!response.ok)return null;
     const blob=await response.blob();

@@ -2107,6 +2107,8 @@ try{
   const tablet=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true,deviceScaleFactor:2});
   try{
     await tablet.addInitScript(()=>{
+      Object.defineProperty(AbortSignal,'timeout',{value:undefined});
+      Object.defineProperty(window,'TransformStream',{value:undefined});
       Object.defineProperty(navigator,'platform',{value:'MacIntel'});
       const clear=WebGL2RenderingContext.prototype.clear;
       WebGL2RenderingContext.prototype.clear=function(...args){

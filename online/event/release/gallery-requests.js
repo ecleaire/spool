@@ -1,4 +1,10 @@
 import {demo,demoRequest} from './venue-test.js';
+export function eventTimeout(ms){
+  if(typeof AbortSignal.timeout==='function')return AbortSignal.timeout(ms);
+  const controller=new AbortController();
+  setTimeout(()=>controller.abort(new DOMException('Request timed out','TimeoutError')),ms);
+  return controller.signal;
+}
 export function workFileURL(work, slot) {
   return `/api/files/${encodeURIComponent(work.id)}/${slot}?v=${encodeURIComponent(work.version || 1)}`;
 }

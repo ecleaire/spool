@@ -18,8 +18,8 @@ try{
 }
 window.addEventListener('hashchange',()=>location.reload());
 if(!venue)throw Error('会場の専用リンクから開いてください。');
-const {eventRequest}=await import('./gallery-requests.js');
-const call=action=>eventRequest('/lottery',{method:'POST',body:JSON.stringify({action,venue,attempt:(last?.attempts??0)+1,day:last?.day,number:last?.entry?.number}),signal:AbortSignal.timeout(20000)});
+const {eventTimeout,eventRequest}=await import('./gallery-requests.js');
+const call=action=>eventRequest('/lottery',{method:'POST',body:JSON.stringify({action,venue,attempt:(last?.attempts??0)+1,day:last?.day,number:last?.entry?.number}),signal:eventTimeout(20000)});
 let busy=false,last,refreshTimer,recovery=0,refreshPending=false,unconfirmedDraw=null;
 const channel=!demo&&typeof BroadcastChannel==='function'?new BroadcastChannel('spool-event-claim'):null;
 function schedule(s){
