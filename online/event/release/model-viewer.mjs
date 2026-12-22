@@ -272,7 +272,7 @@ function createModelRenderer(lightweight=false) {
   }
 }
 
-function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame,renderer,lightweight=false}={}) {
+function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=false,shadowStrength="soft",gestureHint=false,onFirstFrame,renderer,lightweight=false,compactGPU=false}={}) {
   let s;
   try { s = renderer ?? createModelRenderer(lightweight); }
   catch (error) { e.dispose(); throw error; }
@@ -280,7 +280,7 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
     (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2);
   const workDetail=i.closest("#work-detail");
   const reducedResolution = (lightweight || modestGPU) && workDetail;
-  const fullPixelRatio=Math.min(window.devicePixelRatio || 1,reducedResolution?1:2);
+  const fullPixelRatio=Math.min(window.devicePixelRatio || 1,reducedResolution?1:compactGPU?1.5:2);
   const motionPixelRatio=workDetail?Math.min(fullPixelRatio,e.vertexCount>240000?.8:1):fullPixelRatio;
   const adjustMotionQuality=fullPixelRatio-motionPixelRatio>=.15;
   // Paint the first interactive frame at CSS resolution, then sharpen it.
@@ -502,6 +502,8 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
     if (modestGPU && now - previousFrame < 1000 / 30) return;
     if(changeRatio)s.setPixelRatio(wantedRatio);
     const moving = f.update(Math.min((now - previousFrame) / 1e3, 0.1));
+    if(workDetail && (!s.getContext().drawingBufferWidth || !s.getContext().drawingBufferHeight))
+      throw Error("WebGL drawing buffer unavailable");
     s.render(r, d);
     if(onFirstFrame){
       onFirstFrame();
@@ -527,6 +529,7 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
         i.replaceChildren(s.domElement);
         m.observe(i);
       }
+      s.setAnimationLoop(null);
       idle?.resume();
       previousFrame=performance.now();
       needsRender=true;
@@ -569,6 +572,7 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
     setFinish("original");
     reflections?.dispose();
     idle?.dispose(), m.disconnect(), s.setAnimationLoop(null), f.dispose(), e.dispose(), s.dispose(), s.forceContextLoss(), s.domElement.remove();
+    if(compactGPU)s.domElement.width=s.domElement.height=1;
   } };
 }
 function demoShapes(i) {

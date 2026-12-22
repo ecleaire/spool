@@ -2130,6 +2130,24 @@ try{
     assert.equal(await tablet.locator('#viewer canvas').evaluate(c=>c.getContext('webgl2').getContextAttributes().antialias),false);
     await tablet.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
     await tablet.waitForFunction(()=>document.querySelector('#viewer canvas')?.width>0);
+    for(let cycle=0;cycle<2;cycle++){
+      await tablet.evaluate(()=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        document.querySelector('#viewer canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+      });
+      await tablet.locator('#viewer canvas').waitFor({state:'detached',timeout:5000});
+      await tablet.waitForTimeout(400);
+      assert.equal(await tablet.locator('#viewer canvas').count(),0);
+      await tablet.evaluate(()=>{
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await tablet.locator('#viewer canvas').waitFor({timeout:12000});
+      await tablet.locator('#viewer-status').waitFor({state:'hidden',timeout:12000});
+      assert.ok(await tablet.locator('#viewer canvas').evaluate(c=>c.getContext('webgl2').drawingBufferWidth>1));
+    }
+    console.log('PASS repeated tablet background GPU loss and foreground recovery');
     console.log('PASS touch tablet guest preview without AbortSignal.any or offset parent');
   }finally{await tablet.close()}
   const imageRecovery=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});

@@ -1112,7 +1112,13 @@ function cancelDetailTransfer(){
   detailTransfer=null;
 }
 function resumeDetailView(){
-  if(!document.hidden && Fn.open && detailModelIsSelected())$n?.resume();
+  if(!Fn.open || !detailModelIsSelected())return;
+  if(document.hidden){
+    $n?.pause();
+    return;
+  }
+  if(detailModelDeferred)loadDetailViewer();
+  else $n?.resume();
 }
 document.addEventListener("visibilitychange",resumeDetailView);
 window.addEventListener("pageshow",event=>{if(event.persisted)resumeDetailView()});
@@ -1190,6 +1196,7 @@ function sm(i,e,preferredMedia){
 async function loadDetailViewer() {
   const work = wt;
   if (!work) return;
+  if(document.hidden){detailModelDeferred=true;return}
   const request = ++On;
   clearDetailRecovery();
   cancelDetailTransfer();
@@ -1249,7 +1256,7 @@ async function loadDetailViewer() {
   };
   try {
     const viewerRead=loadViewer().then(viewer=>{
-      if(loading && request===On)warmDetailRenderer={request,renderer:viewer.createModelRenderer(detailAutoRecovery)};
+      if(loading && request===On && !document.hidden && !touchApple)warmDetailRenderer={request,renderer:viewer.createModelRenderer(detailAutoRecovery)};
       return viewer;
     });
     const [prepared, viewer] = await Promise.all([prepareDetailModel(work, request,transfer.signal,updateProgress), viewerRead]);
@@ -1261,6 +1268,11 @@ async function loadDetailViewer() {
       parsed.dispose();
       return;
     }
+    if(document.hidden){
+      parsed.dispose();
+      detailModelDeferred=true;
+      return;
+    }
     const view = prepared.model.root === Ua.root ? work.modelView : null;
     const host = C("#viewer");
     // GPU suspension can precede canvas attachment during a slow download.
@@ -1269,7 +1281,7 @@ async function loadDetailViewer() {
     }
     const renderer=warmDetailRenderer?.request===request?warmDetailRenderer.renderer:undefined;
     const activeViewer = viewer.renderModel(host, parsed, work.backgroundColor, view, {
-      renderer,lightweight:detailAutoRecovery,
+      renderer,lightweight:detailAutoRecovery,compactGPU:touchApple,
       surfaceFinish:work.modelView?.surfaceFinish,contactShadow:true,shadowStrength:work.modelView?.shadowStrength,gestureHint:true,
       onFirstFrame(){
         if(request!==On)return;
@@ -1292,12 +1304,14 @@ async function loadDetailViewer() {
       C("#reset-view").disabled = true;
       status.textContent = "3D表示が中断されました。モデルを再読み込みできます。";
       status.hidden = false;
+      if(document.hidden || !detailModelIsSelected()){
+        detailAutoRecovery=true;
+        detailModelDeferred=true;
+        status.textContent="3D表示の再開を待っています…";
+        return;
+      }
       if(!detailAutoRecovery){
         detailAutoRecovery=true;
-        if(!detailModelIsSelected()){
-          detailModelDeferred=true;
-          return;
-        }
         const interruptedRequest=On;
         status.textContent="3D表示を復旧中…";
         detailRecoveryTimer=setTimeout(()=>{
