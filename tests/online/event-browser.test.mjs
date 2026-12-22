@@ -2109,9 +2109,19 @@ try{
     await tablet.addInitScript(()=>{
       Object.defineProperty(AbortSignal,'timeout',{value:undefined});
       Object.defineProperty(window,'TransformStream',{value:undefined});
+      const raf=window.requestAnimationFrame.bind(window);
+      let running,renderer;
+      window.requestAnimationFrame=fn=>raf(t=>{
+        if(renderer===fn){
+          if(window.drop){window.drop=false;window.dropped=true;return}
+          if(window.dropped)window.restarted=true;
+        }
+        running=fn;try{fn(t)}finally{running=null}
+      });
       Object.defineProperty(navigator,'platform',{value:'MacIntel'});
       const clear=WebGL2RenderingContext.prototype.clear;
       WebGL2RenderingContext.prototype.clear=function(...args){
+        if(this.canvas.closest('#viewer') && running)renderer=running;
         if(!window.failedFirstFrame && this.canvas.closest('#viewer')){
           window.failedFirstFrame=true;
           throw Error('Simulated GPU interruption');
@@ -2149,6 +2159,23 @@ try{
       await tablet.locator('#viewer-status').waitFor({state:'hidden',timeout:12000});
       assert.ok(await tablet.locator('#viewer canvas').evaluate(c=>c.getContext('webgl2').drawingBufferWidth>1));
     }
+    await tablet.evaluate(()=>window.drop=true);
+    await tablet.waitForFunction(()=>window.dropped,null,{timeout:5000});
+    await tablet.waitForFunction(()=>window.restarted,null,{timeout:10000});
+    const textureWidth=await tablet.evaluate(async bytes=>{
+      const {parseModel}=await import('./viewer.js');
+      const original=window.createImageBitmap;
+      window.createImageBitmap=(image,options)=>options?.resizeWidth?original(image):original(image,options);
+      try{
+        const file={name:'texture.glb',blob:new Blob([new Uint8Array(bytes)])};
+        const model=await parseModel({root:file.name,files:[file]},undefined,{detailPreview:true});
+        let width;
+        model.scene.traverse(node=>{if(node.material?.map)width=node.material.map.image.width});
+        model.dispose();
+        return width;
+      }finally{window.createImageBitmap=original}
+    },Array.from(glossy.buffer));
+    assert.equal(textureWidth,2048,'Resize oversized textures even if bitmap scaling is ignored');
     console.log('PASS repeated tablet background GPU loss and foreground recovery');
     console.log('PASS touch tablet guest preview without AbortSignal.any or offset parent');
   }finally{await tablet.close()}

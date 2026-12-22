@@ -27,6 +27,7 @@ import {
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { readModelBytes, normalizeBackground, resolveModelFile } from "./model-package.js";
+const resizedCanvases=new WeakSet();
 function disposeScene(i) {
   if (!i) return;
   let e = /* @__PURE__ */ new Set(), t = /* @__PURE__ */ new Set(), n = /* @__PURE__ */ new Set();
@@ -39,6 +40,8 @@ function disposeScene(i) {
   });
   const bitmaps=new Set();
   for (const texture of e) {
+    const image=texture.source?.data;
+    if(resizedCanvases.has(image))image.width=image.height=1;
     if(texture.source?.data?.close)bitmaps.add(texture.source.data);
     texture.dispose();
   }
@@ -47,8 +50,8 @@ function disposeScene(i) {
   for (let s of n) s.dispose();
 }
 async function limitDetailTextures(scene) {
-  if(typeof createImageBitmap!=="function")return;
-  const constrained=(navigator.deviceMemory>0 && navigator.deviceMemory<=4) ||
+  const touchApple=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  const constrained=touchApple || (navigator.deviceMemory>0 && navigator.deviceMemory<=4) ||
     matchMedia("(pointer: coarse)").matches;
   if(!constrained)return;
   const byImage=new Map();
@@ -65,11 +68,24 @@ async function limitDetailTextures(scene) {
   for(const [image,textures] of byImage){
     const scale=2048/Math.max(image.width,image.height);
     try{
-      const bitmap=await createImageBitmap(image,{
-        resizeWidth:Math.max(1,Math.round(image.width*scale)),
-        resizeHeight:Math.max(1,Math.round(image.height*scale)),
-        resizeQuality:"low"
-      });
+      const width=Math.max(1,Math.round(image.width*scale));
+      const height=Math.max(1,Math.round(image.height*scale));
+      let bitmap;
+      if(typeof createImageBitmap==="function"){
+        try{bitmap=await createImageBitmap(image,{resizeWidth:width,resizeHeight:height,resizeQuality:"low"})}
+        catch{/* WebKit may reject bitmap sources or resize options. */}
+      }
+      if(bitmap?.width!==width || bitmap?.height!==height){
+        if(bitmap!==image)bitmap?.close?.();
+        const canvas=document.createElement("canvas");
+        canvas.width=width;
+        canvas.height=height;
+        const ctx=canvas.getContext("2d");
+        if(!ctx)continue;
+        ctx.drawImage(image,0,0,width,height);
+        resizedCanvases.add(canvas);
+        bitmap=canvas;
+      }
       const source=new Source(bitmap);
       for(const texture of textures){
         texture.source=source;
@@ -410,7 +426,32 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
       interactionUntil=performance.now()+180;
     });
   }
+  let monitor,lastTick;
+  function startRenderer(){
+    s.setAnimationLoop(drawFrame);
+    if(!compactGPU)return;
+    clearInterval(monitor);
+    lastTick=performance.now();
+    monitor=setInterval(()=>{
+      if(document.hidden || !i.isConnected || !i.getClientRects().length)return;
+      const gl=s.getContext();
+      if(gl.isContextLost() || !gl.drawingBufferWidth || !gl.drawingBufferHeight){
+        failFrame();
+      }else if(performance.now()-lastTick>3000){
+        // Safari may drop the pending frame without reporting a lost context.
+        s.setAnimationLoop(null);
+        needsRender=true;
+        lastTick=performance.now();
+        s.setAnimationLoop(drawFrame);
+      }
+    },1500);
+  }
+  function failFrame(){
+    pauseRenderer();
+    s.domElement.dispatchEvent(new Event("spool-render-failed"));
+  }
   function pauseRenderer(){
+    clearInterval(monitor);
     interacting=false;
     interactionUntil=0;
     s.setAnimationLoop(null);
@@ -478,13 +519,14 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
   let previousFrame = performance.now();
   let nextIdleCheck = 0;
   function drawFrame() {
+    if(compactGPU)lastTick=performance.now();
     if(!workDetail)return paintFrame();
     try{
       if(s.getContext().isContextLost())throw Error("WebGL context lost");
       paintFrame();
     }catch{
-      pauseRenderer();
-      s.domElement.dispatchEvent(new Event("spool-render-failed"));
+      // Stop after Three.js has queued the next animation frame.
+      queueMicrotask(failFrame);
     }
   }
   function paintFrame() {
@@ -515,7 +557,7 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
   }
   m.observe(i);
   x();
-  s.setAnimationLoop(drawFrame);
+  startRenderer();
   return { reset: g, setShadow, setFinish,
     pause: pauseRenderer,
     detach() {
@@ -534,7 +576,7 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
       previousFrame=performance.now();
       needsRender=true;
       x();
-      s.setAnimationLoop(drawFrame);
+      startRenderer();
     },
     snapshot({ photo = false, framed = false } = {}) {
     if (framed) {
@@ -563,6 +605,7 @@ function renderModel(i, e, t, n, {surfaceFinish=n?.surfaceFinish,contactShadow=f
     s.setClearColor(normalizeBackground(p));
     needsRender = true;
   }, dispose() {
+    clearInterval(monitor);
     dismissGestureHint?.();
     if(shadow){
       shadow.geometry.dispose();
