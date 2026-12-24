@@ -143,8 +143,8 @@ bucket.list=async options=>{
 const guestCounts=await release.fetch(new Request('https://site.test/api/reactions',{headers:{Authorization:'Bearer token'}}),
  {BUCKET:bucket,SPOOL_EVENT_ENV:'production',EVENT_IDENTITY:{fetch:async()=>Response.json({allowed:true,id:'guest',guest:true})}});
 assert.equal(guestCounts.status,200);
-assert.deepEqual(await guestCounts.json(),{counts:{entry:{like:4}}});
-assert.deepEqual(requestedProjections.sort(),['reactionCounts','workVisibility']);
+assert.deepEqual(await guestCounts.json(),{counts:{}});
+assert.deepEqual(requestedProjections,[]);
 bucket.get=originalGet;
 bucket.list=originalList;
 for(const id of ['entry','hidden','removed','missing','demo-tree'])await bucket.delete('reactions/'+id+'.json');
@@ -174,7 +174,7 @@ assert.equal((await request('/reaction-invite','POST',{token},false)).status,200
 for(let i=0;i<16;i++){
   const result=await request('/works/entry/reactions','POST',{type:'like',invite:token},false);
   assert.equal(result.status,200);
-  assert.deepEqual(await result.json(),{counts:{like:i+3},batch:0,until:0});
+  assert.deepEqual(await result.json(),{counts:{},batch:0,until:0});
 }
 assert.equal((await request('/works/entry/reactions','POST',{type:'like'},false)).status,429);
 const changeLimit=async reactionLimited=>request('/admin/operations','PUT',{...(await session()).operations,reactionLimited});
@@ -189,8 +189,10 @@ assert.equal((await session()).operations.reactionLimited,true);
 assert.equal((await changeLimit(false)).status,200);
 for(let tap=1;tap<=20;tap++){
  const response=await request('/works/entry/reactions','POST',{type:'like'},false);
- assert.deepEqual(await response.json(),{counts:{like:18+tap},batch:0,until:0});
+ assert.deepEqual(await response.json(),{counts:{},batch:0,until:0});
 }
+assert.deepEqual((await (await request('/reactions','GET',undefined,false)).json()).counts,{});
+assert.equal((await (await request('/reactions')).json()).counts.entry.like,38);
 assert.equal((await changeLimit(true)).status,200);
 assert.equal((await (await request('/works/entry/reactions','POST',{type:'like'},false)).json()).batch,1);
 const account={email:'member@test.example',action:'post',allowed:false};

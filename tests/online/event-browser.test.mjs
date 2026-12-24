@@ -844,7 +844,7 @@ try{
   await search.press('Escape');
   assert.equal(await search.inputValue(),'');
   assert.ok(await page.locator('#search-empty').isHidden());
-  await page.locator('#sort-by').selectOption('reactions');
+  assert.ok(await page.locator('#sort-by option[value=reactions]').isDisabled());
   await page.locator('#sort-direction').click();
   assert.match(await page.locator('#sort-direction').getAttribute('aria-label'),/^現在は昇順/);
 
@@ -1075,16 +1075,16 @@ try{
   const burst=await group.evaluate(node=>{
     const [like,idea]=node.querySelectorAll('button');
     for(let i=0;i<14;i++)(i%2===0?like:idea).click();
-    return [like.querySelector('.reaction-count').textContent,idea.querySelector('.reaction-count').textContent,like.disabled];
+    return [node.querySelectorAll('.reaction-count').length,like.disabled];
   });
-  assert.deepEqual(burst,['7','6',true]);
+  assert.deepEqual(burst,[0,true]);
   await page.locator('#close-detail').click();
   await page.locator('.work-card').filter({hasText:'星'}).click();
   const otherReaction=group.locator('button').first();
   await otherReaction.waitFor();
   assert.ok(await otherReaction.isEnabled());
   await otherReaction.click();
-  assert.equal(await otherReaction.locator('.reaction-count').textContent(),'1');
+  assert.equal(await otherReaction.locator('.reaction-count').count(),0);
   resumeReactions();
   await page.waitForFunction(()=>!document.querySelector('#detail-reactions button').disabled);
   for(let attempt=0;attempt<100;attempt++){
@@ -1105,6 +1105,7 @@ try{
   administrator=true;
   await page.getByRole('button',{name:'一覧を更新'}).click();
   await manage.waitFor();
+  assert.ok(await page.locator('#sort-by option[value=reactions]').isEnabled());
   const galleryActions=page.locator('.gallery-heading-actions');
   assert.deepEqual(await galleryActions.getByRole('button').allTextContents(),['管理画面','作品を投稿 ＋']);
   for(const width of [280,320,390,820,1440]){
@@ -1596,7 +1597,7 @@ try{
     }), 'The gallery deep link should reveal its heading as soon as the works load');
     releaseGuestSession();heldGuestSession=null;
     assert.ok(await visitor.locator('.work-reactions').first().isHidden());
-    await visitor.getByRole('combobox',{name:'応募作品の並べ替え'}).selectOption('reactions');
+    assert.ok(await visitor.locator('#sort-by option[value=reactions]').isDisabled());
     failViewerOnce=true;
     await guestCard.click();
     assert.ok(await visitor.locator('#detail-actions').isHidden());
@@ -1866,18 +1867,20 @@ try{
   await initialCanvas.dispose();
   await neighborCanvas.dispose();
   const like=visitor.locator('#detail-reactions button').first();
-  const before=Number(await like.locator('.reaction-count').innerText());
+  const before=(await documents.get('reactions/'+workId+'.json')?.json())?.counts.like||0;
+  const assertPrivate=async()=>{assert.equal(await visitor.locator('.reaction-count').count(),0);assert.doesNotMatch(await like.getAttribute('aria-label'),/ \d+$/)};
+  await assertPrivate();
   unavailableRoute='/api/works/'+workId+'/reactions';
   const recount=visitor.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/api/reactions') && response.ok());
   await like.evaluate(button=>{for(let i=0;i<5;i++)button.click()});
   await recount;
   assert.ok(await visitor.locator('#detail-reactions .reaction-status').isVisible());
   assert.match(await visitor.locator('#detail-reactions .reaction-status').innerText(),/残り4回は未送信/);
-  assert.equal(Number(await like.locator('.reaction-count').innerText()),before);
+  await assertPrivate();
   unavailableRoute=undefined;
   const visits=seen.filter(route=>route==='/api/works/'+workId+'/reactions').length;
   await like.evaluate(b=>{for(let i=0;i<14;i++)b.click()});
-  await visitor.waitForFunction(value=>document.querySelector('#detail-reactions button')?.disabled && Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+13);
+  await visitor.waitForFunction(()=>document.querySelector('#detail-reactions button')?.disabled);
   for(let i=0;i<100;i++){
     if((await documents.get('reactions/'+workId+'.json').json()).counts.like===before+13)break;
     await new Promise(r=>setTimeout(r,50));
@@ -1888,7 +1891,7 @@ try{
   await visitor.locator('.work-card').filter({hasText:'星'}).click();
   assert.ok(await like.isEnabled());
   await visitor.reload();await guestCard.click();
-  await visitor.waitForFunction(value=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===value,before+13);
+  await like.waitFor();await assertPrivate();
   // Existing installations have numeric limits and no explicit opt-in.
   const settingsKey='settings/operations.json';
   const configured=documents.get(settingsKey);
@@ -1927,19 +1930,19 @@ try{
     for(let i=0;i<200&&writes.length<20;i++)await new Promise(resolve=>setTimeout(resolve,50));
     visitor.off('response',onResponse);
     assert.equal(writes.length,20);
-    assert.equal((await writes[19].json()).counts.like,expected);
+    assert.deepEqual((await writes[19].json()).counts,{});
     await visitor.waitForFunction(()=>!document.querySelector('#detail-reactions .reaction-status').textContent);
     await visitor.evaluate(()=>window.releaseTotals());
     await visitor.waitForFunction(()=>!document.querySelector('#gallery-refresh').disabled);
-    assert.equal(Number(await like.locator('.reaction-count').innerText()),expected,'Late refresh must preserve saved taps');
+    await assertPrivate();
     assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,expected);
     const loaded=visitor.waitForResponse(r=>r.url().endsWith('/api/reactions')&&r.ok());
     await visitor.reload();
     await guestCard.click();
     await visitor.locator('#work-detail[open]').waitFor();
     await like.waitFor();
-    assert.equal((await (await loaded).json()).counts[workId].like,expected);
-    assert.equal(Number(await like.locator('.reaction-count').innerText()),expected);
+    assert.deepEqual((await (await loaded).json()).counts,{});
+    await assertPrivate();
     assert.ok(await like.isEnabled());
     let saved,release;
     const firstSaved=new Promise(resolve=>saved=resolve);
@@ -1971,7 +1974,7 @@ try{
       await new Promise(resolve=>setTimeout(resolve,50));
     }
     assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,expected+12);
-    await visitor.waitForFunction(n=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===n,expected+12);
+    await like.waitFor();await assertPrivate();
     assert.equal(await visitor.evaluate(()=>sessionStorage.getItem('spool-reaction-reload-v1')),null);
     console.log('PASS forced reload with 1 pending response and 11 queued taps');
     // Drop the first response after the mock server has recorded the tap.
@@ -1988,7 +1991,7 @@ try{
     });
     await like.evaluate(button=>{button.click();button.click()});
     await visitor.locator('#detail-reactions .reaction-status').filter({hasText:'残り1回は未送信'}).waitFor({timeout:5000});
-    await visitor.waitForFunction(n=>Number(document.querySelector('#detail-reactions .reaction-count')?.textContent)===n,expected+13);
+    await assertPrivate();
     assert.equal((await documents.get('reactions/'+workId+'.json').json()).counts.like,expected+13);
     assert.ok(await like.isEnabled());
     console.log('PASS lost reaction response reconciled without duplicate POST');
@@ -2333,12 +2336,15 @@ try{
     await invited.locator('.work-card').first().click();
     const button=invited.locator('#detail-reactions button[data-reaction-work]').first();
     await button.waitFor();
-    const before=Number(await button.locator('.reaction-count').innerText());
-    await button.evaluate(b=>{for(let i=0;i<16;i++)b.click()});
-    await invited.waitForFunction(before=>Number(document.querySelector('#detail-reactions button .reaction-count').textContent)===before+16,before);
-    await invited.waitForFunction(()=>!document.querySelector('#detail-reactions button').disabled);
     const work=await button.getAttribute('data-reaction-work'),type=await button.getAttribute('data-reaction');
-    await invited.waitForFunction(async({work,type,before})=>(await (await fetch('/api/reactions')).json()).counts[work]?.[type]===before+16,{work,type,before});
+    const stored=async()=>((await documents.get('reactions/'+work+'.json')?.json())?.counts?.[type]||0);
+    const before=await stored();
+    await button.evaluate(b=>{for(let i=0;i<16;i++)b.click()});
+    assert.equal(await invited.locator('.reaction-count').count(),0);
+    await invited.waitForFunction(()=>!document.querySelector('#detail-reactions button').disabled);
+    for(let i=0;i<200&&await stored()!==before+16;i++)await invited.waitForTimeout(50);
+    assert.equal(await stored(),before+16);
+    assert.deepEqual(await invited.evaluate(async()=>(await (await fetch('/api/reactions')).json()).counts),{});
     await invited.waitForFunction(()=>!document.querySelector('#reset-view').disabled);
     await Promise.all([
       invited.waitForEvent('load'),

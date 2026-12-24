@@ -119,13 +119,13 @@ try{
       const response=await react();
       assert.equal(response.status,200);
       const state=await response.json();
-      assert.equal(state.counts.like,tap);
+      assert.deepEqual(state.counts,{});
       assert.equal(state.until,tap===13?now+3000:0);
     }
     assert.equal((await react()).status,429);
     now+=3000;
     const resumed=await (await react()).json();
-    assert.equal(resumed.counts.like,14);
+    assert.deepEqual(resumed.counts,{});assert.equal((await (await call('reactions','admin')).json()).counts[work.id].like,14);
     assert.equal(resumed.batch,1);
   }finally{Date.now=realNow}
   const model='files/'+work.id+'/model-0';

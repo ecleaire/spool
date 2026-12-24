@@ -58,7 +58,7 @@ export async function checkPhoneGalleryLayouts(browser,origin) {
       await page.goto(origin+'/spool/event/index.html#works');
       await page.locator('.work-card').first().waitFor();
       await page.locator('#eventOverview summary').click();
-      await page.locator('#sort-by').selectOption('reactions');
+      await page.locator('#sort-by').selectOption("date");
       for(const [short,long] of profiles){
         for(const [width,height] of [[short,long],[long,short]]){
           await page.setViewportSize({width,height});
